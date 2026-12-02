@@ -42,7 +42,7 @@ function New-JatRandomDescription {
         $tokens.Add($Vocabulary[$Random.Next(0, $Vocabulary.Count)])
     }
 
-    return $tokens
+    return ,$tokens
 }
 
 function Add-JatSharedPassage {
