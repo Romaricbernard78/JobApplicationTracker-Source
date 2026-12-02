@@ -1,0 +1,113 @@
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$projectRoot = Split-Path -Parent $PSScriptRoot
+$modulePath = Join-Path $projectRoot 'Modules/Association/ExternalSource.Profile.psm1'
+$passed = 0
+$failed = 0
+
+function Write-JatProfileResult {
+    param(
+        [Parameter(Mandatory)][string]$Name,
+        [Parameter(Mandatory)][bool]$Condition,
+        [string]$Details = ''
+    )
+    if ($Condition) {
+        $script:passed++
+        Write-Host "[PASS] $Name" -ForegroundColor Green
+    } else {
+        $script:failed++
+        Write-Host "[FAIL] $Name" -ForegroundColor Red
+        if ($Details) { Write-Host "       $Details" -ForegroundColor DarkRed }
+    }
+}
+
+function New-JatRepeatedProfileText {
+    param(
+        [Parameter(Mandatory)][int]$Count,
+        [Parameter(Mandatory)][string[]]$Pattern
+    )
+    $tokens = [System.Collections.Generic.List[string]]::new()
+    for ($i = 0; $i -lt $Count; $i++) {
+        $tokens.Add($Pattern[$i % $Pattern.Count])
+    }
+    return [string]::Join(' ', $tokens.ToArray())
+}
+
+function New-JatProfileHtml {
+    param(
+        [Parameter(Mandatory)][string]$Text,
+        [Parameter(Mandatory)][ValidateSet('LinkedIn','External')][string]$Type
+    )
+    if ($Type -eq 'LinkedIn') {
+        return '<div data-testid="expandable-text-box">' + $Text + '</div>'
+    }
+    return '<div itemprop="description">' + $Text + '</div>'
+}
+
+Write-Host '========================================' -ForegroundColor Cyan
+Write-Host ' JobApplicationTracker - Comparison Phase Profiling' -ForegroundColor Cyan
+Write-Host '========================================' -ForegroundColor Cyan
+Write-Host 'Profiling module only; production and experimental modules remain unchanged.'
+Write-Host 'Timings exclude HTML extraction/cleanup and measure the comparison phases.'
+Write-Host ''
+
+if (-not (Test-Path -LiteralPath $modulePath)) {
+    throw "Profiling module not found: $modulePath"
+}
+
+$profileModule = Import-Module -Name $modulePath -Force -PassThru
+$profileCommand = Get-Command -Name 'Compare-JatExternalHtmlCaptures' -All |
+    Where-Object { $_.ModuleName -eq $profileModule.Name } |
+    Select-Object -First 1
+
+if ($null -eq $profileCommand) {
+    throw 'Unable to resolve profiling comparison command.'
+}
+Write-JatProfileResult -Name 'Profiling module loaded' -Condition ($null -ne $profileCommand)
+
+$testCases = @(
+    [PSCustomObject]@{ Count = 600; Name = '600 identical tokens' },
+    [PSCustomObject]@{ Count = 900; Name = '900 identical tokens' },
+    [PSCustomObject]@{ Count = 1200; Name = '1200 identical tokens' }
+)
+
+foreach ($case in $testCases) {
+    $text = New-JatRepeatedProfileText -Count $case.Count -Pattern @('echo')
+    $linkedinHtml = New-JatProfileHtml -Text $text -Type LinkedIn
+    $externalHtml = New-JatProfileHtml -Text $text -Type External
+
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    $result = & $profileCommand -LinkedInHtml $linkedinHtml -ExternalHtml $externalHtml -MinimumWords 8
+    $watch.Stop()
+
+    $profile = $result.ComparisonProfile
+    $valid = (
+        $result.LinkedInWordCount -eq $case.Count -and
+        $result.ExternalWordCount -eq $case.Count -and
+        $result.CommonPassages.Count -eq ($case.Count - 7) -and
+        $profile.UniqueMatches -eq $result.CommonPassages.Count -and
+        $profile.RawMatches -ge $profile.UniqueMatches
+    )
+
+    Write-Host ''
+    Write-Host $case.Name -ForegroundColor Yellow
+    Write-Host ("  Total wrapper time            : {0:N2} s" -f $watch.Elapsed.TotalSeconds)
+    Write-Host ("  Token normalization           : {0:N2} ms" -f $profile.NormalizationMs)
+    Write-Host ("  Comparison + passage creation : {0:N2} ms" -f $profile.ComparisonAndConstructionMs)
+    Write-Host ("  Deduplication + sorting       : {0:N2} ms" -f $profile.DeduplicationAndSortingMs)
+    Write-Host ("  Internal measured total       : {0:N2} s" -f ($profile.TotalComparisonMs / 1000))
+    Write-Host ("  Raw matches                   : {0}" -f $profile.RawMatches)
+    Write-Host ("  Unique passages               : {0}" -f $profile.UniqueMatches)
+
+    Write-JatProfileResult -Name "$($case.Name) - expected token and passage counts" -Condition $valid -Details "Expected tokens=$($case.Count), passages=$($case.Count - 7); actual tokens=$($result.LinkedInWordCount), passages=$($result.CommonPassages.Count)"
+}
+
+Write-Host ''
+Write-Host '========================================' -ForegroundColor Cyan
+Write-Host ' Comparison phase profiling summary' -ForegroundColor Cyan
+Write-Host '========================================' -ForegroundColor Cyan
+Write-Host "Passed : $passed" -ForegroundColor Green
+Write-Host "Failed : $failed" -ForegroundColor $(if ($failed -eq 0) { 'Green' } else { 'Red' })
+if ($failed -gt 0) { throw 'One or more profiling checks failed.' }
+Write-Host 'All profiling checks passed.' -ForegroundColor Green
