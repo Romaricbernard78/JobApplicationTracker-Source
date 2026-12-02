@@ -66,7 +66,7 @@ $parityCases = @(
     [PSCustomObject]@{ Name = 'Several distinct passages'; First = 'alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima'; Second = 'alpha bravo charlie delta xray yankee zulu oscar papa queen king lima' },
     [PSCustomObject]@{ Name = 'Repeated vocabulary'; First = ('support network infrastructure security ' * 30).Trim(); Second = ('support network infrastructure security ' * 30).Trim() },
     [PSCustomObject]@{ Name = 'Repeated passage at multiple positions'; First = 'one two three four five six seven eight alpha beta gamma delta epsilon zeta eta theta nine ten eleven twelve thirteen fourteen fifteen sixteen'; Second = 'alpha beta gamma delta epsilon zeta eta theta one two three four five six seven eight alpha beta gamma delta epsilon zeta eta theta' },
-    [PSCustomObject]@{ Name = 'French accents and punctuation'; First = 'L’équipe technique assure la sécurité des systèmes informatiques et des réseaux professionnels'; Second = 'equipe technique assure la securite des systemes informatiques et des reseaux professionnels' }
+    [PSCustomObject]@{ Name = 'French accents and punctuation'; First = "L’équipe technique assure la sécurité des systèmes informatiques et des réseaux professionnels"; Second = 'equipe technique assure la securite des systemes informatiques et des reseaux professionnels' }
 )
 
 foreach ($case in $parityCases) {
