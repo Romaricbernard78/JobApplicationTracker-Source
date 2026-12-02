@@ -472,7 +472,7 @@ function Compare-JatHtmlDescriptions {
     }
 
     $minimumCount = [math]::Min($firstCount, $secondCount)
-    $sparseThresholdPercent = if ($minimumCount -le 1500) { 1.30 } else { 1.60 }
+    $sparseThresholdPercent = if ($minimumCount -le 1500) { 1.30 }else { 1.60 }
     [long]$totalCandidatePairs = [long]$firstCount * [long]$secondCount
     [long]$candidatePairs = 0
 
@@ -483,7 +483,7 @@ function Compare-JatHtmlDescriptions {
         $token = [string]$secondTokens[$j]
         if ($frequencyByToken.ContainsKey($token)) {
             $frequencyByToken[$token] = $frequencyByToken[$token] + 1
-        } else {
+        }else {
             $frequencyByToken.Add($token, 1)
         }
     }
@@ -569,7 +569,7 @@ function Compare-JatHtmlDescriptions {
             $previousTouched = $currentTouched
             $currentTouched = $temporaryTouched
         }
-    } else {
+    }else {
         $strategy = 'TwoRow'
         $previousRow = [int[]]::new($secondCount + 1)
         $currentRow = [int[]]::new($secondCount + 1)
@@ -578,7 +578,7 @@ function Compare-JatHtmlDescriptions {
             for ($j = 1; $j -le $secondCount; $j++) {
                 if ($firstTokens[$i - 1] -ceq $secondTokens[$j - 1]) {
                     $currentRow[$j] = $previousRow[$j - 1] + 1
-                } else {
+                }else {
                     $currentRow[$j] = 0
                 }
 
