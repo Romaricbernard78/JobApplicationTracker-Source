@@ -50,10 +50,11 @@ function Invoke-JatLargeMatch {
     foreach ($passage in $ExpectedPassages) {
         if ($actualTexts -cnotcontains $passage) { $allExpected = $false }
     }
+    $expectedPositionWordCount = ($ExpectedPassages[0] -split '\\s+').Count
     $positionFound = @($result.CommonPassages | Where-Object {
         $_.FirstStartIndex -eq $ExpectedFirstStart -and
         $_.SecondStartIndex -eq $ExpectedSecondStart -and
-        $_.WordCount -eq 12
+        $_.WordCount -eq $expectedPositionWordCount
     }).Count -gt 0
     $valid = $result.HasCommonPassages -and $allExpected -and $positionFound
 
