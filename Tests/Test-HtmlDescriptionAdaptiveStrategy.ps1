@@ -191,6 +191,7 @@ $scenarioDefinitions = @(
 )
 $repeatCount = 3
 $results = [System.Collections.Generic.List[object]]::new()
+$adaptiveStrategyCounts = @{ Sparse = 0; TwoRow = 0; Empty = 0 }
 $scenarioNumber = 0
 
 Write-Host ''
@@ -260,6 +261,11 @@ foreach ($scenario in $scenarioDefinitions) {
         $baselineMedian = Get-JatAdaptiveMedian -Values $baselineTimes.ToArray()
         $sparseMedian = Get-JatAdaptiveMedian -Values $sparseTimes.ToArray()
         $adaptiveMedian = Get-JatAdaptiveMedian -Values $adaptiveTimes.ToArray()
+        if ($adaptiveStrategyCounts.ContainsKey([string]$adaptiveResult.ComparisonStrategy)) {
+            $adaptiveStrategyCounts[[string]$adaptiveResult.ComparisonStrategy]++
+        } else {
+            throw "Unexpected adaptive strategy: $($adaptiveResult.ComparisonStrategy)"
+        }
         $adaptiveVsBaseline = if ($adaptiveMedian -gt 0) { $baselineMedian / $adaptiveMedian } else { [double]::PositiveInfinity }
         $adaptiveVsSparse = if ($adaptiveMedian -gt 0) { $sparseMedian / $adaptiveMedian } else { [double]::PositiveInfinity }
 
@@ -311,8 +317,20 @@ foreach ($edge in $edgeScenarios) {
     $parity = Test-JatExactParity -Baseline $baseline -Sparse $sparse -Adaptive $adaptive
 
     Write-JatAdaptiveResult -Name "Exact parity - $($edge.Name)" -Condition $parity
+    $expectedStrategy = if ($edge.Name -eq 'No shared vocabulary') { 'Sparse' } else { 'TwoRow' }
+    Write-JatAdaptiveResult -Name "Expected strategy - $($edge.Name)" -Condition ($adaptive.ComparisonStrategy -eq $expectedStrategy) -Details "Expected=$expectedStrategy; Actual=$($adaptive.ComparisonStrategy)"
     Write-Host ("  Adaptive selected {0}; decision density {1:N4}%; passages {2}" -f $adaptive.ComparisonStrategy, $adaptive.CandidatePairDensityPercent, $adaptive.CommonPassages.Count)
 }
+
+Write-JatAdaptiveResult -Name 'Adaptive selected both Sparse and TwoRow during the matrix' -Condition ($adaptiveStrategyCounts.Sparse -gt 0 -and $adaptiveStrategyCounts.TwoRow -gt 0) -Details "Sparse=$($adaptiveStrategyCounts.Sparse); TwoRow=$($adaptiveStrategyCounts.TwoRow)"
+
+Write-Host ''
+Write-Host 'Adaptive strategy counts:' -ForegroundColor Cyan
+[PSCustomObject]@{
+    Sparse = $adaptiveStrategyCounts.Sparse
+    TwoRow = $adaptiveStrategyCounts.TwoRow
+    Empty = $adaptiveStrategyCounts.Empty
+} | Format-List
 
 Write-Host ''
 Write-Host 'Performance summary:' -ForegroundColor Cyan
