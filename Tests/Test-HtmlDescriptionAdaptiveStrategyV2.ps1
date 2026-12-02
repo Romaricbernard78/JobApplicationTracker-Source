@@ -211,6 +211,11 @@ foreach ($scenario in $scenarios) {
             DpMs = [math]::Round($lastV2.DpMs, 2)
             PostProcessingMs = [math]::Round($lastV2.PostProcessingMs, 2)
         })
+        if ($strategy -eq 'TwoRow') {
+            Write-JatAdaptiveV2Result -Name "No positional index built when TwoRow is selected - $count tokens / $density%" -Condition ($lastV2.PositionIndexMs -eq 0)
+        } elseif ($strategy -eq 'Sparse') {
+            Write-JatAdaptiveV2Result -Name "Positional index built when Sparse is selected - $count tokens / $density%" -Condition ($lastV2.PositionIndexMs -gt 0)
+        }
         Write-Host ("{0} tokens / {1}%: V2 selected {2}; TwoRow {3:N2} ms; Sparse {4:N2} ms; V1 {5:N2} ms; V2 {6:N2} ms" -f $count, $density, $strategy, $medians.TwoRow, $medians.Sparse, $medians.AdaptiveV1, $medians.AdaptiveV2)
     }
 }
