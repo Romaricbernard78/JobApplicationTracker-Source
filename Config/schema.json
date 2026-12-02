@@ -1,0 +1,64 @@
+{
+  "Version": 1,
+  "Database": {
+    "Pragmas": [
+      "PRAGMA foreign_keys = ON;"
+    ],
+    "Tables": [
+      {
+        "Name": "Applications",
+        "CreateSql": "CREATE TABLE IF NOT EXISTS Applications (Id INTEGER PRIMARY KEY AUTOINCREMENT, Company TEXT, JobTitle TEXT, Location TEXT, Reference TEXT, PublishedDate TEXT, CandidateDate TEXT NOT NULL, Source TEXT, Status TEXT NOT NULL DEFAULT 'To review', RefusalBy TEXT, ImportMethod TEXT, HtmlFilePath TEXT, ApplyUrl TEXT, LinkedInUrl TEXT, Republished INTEGER NOT NULL DEFAULT 0, Clic_postuler INTEGER NOT NULL DEFAULT 0, CreatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UpdatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);"
+      },
+      {
+        "Name": "SiteExtractionRules",
+        "CreateSql": "CREATE TABLE IF NOT EXISTS SiteExtractionRules (Id INTEGER PRIMARY KEY AUTOINCREMENT, Domain TEXT NOT NULL, FieldName TEXT NOT NULL, SelectorType TEXT NOT NULL DEFAULT 'Regex', Selector TEXT NOT NULL, Priority INTEGER NOT NULL DEFAULT 100, IsActive INTEGER NOT NULL DEFAULT 1, Notes TEXT, CreatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UpdatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(Domain, FieldName, Priority));"
+      },
+      {
+        "Name": "Sources",
+        "CreateSql": "CREATE TABLE IF NOT EXISTS Sources (Id INTEGER PRIMARY KEY AUTOINCREMENT, Name TEXT NOT NULL COLLATE NOCASE UNIQUE, FolderName TEXT NOT NULL, Category TEXT NOT NULL DEFAULT 'Other', IsActive INTEGER NOT NULL DEFAULT 1, CreatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UpdatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);"
+      },
+      {
+        "Name": "SourceDomains",
+        "CreateSql": "CREATE TABLE IF NOT EXISTS SourceDomains (Id INTEGER PRIMARY KEY AUTOINCREMENT, SourceId INTEGER NOT NULL, Domain TEXT NOT NULL COLLATE NOCASE UNIQUE, IsActive INTEGER NOT NULL DEFAULT 1, CreatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UpdatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (SourceId) REFERENCES Sources(Id) ON DELETE CASCADE);"
+      },
+      {
+        "Name": "AnnouncementLinks",
+        "CreateSql": "CREATE TABLE IF NOT EXISTS AnnouncementLinks (Id INTEGER PRIMARY KEY AUTOINCREMENT, ApplicationId INTEGER, PrimarySource TEXT NOT NULL DEFAULT 'Hellowork', SecondarySource TEXT NOT NULL DEFAULT 'France Travail', SecondaryReference TEXT, SecondaryUrl TEXT, PartnerName TEXT, PartnerUrl TEXT NOT NULL, PartnerUrlKey TEXT NOT NULL, RelationshipType TEXT NOT NULL DEFAULT 'PartnerRedirect', Status TEXT NOT NULL DEFAULT 'Pending', EvidenceHtmlPath TEXT, CreatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UpdatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (ApplicationId) REFERENCES Applications(Id) ON DELETE SET NULL);"
+      }
+    ],
+    "Indexes": [
+      {
+        "Name": "IX_Applications_Status",
+        "CreateSql": "CREATE INDEX IF NOT EXISTS IX_Applications_Status ON Applications(Status);"
+      },
+      {
+        "Name": "IX_Applications_CandidateDate",
+        "CreateSql": "CREATE INDEX IF NOT EXISTS IX_Applications_CandidateDate ON Applications(CandidateDate);"
+      },
+      {
+        "Name": "IX_SiteExtractionRules_Domain_Field",
+        "CreateSql": "CREATE INDEX IF NOT EXISTS IX_SiteExtractionRules_Domain_Field ON SiteExtractionRules(Domain, FieldName, IsActive, Priority);"
+      },
+      {
+        "Name": "IX_Sources_Active",
+        "CreateSql": "CREATE INDEX IF NOT EXISTS IX_Sources_Active ON Sources(IsActive);"
+      },
+      {
+        "Name": "IX_SourceDomains_SourceId",
+        "CreateSql": "CREATE INDEX IF NOT EXISTS IX_SourceDomains_SourceId ON SourceDomains(SourceId);"
+      },
+      {
+        "Name": "IX_SourceDomains_Active",
+        "CreateSql": "CREATE INDEX IF NOT EXISTS IX_SourceDomains_Active ON SourceDomains(Domain, IsActive);"
+      },
+      {
+        "Name": "IX_AnnouncementLinks_PartnerUrlKey",
+        "CreateSql": "CREATE INDEX IF NOT EXISTS IX_AnnouncementLinks_PartnerUrlKey ON AnnouncementLinks(PartnerUrlKey);"
+      },
+      {
+        "Name": "IX_AnnouncementLinks_ApplicationId",
+        "CreateSql": "CREATE INDEX IF NOT EXISTS IX_AnnouncementLinks_ApplicationId ON AnnouncementLinks(ApplicationId);"
+      }
+    ]
+  }
+}

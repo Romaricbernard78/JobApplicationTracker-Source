@@ -1,0 +1,26 @@
+# Bases de données
+/Database/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Archives des annonces
+/Annonces/
+/Annonces_test/
+
+# Exports locaux
+/Exports/
+
+# Configuration locale
+/Config/EnvProdHomol.json
+/Config/EnvProdHomol.json.backup_*
+
+# Fichiers temporaires
+*.tmp
+*.log
+*.bak
+
+# Windows
+Thumbs.db
+Desktop.ini
