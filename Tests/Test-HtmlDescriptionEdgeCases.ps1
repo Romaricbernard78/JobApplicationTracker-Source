@@ -64,8 +64,8 @@ Write-JatTestResult -Name 'Repeated identical passage is returned only once' -Co
 
 Write-Host ''
 Write-Host 'Case 3 - Multiple distinct common passages' -ForegroundColor Yellow
-$passageA = 'technical support team maintains secure computer systems'
-$passageB = 'network administrators monitor infrastructure availability'
+$passageA = 'technical support team maintains secure computer systems for business users'
+$passageB = 'network administrators monitor infrastructure availability during scheduled maintenance windows'
 $multiFirst = "$passageA while handling incidents. Separate duties include $passageB every day."
 $multiSecond = "The position covers $passageB and also $passageA for business users."
 $multiResult = Compare-JatExternalHtmlCaptures -LinkedInHtml "<div data-testid='expandable-text-box'>$multiFirst</div>" -ExternalHtml "<div itemprop='description'>$multiSecond</div>"
