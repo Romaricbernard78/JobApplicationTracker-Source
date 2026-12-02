@@ -64,7 +64,10 @@ function Invoke-JatLargeMatch {
     Write-Host ("  Tokens externe   : {0}" -f $result.ExternalWordCount)
     Write-Host ("  Temps            : {0:N2} secondes" -f $watch.Elapsed.TotalSeconds)
     Write-Host ("  Passages trouvés : {0}" -f $result.CommonPassages.Count)
-    Write-JatMatchResult -Name "$Name - passages and positions preserved" -Condition $valid -Details ("Expected: {0}; actual: {1}; expected start indexes: {2}/{3}" -f ($ExpectedPassages -join ' | '), ($actualTexts -join ' | '), $ExpectedFirstStart, $ExpectedSecondStart)
+    $actualMetadata = @($result.CommonPassages | ForEach-Object {
+        "First=$($_.FirstStartIndex), Second=$($_.SecondStartIndex), Words=$($_.WordCount)"
+    }) -join '; '
+    Write-JatMatchResult -Name "$Name - passages and positions preserved" -Condition $valid -Details ("Expected: {0}; actual: {1}; expected start indexes: {2}/{3}, expected words: {4}; actual metadata: {5}" -f ($ExpectedPassages -join ' | '), ($actualTexts -join ' | '), $ExpectedFirstStart, $ExpectedSecondStart, $expectedPositionWordCount, $actualMetadata)
 }
 
 Write-Host ""
