@@ -440,7 +440,10 @@ function Compare-JatHtmlDescriptions {
 
         [Parameter()]
         [ValidateRange(1, 100)]
-        [int]$MinimumWords = 8
+        [int]$MinimumWords = 8,
+
+        [Parameter()]
+        [switch]$SkipPassageConstruction
     )
 
     function ConvertTo-NormalizedTokens {
@@ -492,6 +495,7 @@ function Compare-JatHtmlDescriptions {
     }
 
     $comparisonWatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $rawMatchCount = 0
     $previousRow = [int[]]::new($secondCount + 1)
     $currentRow = [int[]]::new($secondCount + 1)
 
@@ -518,13 +522,20 @@ function Compare-JatHtmlDescriptions {
                 continue
             }
 
-            $startIndex = $i - $length
-            $passageTokens = [System.Collections.Generic.List[string]]::new()
-            for ($tokenIndex = $startIndex; $tokenIndex -lt $i; $tokenIndex++) {
-                $passageTokens.Add([string]$firstTokens[$tokenIndex])
+            $rawMatchCount++
+
+            if ($SkipPassageConstruction) {
+                continue
             }
 
-            $passage = [string]::Join(' ', $passageTokens.ToArray())
+            $startIndex = $i - $length
+            $passage = [string]::Join(
+                ' ',
+                [string[]]$firstTokens,
+                $startIndex,
+                $length
+            )
+
             $matches.Add([PSCustomObject]@{
                 WordCount = $length
                 Text = $passage
@@ -559,8 +570,9 @@ function Compare-JatHtmlDescriptions {
             ComparisonAndConstructionMs = $comparisonWatch.Elapsed.TotalMilliseconds
             DeduplicationAndSortingMs = $deduplicationWatch.Elapsed.TotalMilliseconds
             TotalComparisonMs = ($normalizationWatch.Elapsed.TotalMilliseconds + $comparisonWatch.Elapsed.TotalMilliseconds + $deduplicationWatch.Elapsed.TotalMilliseconds)
-            RawMatches = $matches.Count
+            RawMatches = $rawMatchCount
             UniqueMatches = $uniqueMatches.Count
+            PassageConstructionSkipped = [bool]$SkipPassageConstruction
         }
     }
 }
@@ -578,7 +590,10 @@ function Compare-JatExternalHtmlCaptures {
 
         [Parameter()]
         [ValidateRange(1, 100)]
-        [int]$MinimumWords = 8
+        [int]$MinimumWords = 8,
+
+        [Parameter()]
+        [switch]$SkipPassageConstruction
     )
 
     $linkedinDescription = Get-JatHtmlDescription `
@@ -592,7 +607,8 @@ function Compare-JatExternalHtmlCaptures {
     $comparison = Compare-JatHtmlDescriptions `
         -FirstDescription $linkedinDescription `
         -SecondDescription $externalDescription `
-        -MinimumWords $MinimumWords
+        -MinimumWords $MinimumWords `
+        -SkipPassageConstruction:$SkipPassageConstruction
 
     return [PSCustomObject]@{
         LinkedInWordCount = $comparison.FirstWordCount
