@@ -56,8 +56,23 @@ if (-not (Test-Path -LiteralPath $originalPath) -or -not (Test-Path -LiteralPath
 
 $originalModule = Import-Module -Name $originalPath -Force -PassThru -ErrorAction Stop
 $experimentalModule = Import-Module -Name $experimentalPath -Force -PassThru -ErrorAction Stop
-$originalCommand = Get-Command -Name Compare-JatExternalHtmlCaptures -Module $originalModule.Name -ErrorAction Stop
-$experimentalCommand = Get-Command -Name Compare-JatExternalHtmlCaptures -Module $experimentalModule.Name -ErrorAction Stop
+$comparisonCommands = @(
+    Get-Command -Name Compare-JatExternalHtmlCaptures -All -ErrorAction Stop
+)
+
+$originalCommand = @(
+    $comparisonCommands | Where-Object { $_.ModuleName -eq $originalModule.Name }
+)
+$experimentalCommand = @(
+    $comparisonCommands | Where-Object { $_.ModuleName -eq $experimentalModule.Name }
+)
+
+if ($originalCommand.Count -ne 1 -or $experimentalCommand.Count -ne 1) {
+    throw "Unable to resolve exactly one comparison command per module. Original: $($originalCommand.Count); Experimental: $($experimentalCommand.Count)."
+}
+
+$originalCommand = $originalCommand[0]
+$experimentalCommand = $experimentalCommand[0]
 Write-JatParityResult -Name 'Both comparison implementations loaded' -Condition ($null -ne $originalCommand -and $null -ne $experimentalCommand)
 
 $parityCases = @(
