@@ -47,7 +47,7 @@ function New-JatRandomDescription {
 
 function Add-JatSharedPassage {
     param(
-        [Parameter(Mandatory)][System.Collections.Generic.List[string]]$Tokens,
+        [AllowEmptyCollection()][Parameter(Mandatory)][System.Collections.Generic.List[string]]$Tokens,
         [Parameter(Mandatory)][string[]]$Passage,
         [Parameter(Mandatory)][System.Random]$Random
     )
