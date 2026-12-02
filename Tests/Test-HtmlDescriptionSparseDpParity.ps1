@@ -112,7 +112,7 @@ $edgeCases = @(
     [PSCustomObject]@{ Name='Several distinct passages'; First='start alpha beta gamma delta epsilon zeta eta theta middle red blue green yellow orange purple black white end'; Second='other alpha beta gamma delta epsilon zeta eta theta and red blue green yellow orange purple black white final'; Minimum=8 },
     [PSCustomObject]@{ Name='Repeated vocabulary'; First='support network security support network security application database'; Second='support network security support network security application database'; Minimum=3 },
     [PSCustomObject]@{ Name='Repeated passage at multiple positions'; First='alpha beta gamma delta epsilon zeta eta theta middle alpha beta gamma delta epsilon zeta eta theta'; Second='start alpha beta gamma delta epsilon zeta eta theta end'; Minimum=8 },
-    [PSCustomObject]@{ Name='French accents and punctuation'; First='l’équipe gère la sécurité réseau, les systèmes et les applications métier'; Second='équipe gere la securite reseau les systemes et les applications metier'; Minimum=8 },
+    [PSCustomObject]@{ Name='French accents and punctuation'; First="l’équipe gère la sécurité réseau, les systèmes et les applications métier"; Second='équipe gere la securite reseau les systemes et les applications metier'; Minimum=8 },
     [PSCustomObject]@{ Name='Empty first description'; First=''; Second='alpha beta gamma delta epsilon zeta eta theta'; Minimum=1 },
     [PSCustomObject]@{ Name='Empty second description'; First='alpha beta gamma delta epsilon zeta eta theta'; Second=''; Minimum=1 },
     [PSCustomObject]@{ Name='Threshold above sequence length'; First='alpha beta gamma delta epsilon zeta eta theta'; Second='alpha beta gamma delta epsilon zeta eta theta'; Minimum=9 }
