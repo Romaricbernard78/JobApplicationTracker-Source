@@ -1,0 +1,38 @@
+JobApplicationTracker Chrome Extension v0.2.2
+
+WHAT'S NEW
+- Captures the active tab HTML, including accessible open Shadow DOM serialized as Declarative Shadow DOM templates.
+- Preserves adopted stylesheets when accessible.
+- Removes executable scripts while retaining inert application/ld+json data.
+- Clears form values and removes common personal-data fields and tracking query parameters.
+- Displays capture diagnostics: shadow roots, removed scripts, and removed personal fields.
+- Closed Shadow DOM cannot be accessed by the extension and may remain unavailable.
+- Waits for Chrome to finish saving the HTML file.
+- Sends the saved absolute file path to JobApplicationTracker through Chrome Native Messaging.
+- The native host connects to the single PowerShell instance through the Named Pipe implemented in JobApplicationTracker v0.4.30.
+- If the application is not running, the host starts the configured PowerShell 7 script and retries the pipe connection.
+
+INSTALLATION
+1. Extract this ZIP to a permanent folder.
+2. Open chrome://extensions, enable Developer mode.
+3. Reload the existing unpacked extension using this folder (or load this folder as unpacked).
+4. Copy the extension ID shown on the extension card.
+5. Open PowerShell 7 in the extracted folder and run:
+   Set-ExecutionPolicy -Scope Process Bypass
+   .\Install-NativeMessagingHost.ps1 -ExtensionId YOUR_32_CHARACTER_EXTENSION_ID
+   If your main script is not at the default path, add:
+   -ApplicationScript 'D:\path\to\SuiviCandidatures.ps1'
+6. Restart Chrome completely.
+7. Make sure JobApplicationTracker v0.4.30 is installed at the path supplied to the installer.
+
+CAPTURE FLOW
+- The extension saves the HTML in Chrome's configured Downloads\JobApplicationTracker folder.
+- It waits until the download is complete, then sends its absolute path to the native host.
+- The host sends { action: "capture", path: "..." } to the PowerShell Named Pipe.
+- If the application is not running, the host starts it and retries until it receives the queue acknowledgement.
+- If the bridge is missing or fails, the HTML remains saved and the extension displays an error.
+
+IMPORTANT
+- The native host is compiled locally by the installer using the Windows .NET Framework C# compiler (csc.exe).
+- The host accepts only .htm/.html files inside the configured JobApplicationTracker capture folder.
+- The host does not move or delete files; PowerShell's existing import workflow remains responsible for that.
