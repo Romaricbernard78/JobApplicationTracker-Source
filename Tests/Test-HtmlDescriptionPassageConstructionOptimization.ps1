@@ -108,7 +108,7 @@ $performanceCases = @(
 $performanceResults = [System.Collections.Generic.List[object]]::new()
 
 foreach ($case in $performanceCases) {
-    if ($case.Repeated) {
+    if ($case.PSObject.Properties['Repeated'] -and $case.Repeated) {
         $first = ('echo ' * $case.Count).Trim()
         $second = $first
     } else {
