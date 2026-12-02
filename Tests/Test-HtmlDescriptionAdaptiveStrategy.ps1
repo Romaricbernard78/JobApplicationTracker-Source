@@ -285,6 +285,12 @@ foreach ($scenario in $scenarioDefinitions) {
 # Explicit edge scenarios: no shared vocabulary and a dense repeated-token case.
 Write-Host ''
 Write-Host 'Explicit edge scenarios:' -ForegroundColor Cyan
+$repeatedTokens = [string[]]::new(600)
+for ($index = 0; $index -lt $repeatedTokens.Length; $index++) {
+    $repeatedTokens[$index] = 'repeat'
+}
+$repeatedText = [string]::Join(' ', $repeatedTokens)
+
 $edgeScenarios = @(
     [PSCustomObject]@{
         Name = 'No shared vocabulary'
@@ -293,8 +299,8 @@ $edgeScenarios = @(
     }
     [PSCustomObject]@{
         Name = '600 identical tokens'
-        First = [string]::Join(' ', [string[]]::new(600, 'repeat'))
-        Second = [string]::Join(' ', [string[]]::new(600, 'repeat'))
+        First = $repeatedText
+        Second = $repeatedText
     }
 )
 
