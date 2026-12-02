@@ -99,8 +99,8 @@ foreach ($count in @(10000, 20000)) {
 # Insert in descending index order so the intended token indexes remain stable.
 $first = New-JatUniqueTokens -Count 10000 -Prefix 'multiA'
 $second = New-JatUniqueTokens -Count 10000 -Prefix 'multiB'
-$passageOne = 'network security support operations for critical business applications every working day'
-$passageTwo = 'technical infrastructure monitoring ensures reliable service availability for all users'
+$passageOne = 'network security support operations for critical business applications working day across regions'
+$passageTwo = 'technical infrastructure monitoring ensures reliable service availability for users during business hours'
 $p1 = $passageOne.Split(' ')
 $p2 = $passageTwo.Split(' ')
 $first.InsertRange(7000, [string[]]$p1)
@@ -108,7 +108,8 @@ $first.InsertRange(1500, [string[]]$p1)
 $first.InsertRange(8000, [string[]]$p2)
 $second.InsertRange(7500, [string[]]$p1)
 $second.InsertRange(2500, [string[]]$p2)
-Invoke-JatLargeMatch -Name '10000 words - two distinct passages and repeated occurrence' -FirstTokens $first -SecondTokens $second -ExpectedPassages @($passageOne, $passageTwo) -ExpectedFirstStart 1500 -ExpectedSecondStart 7500
+$secondPassageOneStart = 7500 + $p2.Count
+Invoke-JatLargeMatch -Name '10000 words - two distinct passages and repeated occurrence' -FirstTokens $first -SecondTokens $second -ExpectedPassages @($passageOne, $passageTwo) -ExpectedFirstStart 1500 -ExpectedSecondStart $secondPassageOneStart
 
 Write-Host ""
 Write-Host "========================================" -ForegroundColor Cyan
