@@ -2,8 +2,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$originalPath = Join-Path $projectRoot 'Modules/Association/ExternalSource.Optimized.Experimental.psm1'
-$experimentalPath = Join-Path $projectRoot 'Modules/Association/ExternalSource.Experimental.psm1'
+$originalPath = Join-Path $projectRoot 'Modules/Association/ExternalSource.Experimental.psm1'
+$experimentalPath = Join-Path $projectRoot 'Modules/Association/ExternalSource.Optimized.Experimental.psm1'
 $passed = 0
 $failed = 0
 
