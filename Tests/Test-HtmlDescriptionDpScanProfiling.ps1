@@ -34,6 +34,18 @@ function New-JatRepeatedProfileText {
     return [string]::Join(' ', $tokens.ToArray())
 }
 
+function New-JatDistinctProfileText {
+    param(
+        [Parameter(Mandatory)][int]$Count,
+        [Parameter(Mandatory)][string]$Prefix
+    )
+    $tokens = [System.Collections.Generic.List[string]]::new()
+    for ($i = 0; $i -lt $Count; $i++) {
+        $tokens.Add(('{0}{1:D5}' -f $Prefix, $i))
+    }
+    return [string]::Join(' ', $tokens)
+}
+
 function New-JatProfileHtml {
     param(
         [Parameter(Mandatory)][string]$Text,
@@ -67,15 +79,26 @@ if ($null -eq $profileCommand) {
 Write-JatProfileResult -Name 'Profiling module loaded' -Condition ($null -ne $profileCommand)
 
 $testCases = @(
-    [PSCustomObject]@{ Count = 600; Name = '600 identical tokens' },
-    [PSCustomObject]@{ Count = 900; Name = '900 identical tokens' },
-    [PSCustomObject]@{ Count = 1200; Name = '1200 identical tokens' }
+    [PSCustomObject]@{ Count = 1000; Name = '1,000 distinct tokens - no match'; Repeated = $false; ExpectedPassages = 0 },
+    [PSCustomObject]@{ Count = 3000; Name = '3,000 distinct tokens - no match'; Repeated = $false; ExpectedPassages = 0 },
+    [PSCustomObject]@{ Count = 5000; Name = '5,000 distinct tokens - no match'; Repeated = $false; ExpectedPassages = 0 },
+    [PSCustomObject]@{ Count = 600; Name = '600 identical tokens'; Repeated = $true; ExpectedPassages = 593 },
+    [PSCustomObject]@{ Count = 900; Name = '900 identical tokens'; Repeated = $true; ExpectedPassages = 893 },
+    [PSCustomObject]@{ Count = 1200; Name = '1200 identical tokens'; Repeated = $true; ExpectedPassages = 1193 }
 )
 
 foreach ($case in $testCases) {
-    $text = New-JatRepeatedProfileText -Count $case.Count -Pattern @('echo')
-    $linkedinHtml = New-JatProfileHtml -Text $text -Type LinkedIn
-    $externalHtml = New-JatProfileHtml -Text $text -Type External
+    if ($case.Repeated) {
+        $firstText = New-JatRepeatedProfileText -Count $case.Count -Pattern @('echo')
+        $secondText = $firstText
+    }
+    else {
+        $firstText = New-JatDistinctProfileText -Count $case.Count -Prefix 'alpha'
+        $secondText = New-JatDistinctProfileText -Count $case.Count -Prefix 'bravo'
+    }
+
+    $linkedinHtml = New-JatProfileHtml -Text $firstText -Type LinkedIn
+    $externalHtml = New-JatProfileHtml -Text $secondText -Type External
 
     [GC]::Collect()
     [GC]::WaitForPendingFinalizers()
@@ -96,7 +119,7 @@ foreach ($case in $testCases) {
     $valid = (
         $result.LinkedInWordCount -eq $case.Count -and
         $result.ExternalWordCount -eq $case.Count -and
-        $result.CommonPassages.Count -eq ($case.Count - 7) -and
+        $result.CommonPassages.Count -eq $case.ExpectedPassages -and
         $profile.UniqueMatches -eq $result.CommonPassages.Count -and
         $profile.RawMatches -eq $scanProfile.RawMatches -and
         $scanOnly.CommonPassages.Count -eq 0 -and
@@ -116,7 +139,7 @@ foreach ($case in $testCases) {
     Write-Host ("  Raw match candidates           : {0}" -f $profile.RawMatches)
     Write-Host ("  Unique passages                : {0}" -f $profile.UniqueMatches)
 
-    Write-JatProfileResult -Name "$($case.Name) - expected token and passage counts" -Condition $valid -Details "Expected tokens=$($case.Count), passages=$($case.Count - 7); actual tokens=$($result.LinkedInWordCount), passages=$($result.CommonPassages.Count)"
+    Write-JatProfileResult -Name "$($case.Name) - expected token and passage counts" -Condition $valid -Details "Expected tokens=$($case.Count), passages=$($case.ExpectedPassages); actual tokens=$($result.LinkedInWordCount), passages=$($result.CommonPassages.Count)"
 }
 
 Write-Host ''
