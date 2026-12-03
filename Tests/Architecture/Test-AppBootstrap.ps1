@@ -167,6 +167,18 @@ if ($guiText -notmatch 'function Show-JatModalDialog' -or $guiText -notmatch 'Sh
 if ($guiText -notmatch 'function Connect-JatImportSaveButton' -or $guiText -notmatch 'ConnectImportSave = \$connectImportSave' -or $appText -notmatch '\$script:ConnectGuiImportSave') {
     throw 'Import-save button event wiring is not delegated to Interface.GUI.'
 }
+if (
+    $guiText -notmatch '\$Tabs\.SelectedIndex' -or
+    $guiText -notmatch '\$PasteBox\.Text' -or
+    $guiText -notmatch '\$PasteUrlBox\.Text' -or
+    $guiText -notmatch '\$FileBox\.Text' -or
+    $guiText -notmatch '\$FileUrlBox\.Text' -or
+    $guiText -notmatch '& \$OnSave \$formData' -or
+    $appText -notmatch 'param\(\$formData\)' -or
+    $appText -notmatch '\$formData\.SelectedTabIndex'
+) {
+    throw 'Import form controls must be collected by Interface.GUI and passed to the application workflow as plain form data.'
+}
 if ($guiText -notmatch 'function Connect-JatDialogCancelButton' -or $guiText -notmatch 'ConnectCancelButton = \$connectCancelButton' -or $appText -notmatch '\$script:ConnectGuiCancelButton') {
     throw 'Import dialog cancellation is not delegated to Interface.GUI.'
 }
