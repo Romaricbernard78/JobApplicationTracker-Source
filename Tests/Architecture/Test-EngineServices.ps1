@@ -10,6 +10,7 @@ $script:Passed = 0
 $script:Failed = 0
 $script:Failures = [System.Collections.Generic.List[string]]::new()
 $script:GuiStartCalled = $false
+$script:GuiWindowFactoryAvailable = $false
 $script:ChromeWasRunningInGui = $false
 $script:ReceivedChromeRequest = $null
 $script:EngineRequestReceived = $null
@@ -78,6 +79,7 @@ try {
             param($GuiContext)
             $script:GuiStartCalled = $true
             $script:ChromeWasRunningInGui = [JatChromePipeTransport]::IsRunning
+            $script:GuiWindowFactoryAvailable = ($GuiContext.CreateMainWindow -is [scriptblock])
 
             $sendCommand = $engine.ExportedCommands["Send-JatEngineChromeMessage"]
             $script:EngineSendAcknowledgement = & $sendCommand -Message @{ action = "capture"; path = "C:\JAT\capture.htm" } -ProjectRoot $tempRoot
@@ -118,6 +120,12 @@ try {
         }
         if ($engineResult.Services[0].ServiceId -ne "Communication.Chrome" -or $engineResult.Services[1].ServiceId -ne "Interface.GUI") {
             throw "Service startup order is incorrect."
+        }
+    }
+
+    Assert-JatServiceTest -Name "GUI module supplies the WPF window factory" -Test {
+        if (-not $script:GuiWindowFactoryAvailable) {
+            throw "Interface.GUI did not provide its main-window factory to the host."
         }
     }
 
