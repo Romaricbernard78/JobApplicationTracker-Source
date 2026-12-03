@@ -158,6 +158,8 @@ The workflow .github/workflows/powershell-architecture-tests.yml runs:
 - isolated hierarchical execution and dispatcher authorization;
 - real extraction/association master integration;
 - Engine-managed service startup, message routing and shutdown;
+- Windows named-pipe runtime checks for Chrome queueing, non-destructive pending-path snapshots and ingress shutdown;
+- WPF construction smoke tests for the main window and all dialog layouts, including import control lookup;
 - isolated import preparation, record construction, duplicate assessment and archive handling;
 - external-source/LinkedIn analysis-context resolution, modular analysis, record merge and manual association workflows;
 - PowerShell parser checks for AnalysisJob.psm1, ImportWorkflow.psm1 and the WPF application host.
