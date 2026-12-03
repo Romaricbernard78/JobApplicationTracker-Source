@@ -945,6 +945,69 @@ function Show-JatMessageBox {
     }
 }
 
+
+function Start-JatChromeRequestPump {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Windows.Window]$Window,
+        [Parameter(Mandatory)][scriptblock]$ReceiveRequest,
+        [Parameter(Mandatory)][scriptblock]$CanProcess,
+        [Parameter(Mandatory)][scriptblock]$OnCapture,
+        [Parameter()][int]$IntervalMilliseconds = 300
+    )
+
+    $timer = New-Object Windows.Threading.DispatcherTimer
+    $timer.Interval = [TimeSpan]::FromMilliseconds($IntervalMilliseconds)
+    $tickHandler = {
+        if (-not (& $CanProcess)) { return }
+
+        $message = & $ReceiveRequest
+        if ($null -eq $message) { return }
+
+        try {
+            if ($message -is [string]) {
+                $request = ConvertFrom-Json -InputObject $message -ErrorAction Stop
+            } else {
+                $request = $message
+            }
+
+            switch ([string]$request.action) {
+                'activate' {
+                    if ($Window.WindowState -eq [Windows.WindowState]::Minimized) {
+                        $Window.WindowState = [Windows.WindowState]::Normal
+                    }
+                    $Window.Activate()
+                }
+                'capture' {
+                    & $OnCapture $request
+                }
+                default {
+                    throw 'Unknown local IPC request.'
+                }
+            }
+        } catch {
+            Show-JatMessageBox -Arguments @(
+                $_.Exception.Message,
+                'Chrome capture request',
+                'OK',
+                'Warning'
+            ) | Out-Null
+        }
+    }.GetNewClosure()
+
+    $timer.Add_Tick($tickHandler)
+    $timer.Start()
+    return $timer
+}
+
+function Stop-JatChromeRequestPump {
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Timer)
+    if ($null -ne $Timer) {
+        try { $Timer.Stop() } catch { }
+    }
+}
+
 function Start-JatService {
     [CmdletBinding()]
     param([Parameter()][hashtable]$Context = @{})
@@ -990,6 +1053,8 @@ function Start-JatService {
     $showModalDialogCommand = Get-Command -Name 'Show-JatModalDialog' -CommandType Function -ErrorAction Stop
     $showMainWindowCommand = Get-Command -Name 'Show-JatMainWindow' -CommandType Function -ErrorAction Stop
     $showMessageBoxCommand = Get-Command -Name 'Show-JatMessageBox' -CommandType Function -ErrorAction Stop
+    $startChromePumpCommand = Get-Command -Name 'Start-JatChromeRequestPump' -CommandType Function -ErrorAction Stop
+    $stopChromePumpCommand = Get-Command -Name 'Stop-JatChromeRequestPump' -CommandType Function -ErrorAction Stop
     $connectMainWindow = {
         param([System.Windows.Window]$Window, [hashtable]$Handlers)
         & $connectMainWindowCommand -Window $Window -Handlers $Handlers
@@ -1057,6 +1122,14 @@ function Start-JatService {
         param([object[]]$Arguments)
         & $showMessageBoxCommand -Arguments $Arguments
     }.GetNewClosure()
+    $startChromePump = {
+        param($Window, $ReceiveRequest, $CanProcess, $OnCapture, [int]$IntervalMilliseconds = 300)
+        & $startChromePumpCommand -Window $Window -ReceiveRequest $ReceiveRequest -CanProcess $CanProcess -OnCapture $OnCapture -IntervalMilliseconds $IntervalMilliseconds
+    }.GetNewClosure()
+    $stopChromePump = {
+        param($Timer)
+        & $stopChromePumpCommand -Timer $Timer
+    }.GetNewClosure()
 
     $guiContext = @{
         ReceiveChromeRequest = $receiveChromeRequest
@@ -1078,6 +1151,8 @@ function Start-JatService {
         ShowModalDialog = $showModalDialog
         ShowMainWindow = $showMainWindow
         ShowMessageBox = $showMessageBox
+        StartChromeRequestPump = $startChromePump
+        StopChromeRequestPump = $stopChromePump
         PipeName = [string]$Context['PipeName']
         ProjectRoot = [string]$Context['ProjectRoot']
     }
@@ -1246,5 +1321,7 @@ Export-ModuleMember -Function @(
     'Connect-JatImportSaveButton',
     'Show-JatModalDialog',
     'Show-JatMainWindow',
-    'Show-JatMessageBox'
+    'Show-JatMessageBox',
+    'Start-JatChromeRequestPump',
+    'Stop-JatChromeRequestPump'
 )
