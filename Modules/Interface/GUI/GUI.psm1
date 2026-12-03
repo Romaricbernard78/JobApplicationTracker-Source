@@ -393,12 +393,20 @@ function Connect-JatMainWindow {
     )
     $grid.Add_MouseDoubleClick($gridDoubleClickHandler)
 
+    $refreshRows = {
+        param([object[]]$Rows)
+        $safeRows = @($Rows)
+        $grid.ItemsSource = $null
+        $grid.ItemsSource = $safeRows
+        $controls['TotalText'].Text = [string]$safeRows.Count
+        $controls['ActiveText'].Text = [string](@($safeRows | Where-Object { $_.Status -in @('Applied','Awaiting response','Interview') }).Count)
+        $controls['InterviewText'].Text = [string](@($safeRows | Where-Object { $_.Status -eq 'Interview' }).Count)
+        $controls['RejectedText'].Text = [string](@($safeRows | Where-Object { $_.Status -eq 'Rejected' }).Count)
+    }.GetNewClosure()
+
     return [PSCustomObject]@{
         Grid = $grid
-        TotalText = $controls['TotalText']
-        ActiveText = $controls['ActiveText']
-        InterviewText = $controls['InterviewText']
-        RejectedText = $controls['RejectedText']
+        RefreshRows = $refreshRows
     }
 }
 
