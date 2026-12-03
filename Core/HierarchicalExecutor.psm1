@@ -131,9 +131,36 @@ function Invoke-JatHierarchicalAnalysis {
                 }
             }
         )
-        foreach ($selectedChildId in @($Plan.SelectedChildIds)) {
+        $plannedChildIds = @($Plan.SelectedChildIds)
+        if ($allSelectedChildIds.Count -ne $plannedChildIds.Count) {
+            throw 'The child module map does not match SelectedChildIds.'
+        }
+        foreach ($selectedChildId in $plannedChildIds) {
             if ($allSelectedChildIds -notcontains [string]$selectedChildId) {
                 throw "Selected child '$selectedChildId' is not assigned to an executed master."
+            }
+        }
+
+        # Validate that the plan respects master dependencies. This prevents
+        # a consumer master from running before its required producer.
+        $masterPositions = @{}
+        for ($masterIndex = 0; $masterIndex -lt $masterDefinitions.Count; $masterIndex++) {
+            $masterPositions[[string]$masterDefinitions[$masterIndex].Id] = $masterIndex
+        }
+        for ($masterIndex = 0; $masterIndex -lt $masterDefinitions.Count; $masterIndex++) {
+            $masterDefinition = $masterDefinitions[$masterIndex]
+            $registryMaster = Resolve-JatModuleDefinition -ModuleId ([string]$masterDefinition.Id) -ProjectRoot $ProjectRoot -Registry $registry
+            foreach ($dependencyIdValue in @($registryMaster['Dependencies'])) {
+                $dependencyId = [string]$dependencyIdValue
+                if ([string]::IsNullOrWhiteSpace($dependencyId)) {
+                    continue
+                }
+                if (-not $masterPositions.ContainsKey($dependencyId)) {
+                    throw "Master dependency '$dependencyId' is missing from the execution plan."
+                }
+                if ($masterPositions[$dependencyId] -ge $masterIndex) {
+                    throw "Master dependency '$dependencyId' must execute before '$($masterDefinition.Id)'."
+                }
             }
         }
 
