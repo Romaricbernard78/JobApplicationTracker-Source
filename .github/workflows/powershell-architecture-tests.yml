@@ -61,7 +61,7 @@ jobs:
 
       - name: Smoke-test WPF presentation
         shell: pwsh
-        run: ./Tests/Architecture/Test-GuiPresentation.ps1
+        run: pwsh -STA -NoProfile -File ./Tests/Architecture/Test-GuiPresentation.ps1
 
       - name: Parse application bootstrap
         shell: pwsh
