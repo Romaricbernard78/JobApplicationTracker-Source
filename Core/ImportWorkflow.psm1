@@ -1444,6 +1444,23 @@ function Invoke-JatImportAnalysis {
             ProjectRoot = $ProjectRoot
         }
 
+        $recordSource = ''
+        if ($Record -is [System.Collections.IDictionary]) {
+            if ($Record.Contains('Source')) {
+                $recordSource = [string]$Record['Source']
+            }
+        }
+        else {
+            $sourceProperty = $Record.PSObject.Properties['Source']
+            if ($null -ne $sourceProperty) {
+                $recordSource = [string]$sourceProperty.Value
+            }
+        }
+
+        if (-not [string]::IsNullOrWhiteSpace($recordSource)) {
+            $analysisParameters.AdditionalContext = @{ Source = $recordSource }
+        }
+
         if (-not [string]::IsNullOrWhiteSpace($ExternalHtml)) {
             $analysisParameters.ExternalHtml = $ExternalHtml
             $analysisParameters.ExternalSourcePath = $ExternalSourcePath
