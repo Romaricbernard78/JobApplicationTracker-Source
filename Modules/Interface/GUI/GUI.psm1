@@ -1,14 +1,14 @@
 Set-StrictMode -Version Latest
 
-$script:JatGuiModalDepth = 0
+$script:JatGuiModalState = [PSCustomObject]@{ Depth = 0 }
 
 function Enter-JatGuiModalScope {
-    $script:JatGuiModalDepth++
+    $script:JatGuiModalState.Depth++
 }
 
 function Exit-JatGuiModalScope {
-    if ($script:JatGuiModalDepth -gt 0) {
-        $script:JatGuiModalDepth--
+    if ($script:JatGuiModalState.Depth -gt 0) {
+        $script:JatGuiModalState.Depth--
     }
 }
 
@@ -1129,8 +1129,9 @@ function Start-JatChromeRequestPump {
 
     $timer = New-Object Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds($IntervalMilliseconds)
+    $modalState = $script:JatGuiModalState
     $tickHandler = {
-        if ($script:JatGuiModalDepth -gt 0) { return }
+        if ($modalState.Depth -gt 0) { return }
         if (-not (& $CanProcess)) { return }
 
         $message = & $ReceiveRequest
