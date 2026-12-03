@@ -32,6 +32,7 @@ $script:InvokeAnalysisJobCommand = $script:AnalysisJobModule.ExportedCommands['I
 if ($null -eq $script:InvokeAnalysisJobCommand) {
     throw 'AnalysisJob entry point is not available.'
 }
+$script:ImportDialogActive = $false
 
 function ConvertTo-StorageDate {
     param(
@@ -4761,7 +4762,13 @@ If you decline, the application and LinkedIn evidence will remain separate.
         }
     })
 
-    $null = $dialog.ShowDialog()
+    $script:ImportDialogActive = $true
+    try {
+        $null = $dialog.ShowDialog()
+    }
+    finally {
+        $script:ImportDialogActive = $false
+    }
     Refresh-Grid
 }
 
@@ -5333,6 +5340,10 @@ $script:Grid.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Wi
     $script:PipeTimer = New-Object Windows.Threading.DispatcherTimer
     $script:PipeTimer.Interval = [TimeSpan]::FromMilliseconds(300)
     $script:PipeTimer.Add_Tick({
+        # A modal import dialog is also a validation gate. Do not dequeue
+        # another capture until the current dialog has closed.
+        if ($script:ImportDialogActive) { return }
+
         $message = $null
         if ($script:ReceiveChromeRequest -is [scriptblock]) {
             $message = & $script:ReceiveChromeRequest
