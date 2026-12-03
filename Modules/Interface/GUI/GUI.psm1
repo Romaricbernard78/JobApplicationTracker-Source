@@ -783,6 +783,88 @@ function Set-JatImportPreview {
     ) -join [Environment]::NewLine
 }
 
+
+function Connect-JatImportFetchButton {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Windows.Controls.Button]$Button,
+        [Parameter(Mandatory)][System.Windows.Controls.TextBox]$UrlControl,
+        [Parameter(Mandatory)][System.Windows.Controls.TextBox]$PreviewControl,
+        [Parameter(Mandatory)][scriptblock]$OnAnalyzeUrl
+    )
+
+    $buttonHandler = {
+        try {
+            $candidateUrl = $UrlControl.Text.Trim()
+            $job = & $OnAnalyzeUrl $candidateUrl
+            Set-JatImportPreview -PreviewControl $PreviewControl -Data $job
+            [System.Windows.MessageBox]::Show(
+                'The page was analyzed. Check the extraction preview, then click Import and save.',
+                'Analysis complete',
+                'OK',
+                'Information'
+            ) | Out-Null
+        } catch {
+            [System.Windows.MessageBox]::Show(
+                "Could not retrieve the page automatically.`n$($_.Exception.Message)`n`nTry Paste text or Import saved page.",
+                'URL import',
+                'OK',
+                'Warning'
+            ) | Out-Null
+        }
+    }.GetNewClosure()
+
+    $Button.Add_Click($buttonHandler)
+}
+
+function Connect-JatImportTextPreview {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Windows.Controls.TextBox]$TextControl,
+        [Parameter(Mandatory)][System.Windows.Controls.TextBox]$UrlControl,
+        [Parameter(Mandatory)][System.Windows.Controls.TextBox]$PreviewControl,
+        [Parameter(Mandatory)][scriptblock]$OnBuildPreview
+    )
+
+    $refresh = {
+        $previewData = & $OnBuildPreview $TextControl.Text $UrlControl.Text
+        if ($null -eq $previewData) {
+            Set-JatImportPreview -PreviewControl $PreviewControl -Data $null -Placeholder 'Paste the job posting text to display a basic extraction preview.'
+        } else {
+            Set-JatImportPreview -PreviewControl $PreviewControl -Data $previewData
+        }
+    }.GetNewClosure()
+
+    $TextControl.Add_TextChanged($refresh)
+    $UrlControl.Add_TextChanged($refresh)
+}
+
+function Connect-JatImportBrowseButton {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Windows.Controls.Button]$Button,
+        [Parameter(Mandatory)][System.Windows.Window]$Owner,
+        [Parameter(Mandatory)][System.Windows.Controls.TextBox]$FileControl,
+        [Parameter()][string]$InitialDirectory,
+        [Parameter(Mandatory)][scriptblock]$OnFileSelected
+    )
+
+    $handler = {
+        $picker = New-Object Microsoft.Win32.OpenFileDialog
+        $picker.Title = 'Select a captured HTML page (scanned from the capture folder)'
+        $picker.Filter = 'Saved web pages (*.html;*.htm;*.txt)|*.html;*.htm;*.txt|HTML pages (*.html;*.htm)|*.html;*.htm|All files (*.*)|*.*'
+        if (-not [string]::IsNullOrWhiteSpace($InitialDirectory) -and (Test-Path -LiteralPath $InitialDirectory -PathType Container)) {
+            $picker.InitialDirectory = $InitialDirectory
+        }
+        if ($picker.ShowDialog($Owner)) {
+            $FileControl.Text = $picker.FileName
+            & $OnFileSelected $picker.FileName
+        }
+    }.GetNewClosure()
+
+    $Button.Add_Click($handler)
+}
+
 function Start-JatService {
     [CmdletBinding()]
     param([Parameter()][hashtable]$Context = @{})
@@ -820,6 +902,9 @@ function Start-JatService {
     $openArchivedHtmlCommand = Get-Command -Name 'Open-JatArchivedHtml' -CommandType Function -ErrorAction Stop
     $showLinkedInAssociationCommand = Get-Command -Name 'Show-JatLinkedInAssociationConfirmation' -CommandType Function -ErrorAction Stop
     $setImportPreviewCommand = Get-Command -Name 'Set-JatImportPreview' -CommandType Function -ErrorAction Stop
+    $connectImportFetchCommand = Get-Command -Name 'Connect-JatImportFetchButton' -CommandType Function -ErrorAction Stop
+    $connectImportTextCommand = Get-Command -Name 'Connect-JatImportTextPreview' -CommandType Function -ErrorAction Stop
+    $connectImportBrowseCommand = Get-Command -Name 'Connect-JatImportBrowseButton' -CommandType Function -ErrorAction Stop
     $connectMainWindow = {
         param([System.Windows.Window]$Window, [hashtable]$Handlers)
         & $connectMainWindowCommand -Window $Window -Handlers $Handlers
@@ -855,6 +940,19 @@ function Start-JatService {
         & $setImportPreviewCommand -PreviewControl $PreviewControl -Data $Data -Placeholder $Placeholder
     }.GetNewClosure()
 
+    $connectImportFetch = {
+        param($Button, $UrlControl, $PreviewControl, $OnAnalyzeUrl)
+        & $connectImportFetchCommand -Button $Button -UrlControl $UrlControl -PreviewControl $PreviewControl -OnAnalyzeUrl $OnAnalyzeUrl
+    }.GetNewClosure()
+    $connectImportText = {
+        param($TextControl, $UrlControl, $PreviewControl, $OnBuildPreview)
+        & $connectImportTextCommand -TextControl $TextControl -UrlControl $UrlControl -PreviewControl $PreviewControl -OnBuildPreview $OnBuildPreview
+    }.GetNewClosure()
+    $connectImportBrowse = {
+        param($Button, $Owner, $FileControl, $InitialDirectory, $OnFileSelected)
+        & $connectImportBrowseCommand -Button $Button -Owner $Owner -FileControl $FileControl -InitialDirectory $InitialDirectory -OnFileSelected $OnFileSelected
+    }.GetNewClosure()
+
     $guiContext = @{
         ReceiveChromeRequest = $receiveChromeRequest
         SubmitEngineRequest = $submitEngineRequest
@@ -867,6 +965,9 @@ function Start-JatService {
         OpenArchivedHtml = $openArchivedHtml
         ShowLinkedInAssociationConfirmation = $showLinkedInAssociation
         SetImportPreview = $setImportPreview
+        ConnectImportFetch = $connectImportFetch
+        ConnectImportTextPreview = $connectImportText
+        ConnectImportBrowse = $connectImportBrowse
         PipeName = [string]$Context['PipeName']
         ProjectRoot = [string]$Context['ProjectRoot']
     }
@@ -1027,5 +1128,8 @@ Export-ModuleMember -Function @(
     'Show-JatEditApplicationDialog',
     'Open-JatArchivedHtml',
     'Show-JatLinkedInAssociationConfirmation',
-    'Set-JatImportPreview'
+    'Set-JatImportPreview',
+    'Connect-JatImportFetchButton',
+    'Connect-JatImportTextPreview',
+    'Connect-JatImportBrowseButton'
 )
