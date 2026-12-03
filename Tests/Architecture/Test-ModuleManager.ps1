@@ -47,7 +47,7 @@ $legacyRegistry = $null
 Assert-JatTest -Name 'Le registre actuel schema 1 reste compatible' -Test {
     $script:LegacyRegistry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot
     if ($script:LegacyRegistry.SchemaVersion -ne 1) { throw 'Le registre historique devrait rester en schema 1 pendant cette première étape.' }
-    if (@($legacyRegistry.Modules).Count -lt 1) { throw 'Aucun module historique détecté.' }
+    if (@($script:LegacyRegistry.Modules).Count -lt 1) { throw 'Aucun module historique détecté.' }
 }
 
 $validRegistry = @{
