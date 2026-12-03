@@ -415,6 +415,122 @@ try {
         }
     }
 
+    Assert-JatImportWorkflow 'LinkedIn external association requires and records manual confirmation' {
+        $state = [PSCustomObject]@{ DialogParameters = $null; Saved = $false; Confirmed = $false; Messages = @() }
+        $operations = @{
+            GetAnalysisModuleResult = {
+                param($AnalysisResult, $ModuleId)
+                if ($ModuleId -eq 'Extraction.LinkedIn') {
+                    return [PSCustomObject]@{ Data = [PSCustomObject]@{ Company = 'LinkedInCo'; JobTitle = 'Support N2'; Location = 'Paris' } }
+                }
+                return [PSCustomObject]@{
+                    Data = [PSCustomObject]@{
+                        Decision = 'ExplicitExternalMatch'
+                        ExternalSource = [PSCustomObject]@{ Source = 'Employer website'; SourceUrl = 'https://careers.example.com/jobs/123' }
+                    }
+                }
+            }
+            ShowLinkedInAssociationConfirmation = {
+                param($Parameters)
+                $state.DialogParameters = $Parameters
+                return $true
+            }.GetNewClosure()
+            SaveLinkedInExternalEvidence = { param($Evidence, $ArchivedHtmlPath, $Application) $state.Saved = $true }.GetNewClosure()
+            FindSavedLinkedInEvidenceId = { param($PartnerUrlKey) 55 }
+            ConfirmLinkedInContentAssociation = {
+                param($ApplicationId, $AnnouncementLinkId, $LinkedInData, $LinkedInUrlFallback)
+                $state.Confirmed = ($ApplicationId -eq 7 -and $AnnouncementLinkId -eq 55)
+            }.GetNewClosure()
+            ShowMessage = { param($Arguments) $state.Messages += ,$Arguments }.GetNewClosure()
+        }
+        $result = Invoke-JatImportAssociationWorkflow -IsLinkedInExternalPartner -LinkedInExternalEvidence ([PSCustomObject]@{ PartnerUrlKey = 'external-key'; LinkedInUrl = 'https://linkedin.com/jobs/view/123' }) -ExistingExternalApplication ([PSCustomObject]@{ Id = 7; Company = 'ExternalCo'; JobTitle = 'Support N2'; Location = 'Lyon' }) -AnalysisResult ([PSCustomObject]@{}) -Record ([PSCustomObject]@{ JobTitle = 'Support N2' }) -Operations $operations
+        if (-not $state.Saved -or -not $state.Confirmed -or
+            $state.DialogParameters.LocationCoherence -ne 'Different locations' -or
+            $result.AssociationStatus -ne 'LinkedInAssociated') {
+            throw 'LinkedIn evidence was not saved and manually confirmed with location coherence displayed.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Declined LinkedIn association remains pending and is not confirmed' {
+        $state = [PSCustomObject]@{ Saved = $false; ConfirmCalled = $false; Messages = @() }
+        $operations = @{
+            GetAnalysisModuleResult = {
+                param($AnalysisResult, $ModuleId)
+                if ($ModuleId -eq 'Extraction.LinkedIn') {
+                    return [PSCustomObject]@{ Data = [PSCustomObject]@{ Company = 'LinkedInCo'; JobTitle = 'Support N2'; Location = 'Paris' } }
+                }
+                return [PSCustomObject]@{ Data = [PSCustomObject]@{ Decision = 'ExplicitExternalMatch'; ExternalSource = $null } }
+            }
+            ShowLinkedInAssociationConfirmation = { param($Parameters) $false }
+            SaveLinkedInExternalEvidence = { param($Evidence, $ArchivedHtmlPath, $Application) $state.Saved = $true }.GetNewClosure()
+            FindSavedLinkedInEvidenceId = { param($PartnerUrlKey) 55 }
+            ConfirmLinkedInContentAssociation = { param($ApplicationId, $AnnouncementLinkId, $LinkedInData, $LinkedInUrlFallback) $state.ConfirmCalled = $true }.GetNewClosure()
+            ShowMessage = { param($Arguments) $state.Messages += ,$Arguments }.GetNewClosure()
+        }
+        $result = Invoke-JatImportAssociationWorkflow -IsLinkedInExternalPartner -LinkedInExternalEvidence ([PSCustomObject]@{ PartnerUrlKey = 'external-key'; LinkedInUrl = 'https://linkedin.com/jobs/view/123' }) -ExistingExternalApplication ([PSCustomObject]@{ Id = 7; Company = 'ExternalCo'; JobTitle = 'Support N2'; Location = 'Lyon' }) -AnalysisResult ([PSCustomObject]@{}) -Record ([PSCustomObject]@{ JobTitle = 'Support N2' }) -Operations $operations
+        if (-not $state.Saved -or $state.ConfirmCalled -or $result.AssociationStatus -ne 'LinkedInDeclined') {
+            throw 'Declined LinkedIn evidence was not retained as pending.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'New application confirms pending LinkedIn evidence and links pending France Travail evidence' {
+        $state = [PSCustomObject]@{ Confirmed = $false; LinkedCount = 0; Messages = @() }
+        $operations = @{
+            AddApplication = { param($Data) 100 }
+            GetAnalysisModuleResult = {
+                param($AnalysisResult, $ModuleId)
+                if ($ModuleId -eq 'Extraction.LinkedIn') {
+                    return [PSCustomObject]@{ Data = [PSCustomObject]@{ Company = 'LinkedInCo'; JobTitle = 'Support N2'; Location = 'Paris' } }
+                }
+                return [PSCustomObject]@{ Data = [PSCustomObject]@{ Decision = 'ExplicitExternalMatch' } }
+            }
+            ConfirmYesNo = { param($Arguments) $true }
+            ConfirmLinkedInContentAssociation = {
+                param($ApplicationId, $AnnouncementLinkId, $LinkedInData, $LinkedInUrlFallback)
+                $state.Confirmed = ($ApplicationId -eq 100 -and $AnnouncementLinkId -eq 91)
+                return [PSCustomObject]@{ Success = $true }
+            }.GetNewClosure()
+            LinkPendingFranceTravailEvidence = {
+                param($ApplicationId, $HelloworkUrl)
+                $state.LinkedCount = 2
+                return 2
+            }.GetNewClosure()
+            ShowMessage = { param($Arguments) $state.Messages += ,$Arguments }.GetNewClosure()
+        }
+        $result = Invoke-JatImportAssociationWorkflow -AnalysisResult ([PSCustomObject]@{}) -PendingLinkedInEvidence ([PSCustomObject]@{ Id = 91; SecondaryUrl = 'https://linkedin.com/jobs/view/123' }) -LinkedInContentCandidates @() -Record ([PSCustomObject]@{ JobTitle = 'Support N2' }) -Source 'Hellowork' -Url 'https://hellowork.com/jobs/123' -Operations $operations
+        if ($result.ApplicationId -ne 100 -or -not $state.Confirmed -or $state.LinkedCount -ne 2) {
+            throw 'New application association or France Travail pending-link processing did not complete.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'France Travail partner capture is saved without creating a second application' {
+        $state = [PSCustomObject]@{ Saved = $false; Messages = @() }
+        $operations = @{
+            SaveFranceTravailPartnerEvidence = {
+                param($Evidence, $FranceTravailUrl, $ArchivedHtmlPath, $Application)
+                $state.Saved = ($Evidence.Reference -eq 'FT-1' -and $Application.Id -eq 7)
+            }.GetNewClosure()
+            ShowMessage = { param($Arguments) $state.Messages += ,$Arguments }.GetNewClosure()
+        }
+        $result = Invoke-JatImportAssociationWorkflow -IsFranceTravailPartner -FranceTravailEvidence ([PSCustomObject]@{ Reference = 'FT-1' }) -ExistingHellowork ([PSCustomObject]@{ Id = 7 }) -Record ([PSCustomObject]@{}) -Url 'https://francetravail.example/job/1' -Operations $operations
+        if (-not $state.Saved -or $result.ApplicationSaved -or $result.AssociationStatus -ne 'FranceTravailLinked') {
+            throw 'France Travail partner capture incorrectly created an application or was not saved.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Enrichment updates the existing application instead of creating a new row' {
+        $state = [PSCustomObject]@{ UpdatedId = 0; Added = $false }
+        $operations = @{
+            UpdateExistingApplication = { param($ApplicationId, $Data) $state.UpdatedId = $ApplicationId }.GetNewClosure()
+            AddApplication = { param($Data) $state.Added = $true; 999 }.GetNewClosure()
+            ShowMessage = { param($Arguments) $null }
+        }
+        $result = Invoke-JatImportAssociationWorkflow -EnrichmentApplicationId 23 -Record ([PSCustomObject]@{ JobTitle = 'Existing job' }) -Operations $operations
+        if ($state.UpdatedId -ne 23 -or $state.Added -or $result.ApplicationId -ne 23 -or $result.AssociationStatus -ne 'Enriched') {
+            throw 'Import enrichment created a duplicate row or failed to update the selected application.'
+        }
+    }
+
     Assert-JatImportWorkflow 'Invalid non-HTTP URL is rejected' {
         $thrown = $false
         try {
