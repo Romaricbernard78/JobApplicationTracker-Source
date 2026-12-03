@@ -259,6 +259,52 @@ try {
             throw 'The LinkedIn child fallback was not preserved through AnalysisJob.'
         }
     }
+
+    $legacyRegistry = @{
+        SchemaVersion = 1
+        Modules = @(
+            @{
+                Id = 'Extraction.LinkedIn'
+                Type = 'Extraction'
+                Path = 'Modules/Extraction/LinkedIn/LinkedIn.psm1'
+                Enabled = $true
+                Priority = 10
+                Dependencies = @()
+            },
+            @{
+                Id = 'Association.ExternalSource'
+                Type = 'Association'
+                Path = 'Modules/Association/ExternalSource.psm1'
+                Enabled = $true
+                Priority = 50
+                Dependencies = @()
+            },
+            @{
+                Id = 'Association.intervieweb'
+                Type = 'Association'
+                Path = 'Modules/Association/Intervieweb.psm1'
+                Enabled = $true
+                Priority = 60
+                Dependencies = @('Association.ExternalSource')
+            }
+        )
+    }
+    $legacyRegistry | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $corePath 'module-registry.json') -Encoding UTF8
+    $legacyPlan = Get-JatModulePlan -Metadata $metadata -Registry $legacyRegistry -HasExternalSource $true
+    $legacyAnalysis = & $invokeCommand -Plan $legacyPlan -Context $context -ProjectRoot $tempRoot
+
+    Assert-JatMasterTest -Name 'Legacy flat execution uses generic ModuleResults handoff without Engine LinkedIn coupling' -Test {
+        if (-not $legacyAnalysis.Success) {
+            throw ('Legacy flat analysis failed: ' + $legacyAnalysis.Error)
+        }
+        $externalResult = @($legacyAnalysis.Results | Where-Object { $_.ModuleId -eq 'Association.ExternalSource' })[0]
+        if ($null -eq $externalResult -or $externalResult.Data.Decision -ne 'ExplicitExternalMatch') {
+            throw 'ExternalSource did not resolve LinkedIn data through generic ModuleResults.'
+        }
+        if (-not $legacyAnalysis.RequiresLegacyFallback) {
+            throw 'The legacy extraction fallback signal was lost.'
+        }
+    }
 }
 finally {
     if ($null -ne $analysisJobModule) { Remove-Module -Name $analysisJobModule.Name -Force -ErrorAction SilentlyContinue }
