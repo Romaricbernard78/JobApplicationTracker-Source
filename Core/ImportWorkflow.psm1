@@ -95,6 +95,78 @@ function Add-JatImportCaptureMetadata {
     return $metadataToAdd + $Html
 }
 
+function Save-JatImportCaptureArchive {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][ValidateRange(0, 2)][int]$SelectedTabIndex,
+        [Parameter()][AllowEmptyString()][string]$Source = '',
+        [Parameter()][AllowEmptyString()][string]$Company = '',
+        [Parameter()][AllowEmptyString()][string]$HtmlContent = '',
+        [Parameter()][AllowEmptyString()][string]$HtmlFilePath = '',
+        [Parameter()][switch]$IsEnrichment,
+        [Parameter()][AllowEmptyString()][string]$ExistingArchivePath = '',
+        [Parameter(Mandatory)][scriptblock]$GetArchivePath
+    )
+
+    if ($SelectedTabIndex -eq 0 -and -not [string]::IsNullOrWhiteSpace($HtmlContent)) {
+        $storedName = '{0}.html' -f ([guid]::NewGuid().ToString('N'))
+        $archivePath = & $GetArchivePath -Source $Source -Company $Company -FileName $storedName
+        [System.IO.File]::WriteAllText(
+            [string]$archivePath,
+            $HtmlContent,
+            [System.Text.UTF8Encoding]::new($false)
+        )
+        return [string]$archivePath
+    }
+
+    if ($SelectedTabIndex -ne 2 -or
+        [string]::IsNullOrWhiteSpace($HtmlFilePath) -or
+        -not (Test-Path -LiteralPath $HtmlFilePath -PathType Leaf)) {
+        return ''
+    }
+
+    $sourcePath = [System.IO.Path]::GetFullPath($HtmlFilePath)
+
+    if ($IsEnrichment) {
+        if (-not [string]::IsNullOrWhiteSpace($ExistingArchivePath) -and
+            [string]::Equals(
+                $sourcePath,
+                [System.IO.Path]::GetFullPath($ExistingArchivePath),
+                [StringComparison]::OrdinalIgnoreCase
+            )) {
+            return $sourcePath
+        }
+
+        $extension = [System.IO.Path]::GetExtension($sourcePath)
+        $storedName = '{0}{1}' -f ([guid]::NewGuid().ToString('N')), $extension
+        $archivePath = & $GetArchivePath -Source $Source -Company $Company -FileName $storedName
+        Copy-Item -LiteralPath $sourcePath -Destination ([string]$archivePath) -ErrorAction Stop
+        return [string]$archivePath
+    }
+
+    $archivePath = & $GetArchivePath -Source $Source -Company $Company -FileName ([System.IO.Path]::GetFileName($sourcePath))
+    $archivePath = [System.IO.Path]::GetFullPath([string]$archivePath)
+
+    if ([string]::Equals($sourcePath, $archivePath, [StringComparison]::OrdinalIgnoreCase)) {
+        return $archivePath
+    }
+
+    if (Test-Path -LiteralPath $archivePath -PathType Leaf) {
+        $sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash
+        $archiveHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
+
+        if ($sourceHash -ne $archiveHash) {
+            throw "An archive file with the same name already exists but has different content: $archivePath. The source file was not moved. Rename or archive the existing file manually, then retry."
+        }
+
+        Remove-Item -LiteralPath $sourcePath -Force -ErrorAction Stop
+        return $archivePath
+    }
+
+    [System.IO.File]::Move($sourcePath, $archivePath)
+    return $archivePath
+}
+
 function Invoke-JatImportPreparation {
     [CmdletBinding()]
     param(
@@ -251,6 +323,7 @@ function Invoke-JatImportPreparation {
 
 Export-ModuleMember -Function @(
     'Invoke-JatImportPreparation',
+    'Save-JatImportCaptureArchive',
     'Add-JatImportCaptureMetadata',
     'ConvertTo-JatImportHttpUrl'
 )
