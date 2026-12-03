@@ -193,8 +193,13 @@ if ($guiText -notmatch 'RefreshRows = \$refreshRows' -or $appText -notmatch '\$s
 if ($guiText -notmatch 'SetEnvironment = \$setEnvironment' -or $appText -notmatch '\$script:SetGuiEnvironment') {
     throw 'Environment-specific window presentation is not delegated to Interface.GUI.'
 }
-if ($guiText -notmatch 'function Set-JatImportPreview' -or $guiText -notmatch 'SetImportPreview = \$setImportPreview' -or $appText -notmatch '\$script:SetGuiImportPreview') {
-    throw 'Import preview presentation is not delegated to Interface.GUI.'
+if (
+    $guiText -notmatch 'function Show-JatImportDialog' -or
+    $guiText -notmatch 'Set-JatImportPreview -PreviewControl \$controls\.PreviewBox' -or
+    $appText -notmatch '\$script:ShowGuiImportDialog' -or
+    $appText -match '\$previewBox\.Text'
+) {
+    throw 'Import dialog controls and preview presentation must be owned by the high-level Interface.GUI presenter.'
 }
 if ($appText -match '\[System\.Windows\.MessageBox\]::Show' -and ([regex]::Matches($appText, '\[System\.Windows\.MessageBox\]::Show')).Count -gt 5) {
     throw 'Application host still contains direct MessageBox calls instead of using the GUI presenter.'
@@ -219,7 +224,10 @@ if (
     $appText -notmatch '\$canProcessChromeRequest\s*=\s*\{\s*return \(-not \$script:ImportDialogActive\)' -or
     $appText -notmatch '\$onImportDialogOpening\s*=\s*\{ \$script:ImportDialogActive = \$true \}' -or
     $appText -notmatch '\$onImportDialogClosed\s*=\s*\{ \$script:ImportDialogActive = \$false \}' -or
-    $appText -notmatch 'ShowGuiModalDialog -Window \$dialog -OnOpening \$onImportDialogOpening -OnClosed \$onImportDialogClosed'
+    $appText -notmatch 'OnOpening = \$onImportDialogOpening' -or
+    $appText -notmatch 'OnClosed = \$onImportDialogClosed' -or
+    $appText -notmatch 'ShowGuiImportDialog -Parameters \$presenterParameters' -or
+    $guiText -notmatch 'Show-JatModalDialog -Window \$window -OnOpening \$OnOpening -OnClosed \$OnClosed'
 ) {
     throw 'Chrome capture dequeue must be gated by both GUI modal depth and the import-dialog lifecycle flag.'
 }
@@ -264,8 +272,12 @@ if ($guiText -notmatch 'function Show-JatMainWindow' -or $guiText -notmatch 'Sho
 if ($guiText -notmatch 'function Show-JatModalDialog' -or $guiText -notmatch 'ShowModalDialog = \$showModalDialog' -or $appText -notmatch '\$script:ShowGuiModalDialog' -or $appText -match '\$dialog\.ShowDialog\(\)') {
     throw 'Import modal-dialog lifecycle is not delegated to Interface.GUI.'
 }
-if ($guiText -notmatch 'function Connect-JatImportSaveButton' -or $guiText -notmatch 'ConnectImportSave = \$connectImportSave' -or $appText -notmatch '\$script:ConnectGuiImportSave') {
-    throw 'Import-save button event wiring is not delegated to Interface.GUI.'
+if (
+    $guiText -notmatch 'function Connect-JatImportSaveButton' -or
+    $guiText -notmatch 'Connect-JatImportSaveButton -Button \$controls\.SaveButton' -or
+    $appText -notmatch '\$script:ShowGuiImportDialog'
+) {
+    throw 'Import-save button event wiring must remain inside Interface.GUI.'
 }
 if (
     $guiText -notmatch 'function Close-JatDialog' -or
@@ -281,8 +293,9 @@ if (
 }
 if (
     $guiText -notmatch 'function Get-JatImportDialogControls' -or
-    $guiText -notmatch 'GetImportDialogControls = \$getImportDialogControls' -or
-    $appText -notmatch '\$script:GetGuiImportDialogControls' -or
+    $guiText -notmatch 'Get-JatImportDialogControls -Window \$window' -or
+    $appText -match '\$script:GetGuiImportDialogControls' -or
+    $appText -match '\$importControls' -or
     $appText -match "\.FindName\('ImportTabs'\)" -or
     $appText -match "\.FindName\('PasteBox'\)" -or
     $appText -match "\.FindName\('SaveButton'\)"
@@ -290,11 +303,17 @@ if (
     throw 'Import dialog control lookup must be owned by Interface.GUI, not the application host.'
 }
 if (
-    $guiText -notmatch 'param\(\$Button, \$Tabs, \$PasteBox, \$PasteUrlBox, \$FileBox, \$FileUrlBox, \$OnSave\)' -or
-    $guiText -notmatch '\$connectImportSaveCommand -Button \$Button -Tabs \$Tabs' -or
-    $appText -notmatch '-GetImportDialogControls \$GuiContext\.GetImportDialogControls'
+    $guiText -notmatch '\$Tabs\.SelectedIndex' -or
+    $guiText -notmatch '\$PasteBox\.Text' -or
+    $guiText -notmatch '\$PasteUrlBox\.Text' -or
+    $guiText -notmatch '\$FileBox\.Text' -or
+    $guiText -notmatch '\$FileUrlBox\.Text' -or
+    $guiText -notmatch 'Add-Member -MemberType NoteProperty -Name Window -Value \$window' -or
+    $appText -notmatch 'param\(\$formData\)' -or
+    $appText -notmatch '\$formData\.SelectedTabIndex' -or
+    $appText -notmatch '\$dialog = \$formData\.Window'
 ) {
-    throw 'Import dialog form data and control callbacks are not fully wired through the GUI service context.'
+    throw 'Import form data must be collected and enriched with its owning window by Interface.GUI before reaching the host.'
 }
 if (
     $guiText -notmatch '\$Tabs\.SelectedIndex' -or
@@ -308,10 +327,21 @@ if (
 ) {
     throw 'Import form controls must be collected by Interface.GUI and passed to the application workflow as plain form data.'
 }
-if ($guiText -notmatch 'function Connect-JatDialogCancelButton' -or $guiText -notmatch 'ConnectCancelButton = \$connectCancelButton' -or $appText -notmatch '\$script:ConnectGuiCancelButton') {
+if (
+    $guiText -notmatch 'function Connect-JatDialogCancelButton' -or
+    $guiText -notmatch 'Connect-JatDialogCancelButton -Button \$controls\.CancelButton -Window \$window' -or
+    $appText -match '\$script:ConnectGuiCancelButton'
+) {
     throw 'Import dialog cancellation is not delegated to Interface.GUI.'
 }
-if ($guiText -notmatch 'function Connect-JatImportFetchButton' -or $guiText -notmatch 'function Connect-JatImportTextPreview' -or $guiText -notmatch 'function Connect-JatImportBrowseButton' -or $appText -notmatch '\$script:ConnectGuiImportFetch' -or $appText -notmatch '\$script:ConnectGuiImportTextPreview' -or $appText -notmatch '\$script:ConnectGuiImportBrowse') {
+if (
+    $guiText -notmatch 'Connect-JatImportFetchButton -Button \$controls\.FetchButton' -or
+    $guiText -notmatch 'Connect-JatImportTextPreview -TextControl \$controls\.PasteBox' -or
+    $guiText -notmatch 'Connect-JatImportBrowseButton -Button \$controls\.BrowseButton' -or
+    $appText -match '\$script:ConnectGuiImportFetch' -or
+    $appText -match '\$script:ConnectGuiImportTextPreview' -or
+    $appText -match '\$script:ConnectGuiImportBrowse'
+) {
     throw 'Import dialog control event wiring is not delegated to Interface.GUI.'
 }
 if ($appText -match '\$updatePreview' -or $appText -match '\$previewBox\.Text') {
