@@ -93,6 +93,163 @@ function New-JatMainWindow {
     return [Windows.Markup.XamlReader]::Load($reader)
 }
 
+
+function New-JatDialog {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][ValidateSet('Import','ManualEntry','EditApplication')][string]$DialogType
+    )
+
+    $xaml = switch ($DialogType) {
+        'Import' { @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add application" Height="700" Width="760"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize">
+  <Grid Margin="14">
+    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <TabControl x:Name="ImportTabs" Grid.Row="0">
+      <TabItem Header="From URL">
+        <Grid Margin="12">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <TextBlock Text="Job posting address (used only during import)" FontWeight="SemiBold"/>
+          <DockPanel Grid.Row="1" Margin="0,6,0,10">
+            <Button x:Name="FetchButton" Content="Analyze" Width="110" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+            <TextBox x:Name="UrlBox" Height="28" VerticalContentAlignment="Center"/>
+          </DockPanel>
+          <TextBlock Grid.Row="2" Text="Automatic import depends on website access. If the site blocks access, capture the announcement with the JobApplicationTracker Chrome extension, then import the saved HTML page." TextWrapping="Wrap" Foreground="DimGray"/>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Paste text">
+        <Grid Margin="12">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <TextBlock Text="Website address (optional; used only to identify the source):" FontWeight="SemiBold"/>
+          <TextBox x:Name="PasteUrlBox" Grid.Row="1" Height="28" Margin="0,6,0,8" VerticalContentAlignment="Center"/>
+          <TextBox x:Name="PasteBox" Grid.Row="2" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+        </Grid>
+      </TabItem>
+      <TabItem Header="HTML / TXT file">
+        <Grid Margin="12">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <TextBlock Text="Select an HTML page captured with the JobApplicationTracker Chrome extension." FontWeight="SemiBold"/>
+          <DockPanel Grid.Row="1" Margin="0,8,0,6">
+            <Button x:Name="BrowseButton" Content="Browse..." Width="110" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+            <TextBox x:Name="FileBox" IsReadOnly="True" Height="28" VerticalContentAlignment="Center"/>
+          </DockPanel>
+          <TextBlock x:Name="SavedFolderText" Grid.Row="2" Text="Saved pages folder:" TextWrapping="Wrap" Foreground="DimGray" Margin="0,0,0,8"/>
+          <StackPanel Grid.Row="3" Margin="0,0,0,8">
+            <TextBlock Text="Website address (optional; used only if it cannot be detected in the page):" Margin="0,0,0,4"/>
+            <TextBox x:Name="FileUrlBox" Height="27" VerticalContentAlignment="Center"/>
+          </StackPanel>
+          <TextBlock Grid.Row="4" Text="Capture the complete announcement as HTML with the JobApplicationTracker Chrome extension, then select it here. PDF files are not supported yet." TextWrapping="Wrap" Foreground="DimGray"/>
+        </Grid>
+      </TabItem>
+    </TabControl>
+    <Border Grid.Row="1" BorderBrush="#D0D5DD" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,10,0,0">
+      <StackPanel>
+        <TextBlock Text="Extraction preview (read-only)" FontWeight="SemiBold" Margin="0,0,0,6"/>
+        <TextBox x:Name="PreviewBox" Height="112" IsReadOnly="True" AcceptsReturn="True"
+                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                 Background="#F8FAFC" BorderThickness="0"/>
+      </StackPanel>
+    </Border>
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+      <Button x:Name="CancelButton" Content="Cancel" Width="100" Margin="0,0,8,0"/>
+      <Button x:Name="SaveButton" Content="Import and save" Width="170" IsDefault="True"/>
+    </StackPanel>
+  </Grid>
+</Window>
+'@ }
+        'ManualEntry' { @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add application manually" Height="650" Width="720"
+        MinHeight="580" MinWidth="620" WindowStartupLocation="CenterOwner" ResizeMode="CanResize">
+  <Grid Margin="16">
+    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid Grid.Row="0">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="Required fields are marked with *. The HTML page is required and will be archived with this application." TextWrapping="Wrap" Foreground="#667085" Margin="0,0,0,16"/>
+      <TextBlock Grid.Row="1" Text="Job title *" VerticalAlignment="Center" Margin="0,5"/>
+      <TextBox x:Name="ManualJobTitle" Grid.Row="1" Grid.Column="1" Height="30" Margin="0,4" VerticalContentAlignment="Center"/>
+      <TextBlock Grid.Row="2" Text="Company" VerticalAlignment="Center" Margin="0,5"/>
+      <TextBox x:Name="ManualCompany" Grid.Row="2" Grid.Column="1" Height="30" Margin="0,4" VerticalContentAlignment="Center"/>
+      <TextBlock Grid.Row="3" Text="Location" VerticalAlignment="Center" Margin="0,5"/>
+      <TextBox x:Name="ManualLocation" Grid.Row="3" Grid.Column="1" Height="30" Margin="0,4" VerticalContentAlignment="Center"/>
+      <TextBlock Grid.Row="4" Text="Reference" VerticalAlignment="Center" Margin="0,5"/>
+      <TextBox x:Name="ManualReference" Grid.Row="4" Grid.Column="1" Height="30" Margin="0,4" VerticalContentAlignment="Center"/>
+      <TextBlock Grid.Row="5" Text="Published date" VerticalAlignment="Center" Margin="0,5"/>
+      <TextBox x:Name="ManualPublishedDate" Grid.Row="5" Grid.Column="1" Height="30" Margin="0,4" VerticalContentAlignment="Center" ToolTip="Optional; format français JJ/MM/AAAA, par exemple 03/11/2026"/>
+      <TextBlock Grid.Row="6" Text="Candidate date *" VerticalAlignment="Center" Margin="0,5"/>
+      <DatePicker x:Name="ManualCandidateDate" Grid.Row="6" Grid.Column="1" Height="30" Margin="0,4" SelectedDateFormat="Short"/>
+      <TextBlock Grid.Row="7" Text="Source *" VerticalAlignment="Center" Margin="0,5"/>
+      <TextBox x:Name="ManualSource" Grid.Row="7" Grid.Column="1" Height="30" Margin="0,4" VerticalContentAlignment="Center" ToolTip="For example: Apec, Hellowork, Indeed, France Travail"/>
+      <StackPanel Grid.Row="8" Grid.ColumnSpan="2" Margin="0,12,0,0">
+        <TextBlock Text="Job posting HTML file (.htm / .html) *" FontWeight="SemiBold" Margin="0,0,0,6"/>
+        <DockPanel>
+          <Button x:Name="ManualBrowseButton" Content="Browse..." Width="110" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+          <TextBox x:Name="ManualHtmlPath" Height="30" IsReadOnly="True" VerticalContentAlignment="Center"/>
+        </DockPanel>
+      </StackPanel>
+    </Grid>
+    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+      <Button x:Name="ManualCancelButton" Content="Cancel" Width="100" Margin="0,0,8,0"/>
+      <Button x:Name="ManualSaveButton" Content="Save application" Width="150" IsDefault="True"/>
+    </StackPanel>
+  </Grid>
+</Window>
+'@ }
+        'EditApplication' { @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Edit application" Height="610" Width="720"
+        MinHeight="560" MinWidth="620" WindowStartupLocation="CenterOwner" ResizeMode="CanResize">
+  <Grid Margin="16">
+    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid Grid.Row="0">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <TextBlock Grid.ColumnSpan="2" Text="Correct the application details below. Fields marked * are required." TextWrapping="Wrap" Foreground="#667085" Margin="0,0,0,16"/>
+      <TextBlock Grid.Row="1" Text="Job title *" VerticalAlignment="Center" Margin="0,5"/>
+      <TextBox x:Name="EditJobTitle" Grid.Row="1" Grid.Column="1" Height="30" Margin="0,4" VerticalContentAlignment="Center"/>
+      <TextBlock Grid.Row="2" Text="Company" VerticalAlignment="Center" Margin="0,5"/>
+      <TextBox x:Name="EditCompany" Grid.Row="2" Grid.Column="1" Height="30" Margin="0,4" VerticalContentAlignment="Center"/>
+      <TextBlock Grid.Row="3" Text="Location" VerticalAlignment="Center" Margin="0,5"/>
+      <TextBox x:Name="EditLocation" Grid.Row="3" Grid.Column="1" Height="30" Margin="0,4" VerticalContentAlignment="Center"/>
+      <TextBlock Grid.Row="4" Text="Reference" VerticalAlignment="Center" Margin="0,5"/>
+      <TextBox x:Name="EditReference" Grid.Row="4" Grid.Column="1" Height="30" Margin="0,4" VerticalContentAlignment="Center"/>
+      <TextBlock Grid.Row="5" Text="Published date" VerticalAlignment="Center" Margin="0,5"/>
+      <TextBox x:Name="EditPublishedDate" Grid.Row="5" Grid.Column="1" Height="30" Margin="0,4" VerticalContentAlignment="Center" ToolTip="Format français JJ/MM/AAAA, par exemple 03/11/2026"/>
+      <TextBlock Grid.Row="6" Text="Candidate date *" VerticalAlignment="Center" Margin="0,5"/>
+      <DatePicker x:Name="EditCandidateDate" Grid.Row="6" Grid.Column="1" Height="30" Margin="0,4" SelectedDateFormat="Short"/>
+      <TextBlock Grid.Row="7" Text="Source *" VerticalAlignment="Center" Margin="0,5"/>
+      <TextBox x:Name="EditSource" Grid.Row="7" Grid.Column="1" Height="30" Margin="0,4" VerticalContentAlignment="Center"/>
+      <TextBlock Grid.Row="8" Text="HTML file" VerticalAlignment="Center" Margin="0,5"/>
+      <TextBox x:Name="EditHtmlPath" Grid.Row="8" Grid.Column="1" Height="30" Margin="0,4" IsReadOnly="True" VerticalContentAlignment="Center" ToolTip="The archived HTML file remains associated with this application."/>
+    </Grid>
+    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+      <Button x:Name="EditCancelButton" Content="Cancel" Width="100" Margin="0,0,8,0"/>
+      <Button x:Name="EditSaveButton" Content="Save changes" Width="130" IsDefault="True"/>
+    </StackPanel>
+  </Grid>
+</Window>
+'@ }
+        default { throw "Unknown GUI dialog type: $DialogType" }
+    }
+
+    $reader = New-Object System.Xml.XmlNodeReader ([xml]$xaml)
+    return [Windows.Markup.XamlReader]::Load($reader)
+}
+
 function Start-JatService {
     [CmdletBinding()]
     param([Parameter()][hashtable]$Context = @{})
@@ -229,5 +386,6 @@ Export-ModuleMember -Function @(
     'Stop-JatService',
     'Test-JatGuiServiceRunning',
     'New-JatMainWindow',
+    'New-JatDialog',
     'Connect-JatMainWindow'
 )
