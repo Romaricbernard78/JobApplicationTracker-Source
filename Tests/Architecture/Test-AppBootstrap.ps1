@@ -40,6 +40,16 @@ if ($engineText -match 'Extraction\.LinkedIn|LinkedInSource') {
 $appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
 $importWorkflowText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/ImportWorkflow.psm1') -Raw -Encoding UTF8
 if (
+    $importWorkflowText -notmatch 'function New-JatImportApplicationRecord' -or
+    $importWorkflowText -notmatch 'function Get-JatImportDuplicateAssessment' -or
+    $appText -notmatch "New-JatImportApplicationRecord" -or
+    $appText -notmatch "Get-JatImportDuplicateAssessment" -or
+    $appText -notmatch '\$script:CreateImportRecordCommand' -or
+    $appText -notmatch '\$script:AssessImportDuplicatesCommand'
+) {
+    throw 'Import record construction and duplicate assessment must be delegated to Core/ImportWorkflow.psm1.'
+}
+if (
     $importWorkflowText -notmatch 'function Save-JatImportCaptureArchive' -or
     $appText -notmatch "Save-JatImportCaptureArchive" -or
     $appText -notmatch '\$script:SaveImportCaptureArchiveCommand' -or
