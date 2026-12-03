@@ -294,7 +294,7 @@ $crossParentDependencyRegistry = @{
             Enabled = $true
             Priority = 1
             Dependencies = @()
-            ChildModules = @('Child.One', 'Child.Two')
+            ChildModules = @('Child.One')
         },
         @{
             Id = 'Master.Two'
@@ -304,7 +304,7 @@ $crossParentDependencyRegistry = @{
             Enabled = $true
             Priority = 2
             Dependencies = @()
-            ChildModules = @()
+            ChildModules = @('Child.Two')
         },
         @{
             Id = 'Child.One'
