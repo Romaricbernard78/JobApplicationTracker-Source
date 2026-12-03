@@ -105,7 +105,7 @@ SuiviCandidatures.ps1 remains the application host and dependency-wiring boundar
 
 The import workflow module currently owns:
 
-- source preparation for URL, copy/paste and HTML/TXT imports;
+- source preparation and URL/text/saved-file preview extraction for URL, copy/paste and HTML/TXT imports;
 - SingleFile/canonical URL precedence and JAT capture metadata stamping;
 - normalized application-record construction and exact/potential duplicate assessment;
 - HTML archive creation, move/copy behavior, enrichment preservation, collision checks (including preserving the selected source when an identical archive already exists), archive-root path containment and safe temporary-file deletion;
