@@ -1,0 +1,42 @@
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$projectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+
+$files = @(
+    (Join-Path $projectRoot 'Core/AnalysisJob.psm1'),
+    (Join-Path $projectRoot 'SuiviCandidatures.ps1')
+)
+
+foreach ($path in $files) {
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw ('Required application file is missing: ' + $path)
+    }
+
+    $tokens = $null
+    $errors = $null
+    [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors) | Out-Null
+    if (@($errors).Count -gt 0) {
+        $messages = @($errors | ForEach-Object { $_.Message + ' at line ' + $_.Extent.StartLineNumber })
+        throw (($path + ' parse errors: ') + ($messages -join ' | '))
+    }
+}
+
+$appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
+if ($appText -match '\[JobTrackerIpc\]') {
+    throw 'The application still owns a direct Chrome IPC transport implementation.'
+}
+if ($appText -notmatch 'Start-JatEngine') {
+    throw 'The application does not start its services through Engine.'
+}
+if ($appText -notmatch 'ReceiveChromeRequest') {
+    throw 'The GUI does not receive Chrome messages through the Engine callback.'
+}
+if ($appText -notmatch 'SubmitEngineRequest') {
+    throw 'The GUI does not submit requests through Engine.'
+}
+
+Write-Host '[PASS] AnalysisJob and the WPF application parse without errors.'
+Write-Host '[PASS] GUI startup and Chrome communication are delegated to Engine services.'
