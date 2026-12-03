@@ -64,18 +64,22 @@ $script:BuildImportTextPreviewCommand = $script:ImportWorkflowModule.ExportedCom
 $script:BuildImportFilePreviewCommand = $script:ImportWorkflowModule.ExportedCommands['New-JatImportFilePreview']
 $script:AnalyzeImportUrlPreviewCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportUrlPreview']
 $script:PrepareImportCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportPreparation']
-$script:SaveImportCaptureArchiveCommand = $script:ImportWorkflowModule.ExportedCommands['Save-JatImportCaptureArchive']
 $script:CreateImportRecordCommand = $script:ImportWorkflowModule.ExportedCommands['New-JatImportApplicationRecord']
-$script:AssessImportDuplicatesCommand = $script:ImportWorkflowModule.ExportedCommands['Get-JatImportDuplicateAssessment']
-$script:ResolveImportAnalysisContextCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportAnalysisContext']
 $script:ResolveImportPartnerEvidenceCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportPartnerEvidence']
-$script:InvokeImportPreflightExtractionCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportPreflightExtraction']
-$script:InvokeImportAnalysisCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportAnalysis']
-$script:InvokeImportAssociationCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportAssociationWorkflow']
 $script:CompleteImportWorkflowCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportCompletionWorkflow']
 $script:RemoveTemporaryCaptureFileCommand = $script:ImportWorkflowModule.ExportedCommands['Remove-JatTemporaryCaptureFile']
 $script:ResolveImportArchiveDestinationCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportArchiveDestinationPath']
-if ($null -eq $script:BuildImportTextPreviewCommand -or $null -eq $script:BuildImportFilePreviewCommand -or $null -eq $script:AnalyzeImportUrlPreviewCommand -or $null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand -or $null -eq $script:ResolveImportPartnerEvidenceCommand -or $null -eq $script:InvokeImportPreflightExtractionCommand -or $null -eq $script:InvokeImportAnalysisCommand -or $null -eq $script:InvokeImportAssociationCommand -or $null -eq $script:CompleteImportWorkflowCommand -or $null -eq $script:RemoveTemporaryCaptureFileCommand -or $null -eq $script:ResolveImportArchiveDestinationCommand) {
+if (
+    $null -eq $script:BuildImportTextPreviewCommand -or
+    $null -eq $script:BuildImportFilePreviewCommand -or
+    $null -eq $script:AnalyzeImportUrlPreviewCommand -or
+    $null -eq $script:PrepareImportCommand -or
+    $null -eq $script:CreateImportRecordCommand -or
+    $null -eq $script:ResolveImportPartnerEvidenceCommand -or
+    $null -eq $script:CompleteImportWorkflowCommand -or
+    $null -eq $script:RemoveTemporaryCaptureFileCommand -or
+    $null -eq $script:ResolveImportArchiveDestinationCommand
+) {
     throw 'ImportWorkflow entry points are not available.'
 }
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
