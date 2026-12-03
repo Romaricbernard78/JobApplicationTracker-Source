@@ -308,9 +308,18 @@ function Show-JatStatusDialog {
             Status = [string]$statusCombo.SelectedItem
             RefusalBy = [string]$refusalCombo.SelectedItem
         }
-        & $OnSave $selection
-        $window.DialogResult = $true
-        $window.Close()
+        try {
+            & $OnSave $selection
+            $window.DialogResult = $true
+            $window.Close()
+        } catch {
+            [System.Windows.MessageBox]::Show(
+                $_.Exception.Message,
+                'Status update failed',
+                'OK',
+                'Warning'
+            ) | Out-Null
+        }
     }.GetNewClosure())
 
     $null = $window.ShowDialog()
