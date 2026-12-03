@@ -307,6 +307,24 @@ function Invoke-JatAnalysisJob {
     # 7. Complément du contexte
     # --------------------------------------------------
 
+    if ($AdditionalContext.ContainsKey('ExternalCandidates')) {
+        $externalCandidates = @($AdditionalContext['ExternalCandidates'])
+        if ($externalCandidates.Count -gt 100) {
+            throw 'External content-candidate batch exceeds the maximum of 100 captures.'
+        }
+
+        $externalCandidateBytes = 0L
+        foreach ($candidate in $externalCandidates) {
+            $candidateHtml = [string]$candidate.Html
+            $externalCandidateBytes += [System.Text.Encoding]::UTF8.GetByteCount($candidateHtml)
+            if ($externalCandidateBytes -gt 50MB) {
+                throw 'External content-candidate batch exceeds the maximum total size of 50 MB.'
+            }
+        }
+
+        $diagnostics.Add("External content candidates supplied to Master.Association: $($externalCandidates.Count).")
+    }
+
     foreach ($key in $AdditionalContext.Keys) {
 
         if ($context.ContainsKey([string]$key)) {
@@ -323,9 +341,10 @@ function Invoke-JatAnalysisJob {
     $registry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot
 
     $hasExternalCapture = (
-		-not [string]::IsNullOrWhiteSpace($normalizedExternalHtml) -or
-		-not [string]::IsNullOrWhiteSpace($normalizedExternalSourcePath)
-	)
+        -not [string]::IsNullOrWhiteSpace($normalizedExternalHtml) -or
+        -not [string]::IsNullOrWhiteSpace($normalizedExternalSourcePath) -or
+        @($AdditionalContext['ExternalCandidates']).Count -gt 0
+    )
 
 	$plan = Get-JatModulePlan `
 		-Metadata $analysisMetadata `
