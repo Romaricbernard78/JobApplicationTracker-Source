@@ -856,6 +856,82 @@ try {
         }
     }
 
+    Assert-JatImportWorkflow 'Text preview extraction is delegated to Core operations' {
+        $operations = @{
+            GetCompanyFromText = { param($Text) 'Example Ltd' }
+            GetJobTitleFromText = { param($Text) 'Systems Administrator' }
+            GetSourceFromUrl = { param($Url) 'LinkedIn' }
+        }
+        $preview = New-JatImportTextPreview -Text '  Systems Administrator at Example Ltd  ' -Url 'https://www.linkedin.com/jobs/view/123' -Operations $operations
+        $emptyPreview = New-JatImportTextPreview -Text '   ' -Operations $operations
+        if ($preview.Company -ne 'Example Ltd' -or
+            $preview.JobTitle -ne 'Systems Administrator' -or
+            $preview.Source -ne 'LinkedIn' -or
+            $null -ne $emptyPreview) {
+            throw 'Text preview extraction did not preserve the normalized preview contract.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Saved HTML file preview uses Core metadata and extraction operations' {
+        $previewPath = Join-Path $tempRoot 'preview-capture.html'
+        [System.IO.File]::WriteAllText($previewPath, '<html>captured page</html>')
+        $operations = @{
+            RepairMojibake = { param($Text) $Text }
+            GetSingleFileMetadata = { param($Html) [PSCustomObject]@{ Url = 'https://careers.example.com/jobs/123' } }
+            GetCanonicalUrlFromHtml = { param($Html) 'https://canonical.example.com/job' }
+            GetSourceFromUrl = { param($Url) 'Company website' }
+            GetJobPostingFromHtml = {
+                param($Html, $Url, $Source)
+                [PSCustomObject]@{ Company = 'Example Ltd'; JobTitle = 'Systems Administrator'; Source = $Source; Url = $Url }
+            }
+        }
+        $preview = New-JatImportFilePreview -FilePath $previewPath -Operations $operations
+        if ($preview.Data.Company -ne 'Example Ltd' -or
+            $preview.Data.JobTitle -ne 'Systems Administrator' -or
+            $preview.Url -ne 'https://careers.example.com/jobs/123' -or
+            $preview.Source -ne 'Company website' -or
+            $preview.Content -ne '<html>captured page</html>') {
+            throw 'Saved HTML preview did not use SingleFile metadata and Core extraction operations.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'URL preview validates HTTP and delegates fetching and extraction' {
+        $state = [PSCustomObject]@{ FetchUrl = ''; Timeout = 0; Headers = $null }
+        $operations = @{
+            FetchUrl = {
+                param($Url, $TimeoutSec, $Headers)
+                $state.FetchUrl = $Url
+                $state.Timeout = $TimeoutSec
+                $state.Headers = $Headers
+                '<html>job posting</html>'
+            }.GetNewClosure()
+            GetSourceFromUrl = { param($Url) 'Company website' }
+            GetJobPostingFromHtml = {
+                param($Html, $Url, $Source)
+                [PSCustomObject]@{ Company = 'Example Ltd'; JobTitle = 'Systems Administrator'; Source = $Source }
+            }
+        }
+        $preview = Invoke-JatImportUrlPreview -Url 'https://careers.example.com/jobs/123' -Operations $operations
+        if ($preview.Data.Company -ne 'Example Ltd' -or
+            $preview.Html -ne '<html>job posting</html>' -or
+            $state.FetchUrl -ne 'https://careers.example.com/jobs/123' -or
+            $state.Timeout -ne 25 -or
+            $state.Headers['User-Agent'] -notmatch 'Chrome') {
+            throw 'URL preview did not use the bounded HTTP fetch operation and extraction callbacks.'
+        }
+
+        $rejected = $false
+        try {
+            Invoke-JatImportUrlPreview -Url 'file:///C:/private.html' -Operations $operations | Out-Null
+        }
+        catch {
+            $rejected = $true
+        }
+        if (-not $rejected) {
+            throw 'A non-HTTP URL was accepted by the import preview.'
+        }
+    }
+
     Assert-JatImportWorkflow 'Invalid non-HTTP URL is rejected' {
         $thrown = $false
         try {
