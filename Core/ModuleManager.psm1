@@ -48,6 +48,11 @@ function Get-JatModuleRegistry {
                 $parentId = [string]$module['ParentId']
                 if (-not $ids.ContainsKey($parentId)) { throw "Module parent introuvable : '$parentId' (enfant : '$moduleId')." }
                 if ([string]$ids[$parentId]['Role'] -ne 'Master') { throw "Le parent '$parentId' du module '$moduleId' n'est pas un Master." }
+
+                $declaredChildren = @($ids[$parentId]['ChildModules'] | ForEach-Object { [string]$_ })
+                if ($declaredChildren -notcontains $moduleId) {
+                    throw "Le module enfant '$moduleId' n'est pas déclaré dans ChildModules de son maître '$parentId'."
+                }
             }
 
             if ([string]$module['Role'] -eq 'Master') {
