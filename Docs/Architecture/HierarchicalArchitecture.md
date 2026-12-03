@@ -92,7 +92,7 @@ At application startup, the host calls Start-JatEngine.
 4. The GUI host runs until the WPF window closes.
 5. Engine stops GUI and then Chrome communication.
 
-The WPF implementation and its application-specific dialogs are still hosted in SuiviCandidatures.ps1. Interface.GUI is currently the lifecycle/communication adapter around that host; moving the remaining view and event-handler implementation into the module is a separate extraction step, deliberately kept distinct from this runtime migration.
+The main WPF window layout and window creation now live in Modules/Interface/GUI/GUI.psm1. SuiviCandidatures.ps1 remains the application host for data-bound controls, event handlers and application-specific dialogs; it receives the window factory and Engine callbacks from Interface.GUI. Moving the remaining event-handler and dialog implementation into the module is a separate extraction step, deliberately kept distinct from this runtime migration.
 
 The named-pipe transport:
 
