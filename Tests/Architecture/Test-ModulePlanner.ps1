@@ -128,7 +128,7 @@ Assert-JatPlannerTest -Name 'Le plan schema 1 conserve le fonctionnement histori
 }
 
 Write-Host ''
-Write-Host "Résultat : $script:Passed réussi(s), $script:Failed échec(s)." -ForegroundColor Cyan
+Write-Host ('Résultat : {0} réussi(s), {1} échec(s).' -f $script:Passed, $script:Failed) -ForegroundColor Cyan
 if ($script:Failures.Count -gt 0) {
     foreach ($failure in $script:Failures) {
         Write-Host (' - ' + $failure) -ForegroundColor Red
