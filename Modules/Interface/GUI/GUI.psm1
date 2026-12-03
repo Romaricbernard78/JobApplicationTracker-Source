@@ -117,10 +117,17 @@ function Start-JatService {
         & $createWindowCommand
     }.GetNewClosure()
 
+    $connectMainWindowCommand = Get-Command -Name 'Connect-JatMainWindow' -CommandType Function -ErrorAction Stop
+    $connectMainWindow = {
+        param([System.Windows.Window]$Window, [hashtable]$Handlers)
+        & $connectMainWindowCommand -Window $Window -Handlers $Handlers
+    }.GetNewClosure()
+
     $guiContext = @{
         ReceiveChromeRequest = $receiveChromeRequest
         SubmitEngineRequest = $submitEngineRequest
         CreateMainWindow = $createMainWindow
+        ConnectMainWindow = $connectMainWindow
         PipeName = [string]$Context['PipeName']
         ProjectRoot = [string]$Context['ProjectRoot']
     }
@@ -155,9 +162,72 @@ function Test-JatGuiServiceRunning {
     return [bool]$script:JatGuiRunning
 }
 
+
+function Connect-JatMainWindow {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Windows.Window]$Window,
+        [Parameter(Mandatory)][hashtable]$Handlers
+    )
+
+    $requiredControls = @(
+        'ApplicationsGrid', 'TotalText', 'ActiveText', 'InterviewText', 'RejectedText',
+        'SwitchDatabaseButton', 'AddButton', 'ManualAddButton', 'EditButton',
+        'SavedPageButton', 'DeleteSelectedTestButton', 'StatusButton', 'ExportButton'
+    )
+    $controls = @{}
+    foreach ($name in $requiredControls) {
+        $control = $Window.FindName($name)
+        if ($null -eq $control) {
+            throw "Interface.GUI: required control '$name' was not found in the main window."
+        }
+        $controls[$name] = $control
+    }
+
+    $eventMap = @{
+        SwitchDatabaseButton = 'SwitchDatabase'
+        AddButton = 'Add'
+        ManualAddButton = 'ManualAdd'
+        EditButton = 'Edit'
+        SavedPageButton = 'SavedPage'
+        DeleteSelectedTestButton = 'DeleteSelectedTest'
+        StatusButton = 'Status'
+        ExportButton = 'Export'
+    }
+    foreach ($controlName in $eventMap.Keys) {
+        $handlerName = $eventMap[$controlName]
+        $handler = $Handlers[$handlerName]
+        if ($handler -isnot [scriptblock]) {
+            throw "Interface.GUI: event handler '$handlerName' is required."
+        }
+        $controls[$controlName].Add_Click($handler)
+    }
+
+    $grid = $controls['ApplicationsGrid']
+    $gridClickHandler = $Handlers['GridCellButtonClick']
+    $gridDoubleClickHandler = $Handlers['GridDoubleClick']
+    if ($gridClickHandler -isnot [scriptblock] -or $gridDoubleClickHandler -isnot [scriptblock]) {
+        throw 'Interface.GUI requires grid-cell and grid-double-click handlers.'
+    }
+    $grid.AddHandler(
+        [System.Windows.Controls.Button]::ClickEvent,
+        [System.Windows.RoutedEventHandler]$gridClickHandler
+    )
+    $grid.Add_MouseDoubleClick($gridDoubleClickHandler)
+
+    return [PSCustomObject]@{
+        Grid = $grid
+        TotalText = $controls['TotalText']
+        ActiveText = $controls['ActiveText']
+        InterviewText = $controls['InterviewText']
+        RejectedText = $controls['RejectedText']
+    }
+}
+
 Export-ModuleMember -Function @(
     'Start-JatService',
     'Stop-JatService',
     'Test-JatGuiServiceRunning',
-    'New-JatMainWindow'
+    'New-JatMainWindow',
+    'Connect-JatMainWindow'
 )
