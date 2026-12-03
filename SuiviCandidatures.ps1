@@ -3236,24 +3236,6 @@ function Show-ImportDialog {
     $previewPlaceholder = 'Analyze a URL or select a saved HTML page to display the extracted information here.'
     & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $null -Placeholder $previewPlaceholder
 
-    if (-not [string]::IsNullOrWhiteSpace($FilePath)) {
-        if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
-            throw "The captured HTML file does not exist: $FilePath"
-        }
-        if ([IO.Path]::GetExtension($FilePath).ToLowerInvariant() -notin @('.html', '.htm')) {
-            throw 'The Chrome capture request must point to an .htm or .html file.'
-        }
-        $tabs.SelectedIndex = 2
-        $fileBox.Text = $FilePath
-        try {
-            $preview = & $script:BuildImportFilePreviewCommand -FilePath $FilePath -Operations $importPreparationOperations
-            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $preview.Data
-        } catch {
-            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $null -Placeholder "Preview unavailable: $($_.Exception.Message)"
-        }
-    }
-
-
     $importPreparationOperations = @{
         GetJobTitleFromText = { param($Text) Get-JobTitleFromText $Text }.GetNewClosure()
         GetCompanyFromText = { param($Text) Get-CompanyFromText $Text }.GetNewClosure()
@@ -3271,6 +3253,24 @@ function Show-ImportDialog {
             return [string]$response.Content
         }.GetNewClosure()
     }
+
+    if (-not [string]::IsNullOrWhiteSpace($FilePath)) {
+        if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
+            throw "The captured HTML file does not exist: $FilePath"
+        }
+        if ([IO.Path]::GetExtension($FilePath).ToLowerInvariant() -notin @('.html', '.htm')) {
+            throw 'The Chrome capture request must point to an .htm or .html file.'
+        }
+        $tabs.SelectedIndex = 2
+        $fileBox.Text = $FilePath
+        try {
+            $preview = & $script:BuildImportFilePreviewCommand -FilePath $FilePath -Operations $importPreparationOperations
+            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $preview.Data
+        } catch {
+            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $null -Placeholder "Preview unavailable: $($_.Exception.Message)"
+        }
+    }
+
 
     $buildTextPreview = {
         param($textValue, $urlValue)
