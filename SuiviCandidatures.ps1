@@ -4967,12 +4967,12 @@ function Start-Application {
             if (-not $applicationRow) { return }
             switch ([string]$sourceButton.Tag) {
                 'PrimarySource' {
-                    Open-ArchivedHtml -Path ([string]$applicationRow.HtmlFilePath) -SourceLabel ([string]$applicationRow.Source)
+                    & $script:OpenGuiArchivedHtml -Path ([string]$applicationRow.HtmlFilePath) -SourceLabel ([string]$applicationRow.Source)
                     $eventArgs.Handled = $true
                 }
                 'SecondarySource' {
                     if (-not [string]::IsNullOrWhiteSpace([string]$applicationRow.SourceSecondary)) {
-                        Open-ArchivedHtml -Path ([string]$applicationRow.SecondaryHtmlFilePath) -SourceLabel ([string]$applicationRow.SourceSecondary)
+                        & $script:OpenGuiArchivedHtml -Path ([string]$applicationRow.SecondaryHtmlFilePath) -SourceLabel ([string]$applicationRow.SourceSecondary)
                     }
                     $eventArgs.Handled = $true
                 }
