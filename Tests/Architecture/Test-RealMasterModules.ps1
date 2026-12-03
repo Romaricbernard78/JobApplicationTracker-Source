@@ -1,0 +1,257 @@
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$sourceRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('JAT-RealMasters-' + [Guid]::NewGuid().ToString('N'))
+$script:Passed = 0
+$script:Failed = 0
+$script:Failures = [System.Collections.Generic.List[string]]::new()
+$engine = $null
+$planner = $null
+
+function Assert-JatMasterTest {
+    param([string]$Name, [scriptblock]$Test)
+    try {
+        & $Test
+        $script:Passed++
+        Write-Host "[PASS] $Name" -ForegroundColor Green
+    }
+    catch {
+        $script:Failed++
+        $script:Failures.Add($Name + ' : ' + $_.Exception.Message)
+        Write-Host "[FAIL] $Name" -ForegroundColor Red
+        Write-Host $_.Exception.Message
+    }
+}
+
+try {
+    $corePath = Join-Path $tempRoot 'Core'
+    $modulePaths = @(
+        'Modules/Master/Extraction',
+        'Modules/Master/Association',
+        'Modules/Extraction/LinkedIn',
+        'Modules/Extraction/GenericHtml',
+        'Modules/Association'
+    )
+    New-Item -ItemType Directory -Path $corePath -Force | Out-Null
+    foreach ($relativePath in $modulePaths) {
+        New-Item -ItemType Directory -Path (Join-Path $tempRoot $relativePath) -Force | Out-Null
+    }
+
+    foreach ($fileName in @('Engine.psm1', 'HierarchicalExecutor.psm1', 'ModuleManager.psm1', 'ModulePlanner.psm1', 'Contracts.psm1')) {
+        Copy-Item -LiteralPath (Join-Path $sourceRoot ('Core/' + $fileName)) -Destination (Join-Path $corePath $fileName) -Force
+    }
+
+    $moduleFiles = @(
+        'Modules/Master/Extraction/Extraction.psm1',
+        'Modules/Master/Association/Association.psm1',
+        'Modules/Extraction/LinkedIn/LinkedIn.psm1',
+        'Modules/Extraction/GenericHtml/GenericHtml.psm1',
+        'Modules/Association/ExternalSource.psm1',
+        'Modules/Association/Intervieweb.psm1'
+    )
+    foreach ($relativeFile in $moduleFiles) {
+        Copy-Item -LiteralPath (Join-Path $sourceRoot $relativeFile) -Destination (Join-Path $tempRoot $relativeFile) -Force
+    }
+
+    $registry = @{
+        SchemaVersion = 2
+        Modules = @(
+            @{
+                Id = 'Master.Extraction'
+                Type = 'Master'
+                Role = 'Master'
+                Path = 'Modules/Master/Extraction/Extraction.psm1'
+                Enabled = $true
+                Priority = 10
+                Dependencies = @()
+                ChildModules = @('Extraction.LinkedIn', 'Extraction.GenericHtml')
+            },
+            @{
+                Id = 'Extraction.LinkedIn'
+                Type = 'Extraction'
+                Role = 'Child'
+                ParentId = 'Master.Extraction'
+                Path = 'Modules/Extraction/LinkedIn/LinkedIn.psm1'
+                Enabled = $true
+                Priority = 10
+                Dependencies = @()
+            },
+            @{
+                Id = 'Extraction.GenericHtml'
+                Type = 'Extraction'
+                Role = 'Child'
+                ParentId = 'Master.Extraction'
+                Path = 'Modules/Extraction/GenericHtml/GenericHtml.psm1'
+                Enabled = $true
+                Priority = 90
+                Dependencies = @()
+            },
+            @{
+                Id = 'Master.Association'
+                Type = 'Master'
+                Role = 'Master'
+                Path = 'Modules/Master/Association/Association.psm1'
+                Enabled = $true
+                Priority = 20
+                Dependencies = @('Master.Extraction')
+                ChildModules = @('Association.ExternalSource', 'Association.intervieweb')
+            },
+            @{
+                Id = 'Association.ExternalSource'
+                Type = 'Association'
+                Role = 'Child'
+                ParentId = 'Master.Association'
+                Path = 'Modules/Association/ExternalSource.psm1'
+                Enabled = $true
+                Priority = 10
+                Dependencies = @()
+            },
+            @{
+                Id = 'Association.intervieweb'
+                Type = 'Association'
+                Role = 'Child'
+                ParentId = 'Master.Association'
+                Path = 'Modules/Association/Intervieweb.psm1'
+                Enabled = $true
+                Priority = 20
+                Dependencies = @('Association.ExternalSource')
+            }
+        )
+    }
+    $registry | ConvertTo-Json -Depth 32 | Set-Content -LiteralPath (Join-Path $corePath 'module-registry.json') -Encoding UTF8
+
+    Import-Module -Name (Join-Path $corePath 'ModuleManager.psm1') -Force
+    $planner = Import-Module -Name (Join-Path $corePath 'ModulePlanner.psm1') -Force -PassThru
+    $engine = Import-Module -Name (Join-Path $corePath 'Engine.psm1') -Force -PassThru
+
+    $metadata = @{
+        'jat-capture-source' = 'linkedin'
+        'jat-extraction-hint' = 'linkedin'
+        'jat-association-hint' = 'external-source'
+        'jat-partner-source' = 'intervieweb'
+        'jat-source-url' = 'https://www.linkedin.com/jobs/view/4490746598/'
+        'jat-captured-at' = '2026-11-16T10:00:00+01:00'
+    }
+
+    $plan = Get-JatModulePlan -Metadata $metadata -Registry (Get-JatModuleRegistry -ProjectRoot $tempRoot) -HasExternalSource $true
+    $invokeCommand = $engine.ExportedCommands['Invoke-JatIsolatedAnalysis']
+    $linkedinHtml = @'
+<html>
+<head>
+<meta name="jat-capture-source" content="linkedin">
+<meta name="jat-source-url" content="https://www.linkedin.com/jobs/view/4490746598/">
+<meta name="jat-captured-at" content="2026-11-16T10:00:00+01:00">
+</head>
+<body>
+<a href="https://inrecruitingfr.intervieweb.it/reel/jobs/44574408/fr">Postuler</a>
+</body>
+</html>
+'@
+
+    $externalHtml = @'
+<html>
+<head><title>Offre REEL</title></head>
+<body><h1>Technicien Support N2</h1></body>
+</html>
+'@
+
+    $context = @{
+        Html = $linkedinHtml
+        SourcePath = 'Annonces_test/linkedin/linkedin-capture.htm'
+        SourceUrl = 'https://www.linkedin.com/jobs/view/4490746598/'
+        Metadata = $metadata
+        ExternalSource = @{
+            Html = $externalHtml
+            SourcePath = 'Annonces_test/company_website/reel-capture.htm'
+            SourceUrl = 'https://inrecruitingfr.intervieweb.it/reel/jobs/44574408/fr'
+            Source = 'REEL'
+            Metadata = @{}
+        }
+    }
+
+    $analysis = & $invokeCommand -Plan $plan -Context $context -ProjectRoot $tempRoot
+
+    Assert-JatMasterTest -Name 'The real extraction and association masters are selected' -Test {
+        if (@($plan.ModuleIds).Count -ne 2) { throw 'Expected two master modules.' }
+        if (@($plan.ModuleIds) -contains 'Extraction.LinkedIn') { throw 'LinkedIn child was exposed directly to Engine.' }
+        if (@($plan.ModuleIds) -contains 'Association.ExternalSource') { throw 'Association child was exposed directly to Engine.' }
+    }
+
+    Assert-JatMasterTest -Name 'The real master pipeline returns both aggregate results' -Test {
+        if (-not $analysis.Success) { throw ('Analysis failed: ' + $analysis.Error) }
+        if (@($analysis.Results).Count -ne 2) { throw 'Expected two master aggregate results.' }
+        if (@($analysis.Results.ModuleId) -contains 'Extraction.LinkedIn') { throw 'A child result was returned to the kernel.' }
+    }
+
+    Assert-JatMasterTest -Name 'LinkedIn extraction is aggregated by Master.Extraction' -Test {
+        $result = @($analysis.Results | Where-Object { $_.ModuleId -eq 'Master.Extraction' })[0]
+        if ($null -eq $result -or $result.Data.ExtractionModuleId -ne 'Extraction.LinkedIn') {
+            throw 'LinkedIn child output was not aggregated by its master.'
+        }
+        if ($result.Data.LinkedIn.PartnerUrlKey -ne 'inrecruitingfr.intervieweb.it/reel/jobs/44574408') {
+            throw 'LinkedIn partner URL evidence was not preserved.'
+        }
+    }
+
+    Assert-JatMasterTest -Name 'External association detects the exact partner URL' -Test {
+        $result = @($analysis.Results | Where-Object { $_.ModuleId -eq 'Master.Association' })[0]
+        if ($null -eq $result -or $result.Data.ExternalAssociation.Decision -ne 'ExplicitExternalMatch') {
+            throw 'The exact external URL match was not returned.'
+        }
+        if (-not $result.Data.ExternalAssociation.IsMatch) {
+            throw 'The exact URL match was not marked as a match.'
+        }
+    }
+
+    Assert-JatMasterTest -Name 'Intervieweb tenant identification is aggregated' -Test {
+        $result = @($analysis.Results | Where-Object { $_.ModuleId -eq 'Master.Association' })[0]
+        if ($null -eq $result -or $result.Data.Intervieweb.Company -ne 'REEL') {
+            throw 'The REEL Intervieweb tenant was not identified.'
+        }
+    }
+
+    Assert-JatMasterTest -Name 'Association remains subject to manual core validation' -Test {
+        $result = @($analysis.Results | Where-Object { $_.ModuleId -eq 'Master.Association' })[0]
+        if ($null -eq $result -or -not $result.Data.RequiresManualConfirmation -or $result.Data.AutoAssociationAllowed) {
+            throw 'Manual confirmation safeguards were not preserved.'
+        }
+        if (-not $result.Data.PreserveBothArchives) {
+            throw 'Both source archives are not marked for preservation.'
+        }
+    }
+
+    Assert-JatMasterTest -Name 'Legacy fallback remains active during extraction migration' -Test {
+        if (-not $analysis.RequiresLegacyFallback) {
+            throw 'The existing extraction child migration fallback was not propagated.'
+        }
+        if ($analysis.Persisted) {
+            throw 'Results requiring legacy fallback must not be persisted by this engine path.'
+        }
+    }
+
+    Assert-JatMasterTest -Name 'The isolated runspace is released after real module execution' -Test {
+        if (-not $analysis.RunspaceReleased) {
+            throw 'Runspace was not released.'
+        }
+    }
+}
+finally {
+    if ($null -ne $engine) { Remove-Module -Name $engine.Name -Force -ErrorAction SilentlyContinue }
+    if ($null -ne $planner) { Remove-Module -Name $planner.Name -Force -ErrorAction SilentlyContinue }
+    Remove-Module -Name ModuleManager -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $tempRoot) {
+        Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Write-Host ''
+Write-Host "Result: $($script:Passed) passed, $($script:Failed) failed."
+if ($script:Failures.Count -gt 0) {
+    foreach ($failure in $script:Failures) { Write-Host $failure }
+    exit 1
+}
+exit 0
