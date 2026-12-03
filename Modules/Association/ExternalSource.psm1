@@ -724,6 +724,64 @@ function Invoke-JatModule {
     )
 
     try {
+        $operation = [string](Get-JatExternalValue -Object $Context -Names @('Operation'))
+        if ($operation -eq 'FindContentCandidates') {
+            $linkedInHtml = [string](Get-JatExternalValue -Object $Context -Names @('LinkedInHtml', 'Html'))
+            $externalCandidates = @(
+                Get-JatExternalValue -Object $Context -Names @('ExternalCandidates')
+            )
+            if ([string]::IsNullOrWhiteSpace($linkedInHtml)) {
+                throw 'LinkedIn HTML is required for content-candidate discovery.'
+            }
+
+            $matches = [System.Collections.Generic.List[object]]::new()
+            $diagnostics = [System.Collections.Generic.List[string]]::new()
+
+            foreach ($candidate in $externalCandidates) {
+                $externalHtml = [string](Get-JatExternalValue -Object $candidate -Names @('Html'))
+                $candidateId = [int](Get-JatExternalValue -Object $candidate -Names @('ApplicationId'))
+
+                if ([string]::IsNullOrWhiteSpace($externalHtml) -or $candidateId -le 0) {
+                    continue
+                }
+
+                try {
+                    $comparison = Compare-JatExternalHtmlCaptures -LinkedInHtml $linkedInHtml -ExternalHtml $externalHtml
+                    if (-not $comparison.HasCommonPassages) {
+                        continue
+                    }
+
+                    $matches.Add([PSCustomObject]@{
+                        ApplicationId = $candidateId
+                        Company = [string](Get-JatExternalValue -Object $candidate -Names @('Company'))
+                        JobTitle = [string](Get-JatExternalValue -Object $candidate -Names @('JobTitle'))
+                        Location = [string](Get-JatExternalValue -Object $candidate -Names @('Location'))
+                        ApplyUrl = [string](Get-JatExternalValue -Object $candidate -Names @('ApplyUrl'))
+                        HtmlFilePath = [string](Get-JatExternalValue -Object $candidate -Names @('HtmlFilePath'))
+                        LinkedInWordCount = $comparison.LinkedInWordCount
+                        ExternalWordCount = $comparison.ExternalWordCount
+                        CommonPassages = @($comparison.CommonPassages)
+                        MatchMethod = 'DescriptionContent'
+                        Decision = 'ContentMatchCandidate'
+                    })
+                }
+                catch {
+                    $diagnostics.Add("Could not compare external application ID $candidateId: $($_.Exception.Message)")
+                }
+            }
+
+            $decision = if ($matches.Count -gt 0) { 'ContentMatchCandidates' } else { 'NoAssociationCandidate' }
+            $diagnostics.Add("Content candidate comparison completed. Matches: $($matches.Count).")
+
+            return New-JatModuleResult -ModuleId 'Association.ExternalSource' -Status 'Partial' -Data @{
+                Decision = $decision
+                Candidates = @($matches.ToArray())
+                MatchMethod = 'DescriptionContent'
+                RequiresCoreValidation = $true
+                AutoAssociationAllowed = $false
+            } -Diagnostics $diagnostics.ToArray() -NeedsLegacyFallback $false
+        }
+
         $linkedInData = Get-JatExternalValue `
 			-Object $Context `
 			-Names @('LinkedIn')
