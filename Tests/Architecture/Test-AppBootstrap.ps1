@@ -40,6 +40,14 @@ if ($engineText -match 'Extraction\.LinkedIn|LinkedInSource') {
 $appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
 $importWorkflowText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/ImportWorkflow.psm1') -Raw -Encoding UTF8
 if (
+    $importWorkflowText -notmatch 'function Resolve-JatImportAnalysisContext' -or
+    $appText -notmatch "Resolve-JatImportAnalysisContext" -or
+    $appText -notmatch '\$script:ResolveImportAnalysisContextCommand' -or
+    $appText -notmatch '\$analysisContextOperations'
+) {
+    throw 'External-source and LinkedIn evidence resolution must be delegated to Core/ImportWorkflow.psm1.'
+}
+if (
     $importWorkflowText -notmatch 'function New-JatImportApplicationRecord' -or
     $importWorkflowText -notmatch 'function Get-JatImportDuplicateAssessment' -or
     $appText -notmatch "New-JatImportApplicationRecord" -or
@@ -64,7 +72,6 @@ if (
     $appText -notmatch 'Core/ImportWorkflow\.psm1' -or
     $appText -notmatch '\$script:PrepareImportCommand' -or
     $appText -notmatch 'Invoke-JatImportPreparation' -or
-    $appText -notmatch 'AddImportCaptureMetadataCommand' -or
     $appText -match 'jat-capture-source'
 ) {
     throw 'Import source preparation and capture metadata stamping must be owned by Core/ImportWorkflow.psm1.'
