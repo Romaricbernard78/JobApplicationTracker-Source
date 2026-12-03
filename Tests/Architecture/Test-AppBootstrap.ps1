@@ -40,10 +40,16 @@ $guiText = Get-Content -LiteralPath (Join-Path $projectRoot 'Modules/Interface/G
 if ($guiText -notmatch 'function New-JatMainWindow' -or $guiText -notmatch 'XamlReader') {
     throw 'Interface.GUI does not own the main WPF window layout and creation.'
 }
+if ($guiText -notmatch 'function Connect-JatMainWindow' -or $guiText -notmatch 'Add_MouseDoubleClick' -or $guiText -notmatch 'AddHandler') {
+    throw 'Interface.GUI does not own the main-window event wiring.'
+}
 
 $appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
 if ($appText -notmatch 'CreateMainWindow') {
     throw 'The application host does not obtain its main window from Interface.GUI.'
+}
+if ($appText -notmatch 'ConnectMainWindow') {
+    throw 'The application host does not delegate main-window event binding to Interface.GUI.'
 }
 if ($appText -match '\[JobTrackerIpc\]') {
     throw 'The application still owns a direct Chrome IPC transport implementation.'
