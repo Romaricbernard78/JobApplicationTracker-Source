@@ -2972,12 +2972,10 @@ COMMIT;
 
 function Refresh-Grid {
     $rows = @(Get-ApplicationRows)
-    $script:Grid.ItemsSource = $null
-    $script:Grid.ItemsSource = $rows
-    $script:TotalText.Text = [string]$rows.Count
-    $script:ActiveText.Text = [string](@($rows | Where-Object { $_.Status -in @('Applied','Awaiting response','Interview') }).Count)
-    $script:InterviewText.Text = [string](@($rows | Where-Object { $_.Status -eq 'Interview' }).Count)
-    $script:RejectedText.Text = [string](@($rows | Where-Object { $_.Status -eq 'Rejected' }).Count)
+    if ($script:RefreshGuiRows -isnot [scriptblock]) {
+        throw 'Interface.GUI did not provide the main-grid refresh operation.'
+    }
+    & $script:RefreshGuiRows -Rows $rows
 }
 
 function Find-ApplicationDuplicate {
@@ -5093,10 +5091,7 @@ function Start-Application {
         }
     }
     $script:Grid = $windowBindings.Grid
-    $script:TotalText = $windowBindings.TotalText
-    $script:ActiveText = $windowBindings.ActiveText
-    $script:InterviewText = $windowBindings.InterviewText
-    $script:RejectedText = $windowBindings.RejectedText
+    $script:RefreshGuiRows = $windowBindings.RefreshRows
 
     Update-EnvironmentVisuals
 
