@@ -65,8 +65,7 @@ $script:BuildImportFilePreviewCommand = $script:ImportWorkflowModule.ExportedCom
 $script:AnalyzeImportUrlPreviewCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportUrlPreview']
 $script:PrepareImportCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportPreparation']
 $script:CreateImportRecordCommand = $script:ImportWorkflowModule.ExportedCommands['New-JatImportApplicationRecord']
-$script:ResolveImportPartnerEvidenceCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportPartnerEvidence']
-$script:CompleteImportWorkflowCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportCompletionWorkflow']
+$script:SaveImportWorkflowCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportSaveWorkflow']
 $script:RemoveTemporaryCaptureFileCommand = $script:ImportWorkflowModule.ExportedCommands['Remove-JatTemporaryCaptureFile']
 $script:ResolveImportArchiveDestinationCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportArchiveDestinationPath']
 if (
@@ -75,8 +74,7 @@ if (
     $null -eq $script:AnalyzeImportUrlPreviewCommand -or
     $null -eq $script:PrepareImportCommand -or
     $null -eq $script:CreateImportRecordCommand -or
-    $null -eq $script:ResolveImportPartnerEvidenceCommand -or
-    $null -eq $script:CompleteImportWorkflowCommand -or
+    $null -eq $script:SaveImportWorkflowCommand -or
     $null -eq $script:RemoveTemporaryCaptureFileCommand -or
     $null -eq $script:ResolveImportArchiveDestinationCommand
 ) {
@@ -3333,34 +3331,7 @@ function Show-ImportDialog {
             } -ImportedData $script:ImportedData -ImportedUrl ([string]$script:ImportedUrl) -ImportedHtml ([string]$script:ImportedHtml) -Operations $importPreparationOperations
 
             $company = [string]$preparedImport.Company
-            $title = [string]$preparedImport.JobTitle
-            $location = [string]$preparedImport.Location
-            $reference = [string]$preparedImport.Reference
-            $publishedDate = [string]$preparedImport.PublishedDate
-            $applyUrl = [string]$preparedImport.ApplyUrl
-            $linkedInUrl = [string]$preparedImport.LinkedInUrl
-            $republished = [bool]$preparedImport.Republished
-            $clicPostuler = [bool]$preparedImport.Clic_postuler
-            $extractionWarning = [string]$preparedImport.ExtractionWarning
-            $url = [string]$preparedImport.Url
-            $source = [string]$preparedImport.Source
-            $method = [string]$preparedImport.Method
-            $description = [string]$preparedImport.Description
-            $htmlFilePath = [string]$preparedImport.HtmlFilePath
-            $jatHtml = [string]$preparedImport.JatHtml
-            $raw = [string]$preparedImport.Raw
-            $extension = [string]$preparedImport.Extension
-
             $record = & $script:CreateImportRecordCommand -PreparedImport $preparedImport -CandidateDate (Get-Date -Format 'yyyy-MM-dd')
-
-            if ($extractionWarning -or [string]::IsNullOrWhiteSpace($title) -or [string]::IsNullOrWhiteSpace($source) -or $source -eq 'Company website') {
-                $warningText = if ($extractionWarning) { $extractionWarning } else { 'Some key announcement information could not be identified (job title or source). Please check the preview and captured page.' }
-                $answer = Show-AppMessage -Arguments @(
-                    "Extraction warning:`n$warningText`n`nDo you want to continue importing this capture?",
-                    'Extraction warning', 'YesNo', 'Warning'
-                )
-                if ($answer -ne [System.Windows.MessageBoxResult]::Yes) { return }
-            }
 
             $partnerEvidenceOperations = @{
                 GetFranceTravailPartnerEvidence = {
@@ -3401,16 +3372,6 @@ function Show-ImportDialog {
                     Find-ExternalLinkedInTargetApplication -PartnerUrl $PartnerUrl
                 }.GetNewClosure()
             }
-
-            $partnerEvidence = & $script:ResolveImportPartnerEvidenceCommand -Source $source -SelectedTabIndex $selected -Extension $extension -Raw $raw -ImportedHtml ([string]$script:ImportedHtml) -JatHtml $jatHtml -Url $url -LinkedInUrl $linkedInUrl -ProjectRoot $PSScriptRoot -Operations $partnerEvidenceOperations
-            $ftPartnerEvidence = $partnerEvidence.FranceTravailEvidence
-            $isFranceTravailPartner = [bool]$partnerEvidence.IsFranceTravailPartner
-            $existingHellowork = $partnerEvidence.ExistingHellowork
-            $linkedInExternalEvidence = $partnerEvidence.LinkedInExternalEvidence
-            $isLinkedInExternalPartner = [bool]$partnerEvidence.IsLinkedInExternalPartner
-            $existingExternalApplication = $partnerEvidence.ExistingExternalApplication
-            $preflightAnalysisResult = $partnerEvidence.PreflightAnalysisResult
-            $preflightContentCandidates = @($partnerEvidence.PreflightContentCandidates)
 
             $importDuplicateOperations = @{
                 FindApplicationDuplicate = { param($Data) Find-ApplicationDuplicate -Data $Data }.GetNewClosure()
@@ -3517,7 +3478,8 @@ function Show-ImportDialog {
                 }.GetNewClosure()
             }
 
-            $completionOperations = @{
+            $saveOperations = @{
+                PartnerEvidence = $partnerEvidenceOperations
                 DuplicateAssessment = $importDuplicateOperations
                 Archive = @{
                     GetArchivePath = $getArchivePath
@@ -3535,7 +3497,7 @@ function Show-ImportDialog {
                 }
             }
 
-            $completionOutput = & $script:CompleteImportWorkflowCommand -PreparedImport $preparedImport -Record $record -PartnerEvidence $partnerEvidence -SelectedTabIndex $selected -ImportedHtml ([string]$script:ImportedHtml) -JatHtml $jatHtml -ProjectRoot $PSScriptRoot -CaptureRoot $script:SavedPagesPath -ArchiveRoot $script:SavedPostingsPath -Owner $dialog -Operations $completionOperations
+            $saveOutput = & $script:SaveImportWorkflowCommand -PreparedImport $preparedImport -Record $record -SelectedTabIndex $selected -ImportedHtml ([string]$script:ImportedHtml) -JatHtml ([string]$preparedImport.JatHtml) -ProjectRoot $PSScriptRoot -CaptureRoot $script:SavedPagesPath -ArchiveRoot $script:SavedPostingsPath -Owner $dialog -Operations $saveOperations
 
         } catch {
             Show-AppMessage -Arguments @($_.Exception.Message, 'Import failed', 'OK', 'Warning') | Out-Null
