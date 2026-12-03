@@ -918,6 +918,33 @@ function Show-JatMainWindow {
     return $Window.ShowDialog()
 }
 
+
+function Show-JatMessageBox {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object[]]$Arguments)
+
+    switch ($Arguments.Count) {
+        1 { return [System.Windows.MessageBox]::Show([string]$Arguments[0]) }
+        2 { return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1]) }
+        3 {
+            $buttons = [System.Windows.MessageBoxButton][Enum]::Parse([System.Windows.MessageBoxButton], [string]$Arguments[2])
+            return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1], $buttons)
+        }
+        4 {
+            $buttons = [System.Windows.MessageBoxButton][Enum]::Parse([System.Windows.MessageBoxButton], [string]$Arguments[2])
+            $icon = [System.Windows.MessageBoxImage][Enum]::Parse([System.Windows.MessageBoxImage], [string]$Arguments[3])
+            return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1], $buttons, $icon)
+        }
+        5 {
+            $buttons = [System.Windows.MessageBoxButton][Enum]::Parse([System.Windows.MessageBoxButton], [string]$Arguments[2])
+            $icon = [System.Windows.MessageBoxImage][Enum]::Parse([System.Windows.MessageBoxImage], [string]$Arguments[3])
+            $default = [System.Windows.MessageBoxResult][Enum]::Parse([System.Windows.MessageBoxResult], [string]$Arguments[4])
+            return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1], $buttons, $icon, $default)
+        }
+        default { throw "Unsupported MessageBox argument count: $($Arguments.Count)." }
+    }
+}
+
 function Start-JatService {
     [CmdletBinding()]
     param([Parameter()][hashtable]$Context = @{})
@@ -962,6 +989,7 @@ function Start-JatService {
     $connectImportSaveCommand = Get-Command -Name 'Connect-JatImportSaveButton' -CommandType Function -ErrorAction Stop
     $showModalDialogCommand = Get-Command -Name 'Show-JatModalDialog' -CommandType Function -ErrorAction Stop
     $showMainWindowCommand = Get-Command -Name 'Show-JatMainWindow' -CommandType Function -ErrorAction Stop
+    $showMessageBoxCommand = Get-Command -Name 'Show-JatMessageBox' -CommandType Function -ErrorAction Stop
     $connectMainWindow = {
         param([System.Windows.Window]$Window, [hashtable]$Handlers)
         & $connectMainWindowCommand -Window $Window -Handlers $Handlers
@@ -1025,6 +1053,10 @@ function Start-JatService {
         param($Window)
         & $showMainWindowCommand -Window $Window
     }.GetNewClosure()
+    $showMessageBox = {
+        param([object[]]$Arguments)
+        & $showMessageBoxCommand -Arguments $Arguments
+    }.GetNewClosure()
 
     $guiContext = @{
         ReceiveChromeRequest = $receiveChromeRequest
@@ -1045,6 +1077,7 @@ function Start-JatService {
         ConnectImportSave = $connectImportSave
         ShowModalDialog = $showModalDialog
         ShowMainWindow = $showMainWindow
+        ShowMessageBox = $showMessageBox
         PipeName = [string]$Context['PipeName']
         ProjectRoot = [string]$Context['ProjectRoot']
     }
@@ -1212,5 +1245,6 @@ Export-ModuleMember -Function @(
     'Connect-JatDialogCancelButton',
     'Connect-JatImportSaveButton',
     'Show-JatModalDialog',
-    'Show-JatMainWindow'
+    'Show-JatMainWindow',
+    'Show-JatMessageBox'
 )
