@@ -3234,7 +3234,7 @@ function Show-ImportDialog {
             $script:ImportedData = $job
             $script:ImportedUrl = $candidateUrl
             $script:ImportedHtml = $html
-            & $updatePreview $job
+            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $job
             [System.Windows.MessageBox]::Show("The page was analyzed. Check the extraction preview, then click Import and save.", 'Analysis complete', 'OK', 'Information') | Out-Null
         } catch {
             [System.Windows.MessageBox]::Show("Could not retrieve the page automatically.`n$($_.Exception.Message)`n`nTry Paste text or Import saved page.", 'URL import', 'OK', 'Warning') | Out-Null
@@ -3259,7 +3259,7 @@ function Show-ImportDialog {
                     if (-not $previewUrl) { $previewUrl = Get-CanonicalUrlFromHtml $previewHtml }
                     $previewSource = if ($previewMeta.Url) { Get-SourceFromUrl $previewMeta.Url } elseif ($previewUrl) { Get-SourceFromUrl $previewUrl } else { '' }
                     $previewJob = Get-JobPostingFromHtml -Html $previewHtml -Url $previewUrl -Source $previewSource
-                    & $updatePreview $previewJob
+                    & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $previewJob
                 } else {
                     $textSource = ''
                     if ($fileUrlBox.Text.Trim()) { $textSource = Get-SourceFromUrl $fileUrlBox.Text.Trim() }
@@ -3271,7 +3271,7 @@ function Show-ImportDialog {
                         PublishedDate = ''
                         Source = $textSource
                     }
-                    & $updatePreview $textPreview
+                    & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $textPreview
                 }
             } catch {
                 $previewBox.Text = "Preview unavailable: $($_.Exception.Message)"
