@@ -191,7 +191,7 @@ Assert-JatPlannerTest -Name "Le plan schema 1 conserve le fonctionnement histori
 }
 
 Write-Host ""
-Write-Host "Result: $($script:Passed) passed, $($script:Failed) failed."
+Write-Host "Result:" $script:Passed "passed," $script:Failed "failed."
 if ($script:Failures.Count -gt 0) {
     foreach ($failure in $script:Failures) {
         Write-Host $failure
