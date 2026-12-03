@@ -911,6 +911,141 @@ If you decline, the application and LinkedIn evidence will remain separate.
     }
 }
 
+function Resolve-JatImportPartnerEvidence {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Source,
+        [Parameter(Mandatory)][ValidateRange(0, 2)][int]$SelectedTabIndex,
+        [Parameter()][AllowEmptyString()][string]$Extension = '',
+        [Parameter()][AllowEmptyString()][string]$Raw = '',
+        [Parameter()][AllowEmptyString()][string]$ImportedHtml = '',
+        [Parameter()][AllowEmptyString()][string]$JatHtml = '',
+        [Parameter()][AllowEmptyString()][string]$Url = '',
+        [Parameter()][AllowEmptyString()][string]$LinkedInUrl = '',
+        [Parameter(Mandatory)][string]$ProjectRoot,
+        [Parameter(Mandatory)][hashtable]$Operations
+    )
+
+    $franceTravailEvidence = $null
+    $isFranceTravailPartner = $false
+    $existingHellowork = $null
+    $linkedInExternalEvidence = $null
+    $isLinkedInExternalPartner = $false
+    $existingExternalApplication = $null
+    $preflightAnalysisResult = $null
+    $preflightContentCandidates = @()
+
+    if ($Source -eq 'France Travail') {
+        $franceTravailHtml = ''
+        if ($SelectedTabIndex -eq 2 -and $Extension -in @('.html', '.htm')) {
+            $franceTravailHtml = $Raw
+        }
+        elseif ($SelectedTabIndex -eq 0) {
+            $franceTravailHtml = $ImportedHtml
+        }
+
+        if (-not [string]::IsNullOrWhiteSpace($franceTravailHtml)) {
+            $franceTravailEvidence = Invoke-JatImportOperation -Operations $Operations -Name 'GetFranceTravailPartnerEvidence' -Arguments @{
+                Html = $franceTravailHtml
+            }
+        }
+
+        if (
+            $null -ne $franceTravailEvidence -and
+            -not [string]::IsNullOrWhiteSpace([string]$franceTravailEvidence.PartnerUrl)
+        ) {
+            $partnerUrlKey = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetNormalizedAnnouncementUrlKey' -Arguments @{
+                Url = [string]$franceTravailEvidence.PartnerUrl
+            })
+            $isFranceTravailPartner = -not [string]::IsNullOrWhiteSpace($partnerUrlKey)
+        }
+
+        if ($isFranceTravailPartner) {
+            $existingHellowork = Invoke-JatImportOperation -Operations $Operations -Name 'FindHelloworkApplicationByPartnerUrl' -Arguments @{
+                PartnerUrl = [string]$franceTravailEvidence.PartnerUrl
+            }
+        }
+    }
+
+    if ($Source -eq 'LinkedIn' -and -not [string]::IsNullOrWhiteSpace($JatHtml)) {
+        $externalContentCandidateInputs = @(
+            Invoke-JatImportOperation -Operations $Operations -Name 'GetExternalLinkedInContentCandidateInputs'
+        )
+
+        $preflightOperations = @{
+            InvokeEngineAnalysis = {
+                param($Parameters)
+                Invoke-JatImportOperation -Operations $Operations -Name 'InvokeEngineAnalysis' -Arguments @{
+                    Parameters = $Parameters
+                }
+            }.GetNewClosure()
+            GetAnalysisModuleResult = {
+                param($AnalysisResult, $ModuleId)
+                Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
+                    AnalysisResult = $AnalysisResult
+                    ModuleId = $ModuleId
+                }
+            }.GetNewClosure()
+        }
+
+        $preflightOutput = Invoke-JatImportPreflightExtraction -Html $JatHtml -SourceUrl $Url -ExternalCandidates $externalContentCandidateInputs -ProjectRoot $ProjectRoot -Operations $preflightOperations
+        $preflightAnalysisResult = $preflightOutput.AnalysisResult
+        $preflightLinkedInData = $preflightOutput.LinkedInData
+        $preflightContentCandidates = @($preflightOutput.ContentCandidates)
+
+        if (
+            $null -ne $preflightLinkedInData -and
+            -not [string]::IsNullOrWhiteSpace([string]$preflightLinkedInData.PartnerUrlKey)
+        ) {
+            $linkedInExternalEvidence = [PSCustomObject]@{
+                PartnerUrl = [string]$preflightLinkedInData.PartnerUrl
+                PartnerUrlKey = [string]$preflightLinkedInData.PartnerUrlKey
+                LinkedInUrl = if ([string]::IsNullOrWhiteSpace([string]$preflightLinkedInData.LinkedInUrl)) { $LinkedInUrl } else { [string]$preflightLinkedInData.LinkedInUrl }
+                PartnerHost = [string]$preflightLinkedInData.PartnerHost
+            }
+        }
+        else {
+            # Compatibility fallback until the modular extraction child has full parity.
+            $linkedInExternalHtml = ''
+            if ($SelectedTabIndex -eq 2 -and $Extension -in @('.html', '.htm')) {
+                $linkedInExternalHtml = $Raw
+            }
+            elseif ($SelectedTabIndex -eq 0) {
+                $linkedInExternalHtml = $ImportedHtml
+            }
+
+            if (-not [string]::IsNullOrWhiteSpace($linkedInExternalHtml)) {
+                $linkedInExternalEvidence = Invoke-JatImportOperation -Operations $Operations -Name 'GetLinkedInExternalPartnerEvidence' -Arguments @{
+                    Html = $linkedInExternalHtml
+                    LinkedInUrl = $LinkedInUrl
+                }
+            }
+        }
+    }
+
+    $isLinkedInExternalPartner = (
+        $null -ne $linkedInExternalEvidence -and
+        -not [string]::IsNullOrWhiteSpace([string]$linkedInExternalEvidence.PartnerUrlKey)
+    )
+
+    if ($isLinkedInExternalPartner) {
+        $existingExternalApplication = Invoke-JatImportOperation -Operations $Operations -Name 'FindExternalLinkedInTargetApplication' -Arguments @{
+            PartnerUrl = [string]$linkedInExternalEvidence.PartnerUrl
+        }
+    }
+
+    return [PSCustomObject]@{
+        FranceTravailEvidence = $franceTravailEvidence
+        IsFranceTravailPartner = $isFranceTravailPartner
+        ExistingHellowork = $existingHellowork
+        LinkedInExternalEvidence = $linkedInExternalEvidence
+        IsLinkedInExternalPartner = $isLinkedInExternalPartner
+        ExistingExternalApplication = $existingExternalApplication
+        PreflightAnalysisResult = $preflightAnalysisResult
+        PreflightContentCandidates = @($preflightContentCandidates)
+    }
+}
+
 function Invoke-JatImportPreflightExtraction {
     [CmdletBinding()]
     param(
@@ -1313,6 +1448,7 @@ Export-ModuleMember -Function @(
     'New-JatImportApplicationRecord',
     'Get-JatImportDuplicateAssessment',
     'Resolve-JatImportAnalysisContext',
+    'Resolve-JatImportPartnerEvidence',
     'Invoke-JatImportPreflightExtraction',
     'Invoke-JatImportAnalysis',
     'Invoke-JatImportAssociationWorkflow',
