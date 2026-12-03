@@ -4893,36 +4893,15 @@ function Show-StatusDialog {
         return
     }
 
-    $statuses = @('To review','Applied','Awaiting response','Interview','Rejected','Accepted')
-    $statusWindow = & $script:CreateDialog -DialogType 'Status'
-    $statusWindow.Title = "Change status - $($selected.Company)"
-    $statusWindow.Owner = $script:Window
-    $combo = $statusWindow.FindName('StatusCombo')
-    $reasonLabel = $statusWindow.FindName('RefusalLabel')
-    $reason = $statusWindow.FindName('RefusalCombo')
-    $button = $statusWindow.FindName('StatusSaveButton')
-    $combo.ItemsSource = @('To review','Applied','Awaiting response','Interview','Rejected','Accepted')
-    $combo.SelectedItem = $selected.Status
-    $reason.ItemsSource = @('Recruiter','Candidate')
-    $reason.SelectedItem = $selected.RefusalBy
+    if ($script:ShowGuiStatusDialog -isnot [scriptblock]) {
+        throw 'Interface.GUI did not provide the status dialog presenter.'
+    }
 
-    $combo.Add_SelectionChanged({
-        $reason.IsEnabled = ($combo.SelectedItem -eq 'Rejected')
-        $reasonLabel.IsEnabled = $reason.IsEnabled
-    })
-    $reason.IsEnabled = ($selected.Status -eq 'Rejected')
-    $reasonLabel.IsEnabled = $reason.IsEnabled
+    $null = & $script:ShowGuiStatusDialog -Owner $script:Window -Application $selected -OnSave {
+        param($selection)
+        Update-ApplicationStatus -Id ([int]$selected.Id) -Status $selection.Status -RefusalBy $selection.RefusalBy
+    }.GetNewClosure()
 
-    $button.Add_Click({
-        if ($combo.SelectedItem -eq 'Rejected' -and -not $reason.SelectedItem) {
-            [System.Windows.MessageBox]::Show('Select who declined the application.', 'Missing information', 'OK', 'Warning') | Out-Null
-            return
-        }
-        Update-ApplicationStatus -Id ([int]$selected.Id) -Status ([string]$combo.SelectedItem) -RefusalBy ([string]$reason.SelectedItem)
-        $statusWindow.DialogResult = $true
-        $statusWindow.Close()
-    })
-    $null = $statusWindow.ShowDialog()
     Refresh-Grid
 }
 
@@ -4995,7 +4974,8 @@ function Start-Application {
         [Parameter()][scriptblock]$SubmitEngineRequest,
         [Parameter()][scriptblock]$CreateMainWindow,
         [Parameter()][scriptblock]$CreateDialog,
-        [Parameter()][scriptblock]$ConnectMainWindow
+        [Parameter()][scriptblock]$ConnectMainWindow,
+        [Parameter()][scriptblock]$ShowStatusDialog
     )
 
     if ($CreateMainWindow -isnot [scriptblock]) {
@@ -5006,6 +4986,8 @@ function Start-Application {
     $script:SubmitEngineRequest = $SubmitEngineRequest
     if ($CreateDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide a dialog factory.' }
     $script:CreateDialog = $CreateDialog
+    if ($ShowStatusDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide a status dialog presenter.' }
+    $script:ShowGuiStatusDialog = $ShowStatusDialog
 
     # Restore the last explicitly selected environment from EnvProdHomol.json.
     # A missing/invalid config never silently falls back to production.
@@ -5128,7 +5110,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog
     }.GetNewClosure()
 
     RequestHandler = {
