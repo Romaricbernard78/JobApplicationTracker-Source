@@ -122,9 +122,9 @@ if (
     throw 'URL, text and saved-file preview extraction must be delegated to Core/ImportWorkflow.psm1.'
 }
 $previewOperationsIndex = $appText.IndexOf('$importPreparationOperations = @{', [StringComparison]::Ordinal)
-$initialSavedPagePreviewIndex = $appText.IndexOf('if (-not [string]::IsNullOrWhiteSpace($FilePath)) {', [StringComparison]::Ordinal)
-if ($previewOperationsIndex -lt 0 -or $initialSavedPagePreviewIndex -lt 0 -or $previewOperationsIndex -gt $initialSavedPagePreviewIndex) {
-    throw 'Import preview operations must be initialized before the initial saved-page preview callback runs.'
+$filePreviewCallbackIndex = $appText.IndexOf('$previewSelectedImportFile = {', [StringComparison]::Ordinal)
+if ($previewOperationsIndex -lt 0 -or $filePreviewCallbackIndex -lt 0 -or $previewOperationsIndex -gt $filePreviewCallbackIndex) {
+    throw 'Import preview operations must be initialized before the file-preview callback is created.'
 }
 if (
     $importWorkflowText -notmatch 'function Resolve-JatImportPartnerEvidence' -or
