@@ -206,6 +206,64 @@ try {
         }
     }
 
+    Assert-JatImportWorkflow 'Prepared import is converted into the application record contract' {
+        $prepared = [PSCustomObject]@{
+            Company = 'Example Ltd'
+            JobTitle = 'Systems Administrator'
+            Location = 'Lyon'
+            Reference = 'REF-123'
+            PublishedDate = '2026-12-01'
+            Source = 'Employer website'
+            Method = 'HTML capture / file'
+            ApplyUrl = 'https://apply.example/jobs/123'
+            LinkedInUrl = ''
+            Republished = $false
+            Clic_postuler = $true
+        }
+        $record = New-JatImportApplicationRecord -PreparedImport $prepared -CandidateDate '2026-12-03'
+        if ($record.Company -ne 'Example Ltd' -or
+            $record.JobTitle -ne 'Systems Administrator' -or
+            $record.CandidateDate -ne '2026-12-03' -or
+            $record.Status -ne 'To review' -or
+            $record.ImportMethod -ne 'HTML capture / file' -or
+            $record.HtmlFilePath -ne '') {
+            throw 'The normalized application record does not match the import contract.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Exact duplicate stops before the potential-duplicate query' {
+        $operations = @{
+            FindApplicationDuplicate = { param($Data) [PSCustomObject]@{ Id = 17 } }
+            FindPotentialApplicationDuplicate = { param($Data) throw 'Potential duplicate query should not run after an exact duplicate.' }
+        }
+        $assessment = Get-JatImportDuplicateAssessment -Record ([PSCustomObject]@{ JobTitle = 'Same job' }) -Operations $operations
+        if ($assessment.Duplicate.Id -ne 17 -or $null -ne $assessment.PotentialDuplicate -or $assessment.Skipped) {
+            throw 'Exact duplicate assessment returned an unexpected result.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Potential duplicate is checked only after exact duplicate is absent' {
+        $operations = @{
+            FindApplicationDuplicate = { param($Data) $null }
+            FindPotentialApplicationDuplicate = { param($Data) [PSCustomObject]@{ Id = 23 } }
+        }
+        $assessment = Get-JatImportDuplicateAssessment -Record ([PSCustomObject]@{ JobTitle = 'Incomplete job' }) -Operations $operations
+        if ($null -ne $assessment.Duplicate -or $assessment.PotentialDuplicate.Id -ne 23 -or $assessment.Skipped) {
+            throw 'Potential duplicate assessment returned an unexpected result.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Partner evidence bypasses application duplicate checks' {
+        $operations = @{
+            FindApplicationDuplicate = { param($Data) throw 'Exact duplicate query must be skipped for partner evidence.' }
+            FindPotentialApplicationDuplicate = { param($Data) throw 'Potential duplicate query must be skipped for partner evidence.' }
+        }
+        $assessment = Get-JatImportDuplicateAssessment -Record ([PSCustomObject]@{}) -IsLinkedInExternalPartner -Operations $operations
+        if (-not $assessment.Skipped -or $null -ne $assessment.Duplicate -or $null -ne $assessment.PotentialDuplicate) {
+            throw 'Partner evidence was not exempted from duplicate checks.'
+        }
+    }
+
     Assert-JatImportWorkflow 'Invalid non-HTTP URL is rejected' {
         $thrown = $false
         try {
