@@ -451,6 +451,94 @@ try {
         }
     }
 
+    Assert-JatImportWorkflow 'Partner evidence resolver delegates LinkedIn preflight and content comparison to Engine' {
+        $state = [PSCustomObject]@{ CandidateInputsRequested = $false; AnalysisParameters = $null }
+        $candidate = [PSCustomObject]@{
+            ApplicationId = 7
+            Company = 'Example Ltd'
+            JobTitle = 'Systems Administrator'
+            Location = 'Paris'
+            ApplyUrl = 'https://careers.example.com/jobs/123'
+            HtmlFilePath = 'archive.html'
+            Html = '<html>external archive</html>'
+        }
+        $analysisResult = [PSCustomObject]@{
+            Success = $true
+            RequiresLegacyFallback = $false
+            Error = $null
+            Diagnostics = @()
+            Results = @()
+        }
+        $operations = @{
+            GetExternalLinkedInContentCandidateInputs = {
+                $state.CandidateInputsRequested = $true
+                @($candidate)
+            }.GetNewClosure()
+            InvokeEngineAnalysis = {
+                param($Parameters)
+                $state.AnalysisParameters = $Parameters
+                $analysisResult
+            }.GetNewClosure()
+            GetAnalysisModuleResult = {
+                param($AnalysisResult, $ModuleId)
+                if ($ModuleId -eq 'Extraction.LinkedIn') {
+                    return [PSCustomObject]@{
+                        Data = [PSCustomObject]@{
+                            PartnerUrl = 'https://careers.example.com/jobs/123'
+                            PartnerUrlKey = 'careers.example.com/jobs/123'
+                            PartnerHost = 'careers.example.com'
+                            LinkedInUrl = 'https://www.linkedin.com/jobs/view/123'
+                        }
+                    }
+                }
+                if ($ModuleId -eq 'Master.Association') {
+                    return [PSCustomObject]@{
+                        Data = [PSCustomObject]@{
+                            ExternalContentCandidates = @($candidate)
+                        }
+                    }
+                }
+                return $null
+            }
+        }
+        $result = Resolve-JatImportPartnerEvidence -Source 'LinkedIn' -SelectedTabIndex 2 -Extension '.html' -Raw '<html>LinkedIn capture</html>' -JatHtml '<html>LinkedIn capture</html>' -Url 'https://www.linkedin.com/jobs/view/123' -LinkedInUrl 'https://www.linkedin.com/jobs/view/123' -ProjectRoot $sourceRoot -Operations $operations
+        if (-not $state.CandidateInputsRequested -or
+            $state.AnalysisParameters.AdditionalContext.ExternalCandidates.Count -ne 1 -or
+            $result.LinkedInExternalEvidence.PartnerUrlKey -ne 'careers.example.com/jobs/123' -or
+            $result.PreflightContentCandidates.Count -ne 1 -or
+            $result.PreflightAnalysisResult -ne $analysisResult -or
+            $result.IsLinkedInExternalPartner -ne $true) {
+            throw 'LinkedIn partner evidence and content candidates were not resolved through the Engine preflight.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Partner evidence resolver links France Travail evidence to one existing Hellowork application' {
+        $state = [PSCustomObject]@{ EvidenceHtml = ''; LookupUrl = '' }
+        $operations = @{
+            GetFranceTravailPartnerEvidence = {
+                param($Html)
+                $state.EvidenceHtml = $Html
+                [PSCustomObject]@{ PartnerUrl = 'https://www.hellowork.com/fr-fr/emplois/123.html' }
+            }.GetNewClosure()
+            GetNormalizedAnnouncementUrlKey = {
+                param($Url)
+                $state.LookupUrl = $Url
+                'hellowork.com/fr-fr/emplois/123.html'
+            }.GetNewClosure()
+            FindHelloworkApplicationByPartnerUrl = {
+                param($PartnerUrl)
+                [PSCustomObject]@{ Id = 42; Company = 'Example' }
+            }
+        }
+        $result = Resolve-JatImportPartnerEvidence -Source 'France Travail' -SelectedTabIndex 2 -Extension '.html' -Raw '<html>France Travail</html>' -ProjectRoot $sourceRoot -Operations $operations
+        if (-not $result.IsFranceTravailPartner -or
+            $result.ExistingHellowork.Id -ne 42 -or
+            $state.EvidenceHtml -ne '<html>France Travail</html>' -or
+            $state.LookupUrl -ne 'https://www.hellowork.com/fr-fr/emplois/123.html') {
+            throw 'France Travail partner evidence was not resolved to its existing Hellowork application.'
+        }
+    }
+
     Assert-JatImportWorkflow 'Import analysis reuses preflight result when no secondary capture is available' {
         $preflightResult = [PSCustomObject]@{
             Success = $true
