@@ -274,6 +274,12 @@ function Start-JatService {
         & $createWindowCommand
     }.GetNewClosure()
 
+    $createDialogCommand = Get-Command -Name 'New-JatDialog' -CommandType Function -ErrorAction Stop
+    $createDialog = {
+        param([string]$DialogType)
+        & $createDialogCommand -DialogType $DialogType
+    }.GetNewClosure()
+
     $connectMainWindowCommand = Get-Command -Name 'Connect-JatMainWindow' -CommandType Function -ErrorAction Stop
     $connectMainWindow = {
         param([System.Windows.Window]$Window, [hashtable]$Handlers)
@@ -284,6 +290,7 @@ function Start-JatService {
         ReceiveChromeRequest = $receiveChromeRequest
         SubmitEngineRequest = $submitEngineRequest
         CreateMainWindow = $createMainWindow
+        CreateDialog = $createDialog
         ConnectMainWindow = $connectMainWindow
         PipeName = [string]$Context['PipeName']
         ProjectRoot = [string]$Context['ProjectRoot']
