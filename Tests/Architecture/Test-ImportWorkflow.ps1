@@ -952,7 +952,16 @@ try {
         }
         $prepared = [PSCustomObject]@{ Source = 'Employer website'; Url = ''; HtmlFilePath = $capturePath }
         $record = [PSCustomObject]@{ Company = 'Example Ltd'; JobTitle = 'Job'; HtmlFilePath = '' }
-        $partner = [PSCustomObject]@{ IsFranceTravailPartner = $false; IsLinkedInExternalPartner = $false }
+        $partner = [PSCustomObject]@{
+            IsFranceTravailPartner = $false
+            FranceTravailEvidence = $null
+            ExistingHellowork = $null
+            IsLinkedInExternalPartner = $false
+            LinkedInExternalEvidence = $null
+            ExistingExternalApplication = $null
+            PreflightAnalysisResult = $null
+            PreflightContentCandidates = @()
+        }
         $result = Invoke-JatImportCompletionWorkflow -PreparedImport $prepared -Record $record -PartnerEvidence $partner -SelectedTabIndex 2 -ProjectRoot $sourceRoot -CaptureRoot $captureRoot -ArchiveRoot $archiveRoot -Operations $operations
         if ($result.Status -ne 'Duplicate' -or
             -not $state.MessageShown -or
