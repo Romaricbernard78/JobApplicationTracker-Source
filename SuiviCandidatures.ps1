@@ -828,11 +828,13 @@ FROM Applications
 WHERE COALESCE(Source, '') <> 'LinkedIn'
   AND HtmlFilePath IS NOT NULL
   AND TRIM(HtmlFilePath) <> ''
-ORDER BY Id DESC;
+ORDER BY Id DESC
+LIMIT 100;
 '@
     )
 
     $candidates = [System.Collections.Generic.List[object]]::new()
+    $totalBytes = 0L
 
     foreach ($row in $rows) {
         $path = [string]$row.HtmlFilePath
@@ -842,10 +844,17 @@ ORDER BY Id DESC;
         }
 
         try {
+            $fileInfo = Get-Item -LiteralPath $path -ErrorAction Stop
+            if (($totalBytes + [long]$fileInfo.Length) -gt 50MB) {
+                Write-Warning 'External content-candidate archives exceed the 50 MB analysis limit. Remaining archives were not loaded.'
+                break
+            }
+
             $externalHtml = [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8)
             if ([string]::IsNullOrWhiteSpace($externalHtml)) {
                 continue
             }
+            $totalBytes += [System.Text.Encoding]::UTF8.GetByteCount($externalHtml)
 
             $candidates.Add([PSCustomObject]@{
                 ApplicationId = [int]$row.Id
