@@ -151,7 +151,35 @@ Assert-JatPlannerTest -Name "Les dépendances des enfants sont résolues avant l
     }
 }
 
-$legacyRegistry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot
+$legacyRegistry = @{
+    SchemaVersion = 1
+    Modules = @(
+        @{
+            Id = "Extraction.LinkedIn"
+            Type = "Extraction"
+            Path = "Modules/Extraction/LinkedIn/LinkedIn.psm1"
+            Enabled = $true
+            Priority = 10
+            Dependencies = @()
+        },
+        @{
+            Id = "Association.ExternalSource"
+            Type = "Association"
+            Path = "Modules/Association/ExternalSource.psm1"
+            Enabled = $true
+            Priority = 50
+            Dependencies = @()
+        },
+        @{
+            Id = "Association.intervieweb"
+            Type = "Association"
+            Path = "Modules/Association/Intervieweb.psm1"
+            Enabled = $true
+            Priority = 40
+            Dependencies = @("Association.ExternalSource")
+        }
+    )
+}
 Assert-JatPlannerTest -Name "Le plan schema 1 conserve le fonctionnement historique à plat" -Test {
     $legacyPlan = Get-JatModulePlan -Metadata $metadata -Registry $legacyRegistry -HasExternalSource $true
     if (@($legacyPlan.Modules).Count -eq 0) { throw "Aucun module historique sélectionné." }
