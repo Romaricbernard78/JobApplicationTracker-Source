@@ -25,6 +25,11 @@ foreach ($path in $files) {
     }
 }
 
+$analysisJobText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/AnalysisJob.psm1') -Raw -Encoding UTF8
+if ($analysisJobText -match 'Modules[/\\]Association[/\\]Intervieweb\.psm1') {
+    throw 'AnalysisJob still invokes an association child directly.'
+}
+
 $engineText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/Engine.psm1') -Raw -Encoding UTF8
 if ($engineText -match 'Extraction\.LinkedIn|LinkedInSource') {
     throw 'Engine still contains platform-specific LinkedIn context coupling.'
