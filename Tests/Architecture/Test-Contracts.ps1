@@ -70,7 +70,7 @@ Assert-JatContractTest -Name 'Le contrat historique des résultats de module res
 }
 
 Write-Host ''
-Write-Host ('Result: ' + $script:Passed + ' passed, ' + $script:Failed + ' failed.')
+Write-Host "Result: $($script:Passed) passed, $($script:Failed) failed."
 if ($script:Failures.Count -gt 0) {
     foreach ($failure in $script:Failures) {
         Write-Host (' - ' + $failure)
