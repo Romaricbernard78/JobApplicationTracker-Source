@@ -1216,12 +1216,6 @@ function Start-JatService {
     $openArchivedHtmlCommand = Get-Command -Name 'Open-JatArchivedHtml' -CommandType Function -ErrorAction Stop
     $showLinkedInAssociationCommand = Get-Command -Name 'Show-JatLinkedInAssociationConfirmation' -CommandType Function -ErrorAction Stop
     $showImportDialogCommand = Get-Command -Name 'Show-JatImportDialog' -CommandType Function -ErrorAction Stop
-    $setImportPreviewCommand = Get-Command -Name 'Set-JatImportPreview' -CommandType Function -ErrorAction Stop
-    $connectImportFetchCommand = Get-Command -Name 'Connect-JatImportFetchButton' -CommandType Function -ErrorAction Stop
-    $connectImportTextCommand = Get-Command -Name 'Connect-JatImportTextPreview' -CommandType Function -ErrorAction Stop
-    $connectImportBrowseCommand = Get-Command -Name 'Connect-JatImportBrowseButton' -CommandType Function -ErrorAction Stop
-    $connectCancelButtonCommand = Get-Command -Name 'Connect-JatDialogCancelButton' -CommandType Function -ErrorAction Stop
-    $connectImportSaveCommand = Get-Command -Name 'Connect-JatImportSaveButton' -CommandType Function -ErrorAction Stop
     $showModalDialogCommand = Get-Command -Name 'Show-JatModalDialog' -CommandType Function -ErrorAction Stop
     $showMainWindowCommand = Get-Command -Name 'Show-JatMainWindow' -CommandType Function -ErrorAction Stop
     $showMessageBoxCommand = Get-Command -Name 'Show-JatMessageBox' -CommandType Function -ErrorAction Stop
@@ -1261,35 +1255,6 @@ function Start-JatService {
         & $showImportDialogCommand @Parameters
     }.GetNewClosure()
 
-    $setImportPreview = {
-        param([System.Windows.Controls.TextBox]$PreviewControl, [AllowNull()][object]$Data, [string]$Placeholder = 'No extraction available yet.')
-        & $setImportPreviewCommand -PreviewControl $PreviewControl -Data $Data -Placeholder $Placeholder
-    }.GetNewClosure()
-
-    $connectImportFetch = {
-        param($Button, $UrlControl, $PreviewControl, $OnAnalyzeUrl)
-        & $connectImportFetchCommand -Button $Button -UrlControl $UrlControl -PreviewControl $PreviewControl -OnAnalyzeUrl $OnAnalyzeUrl
-    }.GetNewClosure()
-    $connectImportText = {
-        param($TextControl, $UrlControl, $PreviewControl, $OnBuildPreview)
-        & $connectImportTextCommand -TextControl $TextControl -UrlControl $UrlControl -PreviewControl $PreviewControl -OnBuildPreview $OnBuildPreview
-    }.GetNewClosure()
-    $connectImportBrowse = {
-        param($Button, $Owner, $FileControl, $InitialDirectory, $OnFileSelected)
-        & $connectImportBrowseCommand -Button $Button -Owner $Owner -FileControl $FileControl -InitialDirectory $InitialDirectory -OnFileSelected $OnFileSelected
-    }.GetNewClosure()
-    $connectCancelButton = {
-        param($Button, $Window)
-        & $connectCancelButtonCommand -Button $Button -Window $Window
-    }.GetNewClosure()
-    $connectImportSave = {
-        param($Button, $Tabs, $PasteBox, $PasteUrlBox, $FileBox, $FileUrlBox, $OnSave)
-        & $connectImportSaveCommand -Button $Button -Tabs $Tabs -PasteBox $PasteBox -PasteUrlBox $PasteUrlBox -FileBox $FileBox -FileUrlBox $FileUrlBox -OnSave $OnSave
-    }.GetNewClosure()
-    $getImportDialogControls = {
-        param($Window)
-        Get-JatImportDialogControls -Window $Window
-    }.GetNewClosure()
     $showModalDialog = {
         param($Window, $OnOpening, $OnClosed)
         & $showModalDialogCommand -Window $Window -OnOpening $OnOpening -OnClosed $OnClosed
@@ -1318,7 +1283,6 @@ function Start-JatService {
         SubmitEngineRequest = $submitEngineRequest
         CreateMainWindow = $createMainWindow
         CreateDialog = $createDialog
-        GetImportDialogControls = $getImportDialogControls
         CloseDialog = $closeDialog
         ConnectMainWindow = $connectMainWindow
         ShowStatusDialog = $showStatusDialog
@@ -1327,12 +1291,6 @@ function Start-JatService {
         OpenArchivedHtml = $openArchivedHtml
         ShowLinkedInAssociationConfirmation = $showLinkedInAssociation
         ShowImportDialog = $showImportDialog
-        SetImportPreview = $setImportPreview
-        ConnectImportFetch = $connectImportFetch
-        ConnectImportTextPreview = $connectImportText
-        ConnectImportBrowse = $connectImportBrowse
-        ConnectCancelButton = $connectCancelButton
-        ConnectImportSave = $connectImportSave
         ShowModalDialog = $showModalDialog
         ShowMainWindow = $showMainWindow
         ShowMessageBox = $showMessageBox
