@@ -5200,7 +5200,8 @@ function Start-Application {
     param(
         [Parameter()][scriptblock]$ReceiveChromeRequest,
         [Parameter()][scriptblock]$SubmitEngineRequest,
-        [Parameter()][scriptblock]$CreateMainWindow
+        [Parameter()][scriptblock]$CreateMainWindow,
+        [Parameter()][scriptblock]$ConnectMainWindow
     )
 
     if ($CreateMainWindow -isnot [scriptblock]) {
@@ -5219,42 +5220,46 @@ function Start-Application {
     if ($null -eq $script:Window) {
         throw 'Interface.GUI failed to create the main WPF window.'
     }
-    $script:Grid = $script:Window.FindName('ApplicationsGrid')
-    $script:Grid.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Windows.RoutedEventHandler]{
-        param($sender, $eventArgs)
-        $sourceButton = $eventArgs.OriginalSource
-        if (-not ($sourceButton -is [System.Windows.Controls.Button])) { return }
-        $applicationRow = $sourceButton.DataContext
-        if (-not $applicationRow) { return }
-        switch ([string]$sourceButton.Tag) {
-            'PrimarySource' {
-                Open-ArchivedHtml -Path ([string]$applicationRow.HtmlFilePath) -SourceLabel ([string]$applicationRow.Source)
-                $eventArgs.Handled = $true
-            }
-            'SecondarySource' {
-                if (-not [string]::IsNullOrWhiteSpace([string]$applicationRow.SourceSecondary)) {
-                    Open-ArchivedHtml -Path ([string]$applicationRow.SecondaryHtmlFilePath) -SourceLabel ([string]$applicationRow.SourceSecondary)
+    if ($ConnectMainWindow -isnot [scriptblock]) {
+        throw 'Interface.GUI did not provide the main-window event connector.'
+    }
+    $windowBindings = & $ConnectMainWindow -Window $script:Window -Handlers @{
+        SwitchDatabase = { Switch-DatabaseEnvironment }
+        Add = { Show-ImportDialog }
+        ManualAdd = { Show-ManualEntryDialog }
+        Edit = { Show-EditApplicationDialog }
+        SavedPage = { Show-ImportDialog -SavedPageMode }
+        DeleteSelectedTest = { Remove-SelectedTestApplication }
+        Status = { Show-StatusDialog }
+        Export = { Export-ToExcel }
+        GridDoubleClick = { Show-ApplicationDetails }
+        GridCellButtonClick = {
+            param($sender, $eventArgs)
+            $sourceButton = $eventArgs.OriginalSource
+            if (-not ($sourceButton -is [System.Windows.Controls.Button])) { return }
+            $applicationRow = $sourceButton.DataContext
+            if (-not $applicationRow) { return }
+            switch ([string]$sourceButton.Tag) {
+                'PrimarySource' {
+                    Open-ArchivedHtml -Path ([string]$applicationRow.HtmlFilePath) -SourceLabel ([string]$applicationRow.Source)
+                    $eventArgs.Handled = $true
                 }
-                $eventArgs.Handled = $true
+                'SecondarySource' {
+                    if (-not [string]::IsNullOrWhiteSpace([string]$applicationRow.SourceSecondary)) {
+                        Open-ArchivedHtml -Path ([string]$applicationRow.SecondaryHtmlFilePath) -SourceLabel ([string]$applicationRow.SourceSecondary)
+                    }
+                    $eventArgs.Handled = $true
+                }
             }
         }
-    })
-    $script:TotalText = $script:Window.FindName('TotalText')
-    $script:ActiveText = $script:Window.FindName('ActiveText')
-    $script:InterviewText = $script:Window.FindName('InterviewText')
-    $script:RejectedText = $script:Window.FindName('RejectedText')
+    }
+    $script:Grid = $windowBindings.Grid
+    $script:TotalText = $windowBindings.TotalText
+    $script:ActiveText = $windowBindings.ActiveText
+    $script:InterviewText = $windowBindings.InterviewText
+    $script:RejectedText = $windowBindings.RejectedText
 
-    $script:Window.FindName('SwitchDatabaseButton').Add_Click({ Switch-DatabaseEnvironment })
     Update-EnvironmentVisuals
-
-    $script:Window.FindName('AddButton').Add_Click({ Show-ImportDialog })
-    $script:Window.FindName('ManualAddButton').Add_Click({ Show-ManualEntryDialog })
-    $script:Window.FindName('EditButton').Add_Click({ Show-EditApplicationDialog })
-    $script:Window.FindName('SavedPageButton').Add_Click({ Show-ImportDialog -SavedPageMode })
-    $script:Window.FindName('DeleteSelectedTestButton').Add_Click({ Remove-SelectedTestApplication })
-    $script:Window.FindName('StatusButton').Add_Click({ Show-StatusDialog })
-    $script:Window.FindName('ExportButton').Add_Click({ Export-ToExcel })
-    $script:Grid.Add_MouseDoubleClick({ Show-ApplicationDetails })
 
     Refresh-Grid
 
@@ -5329,7 +5334,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -ConnectMainWindow $GuiContext.ConnectMainWindow
     }.GetNewClosure()
 
     RequestHandler = {
