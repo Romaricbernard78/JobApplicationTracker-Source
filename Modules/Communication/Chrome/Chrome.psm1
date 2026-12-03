@@ -57,7 +57,7 @@ public static class JatChromePipeTransport
                     PipeDirection.InOut,
                     1,
                     PipeTransmissionMode.Byte,
-                    PipeOptions.None);
+                    PipeOptions.CurrentUserOnly);
 
                 lock (Sync) CurrentPipe = pipe;
                 pipe.WaitForConnection();
@@ -67,14 +67,22 @@ public static class JatChromePipeTransport
                 using (var writer = new StreamWriter(pipe, new UTF8Encoding(false), 4096, true) { AutoFlush = true })
                 {
                     string message = reader.ReadLine();
-                    if (!String.IsNullOrWhiteSpace(message))
+                    if (String.IsNullOrWhiteSpace(message))
                     {
-                        Messages.Enqueue(message);
-                        writer.WriteLine("{\"status\":\"queued\"}");
+                        writer.WriteLine("{\"status\":\"error\",\"message\":\"empty request\"}");
+                    }
+                    else if (message.Length > 1048576)
+                    {
+                        writer.WriteLine("{\"status\":\"error\",\"message\":\"request too large\"}");
+                    }
+                    else if (Messages.Count >= 100)
+                    {
+                        writer.WriteLine("{\"status\":\"error\",\"message\":\"request queue full\"}");
                     }
                     else
                     {
-                        writer.WriteLine("{\"status\":\"error\",\"message\":\"empty request\"}");
+                        Messages.Enqueue(message);
+                        writer.WriteLine("{\"status\":\"queued\"}");
                     }
                 }
             }
