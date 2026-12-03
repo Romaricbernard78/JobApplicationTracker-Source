@@ -194,6 +194,14 @@ if ($guiText -notmatch 'SetEnvironment = \$setEnvironment' -or $appText -notmatc
     throw 'Environment-specific window presentation is not delegated to Interface.GUI.'
 }
 if (
+    $guiText -notmatch 'ShowImportDialog = \$showImportDialog' -or
+    $appText -notmatch '\[scriptblock\]\$ShowImportDialog' -or
+    $appText -notmatch '\$script:ShowGuiImportDialog = \$ShowImportDialog' -or
+    $appText -notmatch '-ShowImportDialog \$GuiContext\.ShowImportDialog'
+) {
+    throw 'The complete import dialog presenter must be routed from Interface.GUI through Engine to the application host.'
+}
+if (
     $guiText -notmatch 'function Show-JatImportDialog' -or
     $guiText -notmatch 'Set-JatImportPreview -PreviewControl \$controls\.PreviewBox' -or
     $appText -notmatch '\$script:ShowGuiImportDialog' -or
