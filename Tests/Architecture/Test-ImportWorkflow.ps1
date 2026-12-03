@@ -339,6 +339,16 @@ try {
 
     Assert-JatImportWorkflow 'LinkedIn preflight extraction obtains partner URL through Master.Extraction' {
         $state = [PSCustomObject]@{ Parameters = $null }
+        $contentCandidate = [PSCustomObject]@{
+            ApplicationId = 7
+            Company = 'Example Ltd'
+            JobTitle = 'Systems Administrator'
+            Location = 'Paris'
+            ApplyUrl = 'https://careers.example.com/jobs/123'
+            HtmlFilePath = 'archive.html'
+            Html = '<html>external archive</html>'
+            CommonPassages = @('shared passage')
+        }
         $analysisResult = [PSCustomObject]@{
             Success = $true
             RequiresLegacyFallback = $true
@@ -364,14 +374,25 @@ try {
                         }
                     }
                 }
+                if ($ModuleId -eq 'Master.Association') {
+                    return [PSCustomObject]@{
+                        Data = [PSCustomObject]@{
+                            ExternalContentCandidates = @($contentCandidate)
+                        }
+                    }
+                }
                 return $null
             }
         }
-        $result = Invoke-JatImportPreflightExtraction -Html '<html>LinkedIn capture</html>' -SourceUrl 'https://www.linkedin.com/jobs/view/123' -ProjectRoot $sourceRoot -Operations $operations
+        $result = Invoke-JatImportPreflightExtraction -Html '<html>LinkedIn capture</html>' -SourceUrl 'https://www.linkedin.com/jobs/view/123' -ExternalCandidates @($contentCandidate) -ProjectRoot $sourceRoot -Operations $operations
         if ($result.LinkedInData.PartnerUrlKey -ne 'careers.example.com/jobs/123' -or
+            $result.ContentCandidates.Count -ne 1 -or
+            $result.ContentCandidates[0].ApplicationId -ne 7 -or
             $state.Parameters.Html -ne '<html>LinkedIn capture</html>' -or
+            $state.Parameters.AdditionalContext.ExternalCandidates.Count -ne 1 -or
+            $state.Parameters.AdditionalContext.ExternalCandidates[0].Html -ne '<html>external archive</html>' -or
             $state.Parameters.ContainsKey('ExternalHtml')) {
-            throw 'LinkedIn partner URL was not obtained through the Engine extraction preflight.'
+            throw 'LinkedIn preflight did not return content candidates through Master.Association.'
         }
     }
 
