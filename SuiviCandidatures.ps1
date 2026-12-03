@@ -3213,36 +3213,14 @@ function Show-ImportDialog {
         [switch]$SavedPageMode,
         [string]$FilePath = ''
     )
-    $dialog = & $script:CreateDialog -DialogType 'Import' -Owner $script:Window
 
-    if ($script:GetGuiImportDialogControls -isnot [scriptblock]) {
-        throw 'Interface.GUI did not provide import dialog controls.'
+    if ($script:ShowGuiImportDialog -isnot [scriptblock]) {
+        throw 'Interface.GUI did not provide the import dialog presenter.'
     }
-    $importControls = & $script:GetGuiImportDialogControls -Window $dialog
-    $tabs = $importControls.Tabs
-    $urlBox = $importControls.UrlBox
-    $pasteBox = $importControls.PasteBox
-    $pasteUrlBox = $importControls.PasteUrlBox
-    $fileBox = $importControls.FileBox
-    $fileUrlBox = $importControls.FileUrlBox
-    $fetchButton = $importControls.FetchButton
-    $browseButton = $importControls.BrowseButton
-    $savedFolderText = $importControls.SavedFolderText
-    $previewBox = $importControls.PreviewBox
-    $scannedPages = @(Get-SingleFilePages)
-    $savedFolderText.Text = "Capture folder: $script:SavedPagesPath ($($scannedPages.Count) HTML page(s) found)"
-    if ($SavedPageMode) { $tabs.SelectedIndex = 2 }
-    $saveButton = $importControls.SaveButton
-    $cancelButton = $importControls.CancelButton
 
     $script:ImportedData = $null
     $script:ImportedUrl = ''
-
-    if ($script:SetGuiImportPreview -isnot [scriptblock]) {
-        throw 'Interface.GUI did not provide the import preview renderer.'
-    }
-    $previewPlaceholder = 'Analyze a URL or select a saved HTML page to display the extracted information here.'
-    & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $null -Placeholder $previewPlaceholder
+    $script:ImportedHtml = ''
 
     $importPreparationOperations = @{
         GetJobTitleFromText = { param($Text) Get-JobTitleFromText $Text }.GetNewClosure()
@@ -3262,29 +3240,10 @@ function Show-ImportDialog {
         }.GetNewClosure()
     }
 
-    if (-not [string]::IsNullOrWhiteSpace($FilePath)) {
-        if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
-            throw "The captured HTML file does not exist: $FilePath"
-        }
-        if ([IO.Path]::GetExtension($FilePath).ToLowerInvariant() -notin @('.html', '.htm')) {
-            throw 'The Chrome capture request must point to an .htm or .html file.'
-        }
-        $tabs.SelectedIndex = 2
-        $fileBox.Text = $FilePath
-        try {
-            $preview = & $script:BuildImportFilePreviewCommand -FilePath $FilePath -Operations $importPreparationOperations
-            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $preview.Data
-        } catch {
-            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $null -Placeholder "Preview unavailable: $($_.Exception.Message)"
-        }
-    }
-
-
     $buildTextPreview = {
         param($textValue, $urlValue)
         & $script:BuildImportTextPreviewCommand -Text ([string]$textValue) -Url ([string]$urlValue) -Operations $importPreparationOperations
     }.GetNewClosure()
-    & $script:ConnectGuiImportTextPreview -TextControl $pasteBox -UrlControl $pasteUrlBox -PreviewControl $previewBox -OnBuildPreview $buildTextPreview
 
     $analyzeImportUrl = {
         param($candidateUrl)
@@ -3294,23 +3253,16 @@ function Show-ImportDialog {
         $script:ImportedHtml = [string]$preview.Html
         return $preview.Data
     }.GetNewClosure()
-    & $script:ConnectGuiImportFetch -Button $fetchButton -UrlControl $urlBox -PreviewControl $previewBox -OnAnalyzeUrl $analyzeImportUrl
 
     $previewSelectedImportFile = {
-        param($selectedPath)
-        try {
-            $preview = & $script:BuildImportFilePreviewCommand -FilePath ([string]$selectedPath) -FileUrl ([string]$fileUrlBox.Text) -Operations $importPreparationOperations
-            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $preview.Data
-        } catch {
-            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $null -Placeholder "Preview unavailable: $($_.Exception.Message)"
-        }
+        param($selectedPath, $fileUrl)
+        $preview = & $script:BuildImportFilePreviewCommand -FilePath ([string]$selectedPath) -FileUrl ([string]$fileUrl) -Operations $importPreparationOperations
+        return $preview.Data
     }.GetNewClosure()
-    & $script:ConnectGuiImportBrowse -Button $browseButton -Owner $dialog -FileControl $fileBox -InitialDirectory $script:SavedPagesPath -OnFileSelected $previewSelectedImportFile
-
-    & $script:ConnectGuiCancelButton -Button $cancelButton -Window $dialog
 
     $saveImportAction = {
         param($formData)
+        $dialog = $formData.Window
         try {
             $selected = [int]$formData.SelectedTabIndex
             if ($script:PrepareImportCommand -isnot [System.Management.Automation.CommandInfo]) {
@@ -3491,19 +3443,33 @@ function Show-ImportDialog {
             }
 
             $saveOutput = & $script:SaveImportWorkflowCommand -PreparedImport $preparedImport -Record $record -SelectedTabIndex $selected -ImportedHtml ([string]$script:ImportedHtml) -JatHtml ([string]$preparedImport.JatHtml) -ProjectRoot $PSScriptRoot -CaptureRoot $script:SavedPagesPath -ArchiveRoot $script:SavedPostingsPath -Owner $dialog -Operations $saveOperations
-
-        } catch {
+        }
+        catch {
             Show-AppMessage -Arguments @($_.Exception.Message, 'Import failed', 'OK', 'Warning') | Out-Null
         }
     }.GetNewClosure()
-    & $script:ConnectGuiImportSave -Button $saveButton -Tabs $tabs -PasteBox $pasteBox -PasteUrlBox $pasteUrlBox -FileBox $fileBox -FileUrlBox $fileUrlBox -OnSave $saveImportAction
 
-    if ($script:ShowGuiModalDialog -isnot [scriptblock]) {
-        throw 'Interface.GUI did not provide the modal-dialog presenter.'
-    }
+    $scannedPages = @(Get-SingleFilePages)
+    $savedFolderSummary = "Capture folder: $script:SavedPagesPath ($($scannedPages.Count) HTML page(s) found)"
     $onImportDialogOpening = { $script:ImportDialogActive = $true }.GetNewClosure()
     $onImportDialogClosed = { $script:ImportDialogActive = $false }.GetNewClosure()
-    $null = & $script:ShowGuiModalDialog -Window $dialog -OnOpening $onImportDialogOpening -OnClosed $onImportDialogClosed
+
+    $presenterParameters = @{
+        Owner = $script:Window
+        SavedFolderSummary = $savedFolderSummary
+        SavedPageMode = [bool]$SavedPageMode
+        FilePath = $FilePath
+        PreviewPlaceholder = 'Analyze a URL or select a saved HTML page to display the extracted information here.'
+        OnBuildTextPreview = $buildTextPreview
+        OnAnalyzeUrl = $analyzeImportUrl
+        OnFileSelected = $previewSelectedImportFile
+        OnSave = $saveImportAction
+        OnOpening = $onImportDialogOpening
+        OnClosed = $onImportDialogClosed
+        InitialDirectory = $script:SavedPagesPath
+    }
+
+    $null = & $script:ShowGuiImportDialog -Parameters $presenterParameters
     Refresh-Grid
 }
 
