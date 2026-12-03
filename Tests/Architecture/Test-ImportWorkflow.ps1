@@ -1,0 +1,172 @@
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$sourceRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$modulePath = Join-Path $sourceRoot 'Core/ImportWorkflow.psm1'
+Import-Module -Name $modulePath -Force -ErrorAction Stop
+
+$script:Passed = 0
+$script:Failed = 0
+$script:Failures = [System.Collections.Generic.List[string]]::new()
+
+function Assert-JatImportWorkflow {
+    param([string]$Name, [scriptblock]$Test)
+    try {
+        & $Test
+        $script:Passed++
+        Write-Host "[PASS] $Name" -ForegroundColor Green
+    }
+    catch {
+        $script:Failed++
+        $script:Failures.Add($Name + ' : ' + $_.Exception.Message)
+        Write-Host "[FAIL] $Name" -ForegroundColor Red
+        Write-Host $_.Exception.Message
+    }
+}
+
+function New-TestImportOperations {
+    return @{
+        GetJobTitleFromText = { param($Text) 'Parsed job title' }
+        GetCompanyFromText = { param($Text) 'Parsed company' }
+        RepairMojibake = { param($Text) $Text }
+        GetSingleFileMetadata = { param($Html) [PSCustomObject]@{ Url = 'https://jobs.intervieweb.it/jobs/123' } }
+        GetCanonicalUrlFromHtml = { param($Html) 'https://canonical.example/jobs/123' }
+        GetSourceFromUrl = {
+            param($Url)
+            if ($Url -match 'linkedin\.com') { 'LinkedIn' }
+            elseif ($Url -match 'intervieweb\.it') { 'Employer website' }
+            else { 'Employer website' }
+        }
+        GetJobPostingFromHtml = {
+            param($Html, $Url, $Source)
+            [PSCustomObject]@{
+                Company = 'Example Ltd'
+                JobTitle = 'Systems Administrator'
+                Location = 'Lyon'
+                Reference = 'REF-123'
+                PublishedDate = '2026-12-01'
+                ApplyUrl = 'https://apply.example/jobs/123'
+                LinkedInUrl = ''
+                Republished = $false
+                Clic_postuler = $true
+                ExtractionWarning = ''
+                Source = $Source
+            }
+        }
+    }
+}
+
+$operations = New-TestImportOperations
+$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('JatImportWorkflow_' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
+
+try {
+    Assert-JatImportWorkflow 'Copy/paste preparation parses text and validates optional URL' {
+        $result = Invoke-JatImportPreparation -SelectedTabIndex 1 -FormData @{
+            PasteText = 'Some job announcement'
+            PasteUrl = 'https://jobs.example.com/opening'
+        } -Operations $operations
+
+        if ($result.JobTitle -ne 'Parsed job title' -or
+            $result.Company -ne 'Parsed company' -or
+            $result.Source -ne 'Employer website' -or
+            $result.Method -ne 'Copy/paste' -or
+            $result.Url -ne 'https://jobs.example.com/opening') {
+            throw 'Copy/paste fields were not prepared as expected.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'URL preparation preserves analyzed data and stamps LinkedIn metadata' {
+        $result = Invoke-JatImportPreparation -SelectedTabIndex 0 -FormData @{} -ImportedData ([PSCustomObject]@{
+            Company = 'LinkedIn company'
+            JobTitle = 'LinkedIn job'
+            Location = 'Paris'
+            Reference = 'LNK-1'
+            PublishedDate = '2026-12-02'
+            ApplyUrl = 'https://external.example/apply'
+            LinkedInUrl = 'https://www.linkedin.com/jobs/view/123'
+            Republished = $true
+            Clic_postuler = $true
+            ExtractionWarning = ''
+            Source = 'LinkedIn'
+        }) -ImportedUrl 'https://www.linkedin.com/jobs/view/123' -ImportedHtml '<html><head></head><body>job</body></html>' -Operations $operations
+
+        if ($result.Company -ne 'LinkedIn company' -or
+            $result.Method -ne 'URL' -or
+            $result.JatHtml -notmatch 'jat-capture-source.*linkedin' -or
+            $result.JatHtml -notmatch 'jat-extraction-hint.*linkedin') {
+            throw 'URL import fields or LinkedIn metadata were not preserved.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'HTML preparation uses SingleFile URL as the source authority' {
+        $htmlPath = Join-Path $tempRoot 'capture.html'
+        [System.IO.File]::WriteAllText($htmlPath, '<html><head></head><body>captured job</body></html>', [System.Text.UTF8Encoding]::new($false))
+
+        $result = Invoke-JatImportPreparation -SelectedTabIndex 2 -FormData @{
+            FilePath = $htmlPath
+            FileUrl = 'https://fallback.example/job'
+        } -Operations $operations
+
+        if ($result.Url -ne 'https://jobs.intervieweb.it/jobs/123' -or
+            $result.Source -ne 'Employer website' -or
+            $result.JobTitle -ne 'Systems Administrator' -or
+            $result.ApplyUrl -ne 'https://apply.example/jobs/123' -or
+            $result.HtmlFilePath -ne $htmlPath -or
+            $result.JatHtml -notmatch 'jat-association-hint.*external-source' -or
+            $result.JatHtml -notmatch 'jat-partner-source.*intervieweb') {
+            throw 'HTML capture metadata, extraction or source authority was not preserved.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Capture metadata stamping is idempotent' {
+        $html = '<html><head><meta name="jat-capture-source" content="linkedin"></head><body></body></html>'
+        $first = Add-JatImportCaptureMetadata -Html $html -Source 'LinkedIn' -Url 'https://www.linkedin.com/jobs/view/123'
+        $second = Add-JatImportCaptureMetadata -Html $first -Source 'LinkedIn' -Url 'https://www.linkedin.com/jobs/view/123'
+        if (([regex]::Matches($second, 'name="jat-capture-source"')).Count -ne 1 -or
+            ([regex]::Matches($second, 'name="jat-extraction-hint"')).Count -ne 1) {
+            throw 'Repeated metadata preparation added duplicate JAT meta tags.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Invalid non-HTTP URL is rejected' {
+        $thrown = $false
+        try {
+            Invoke-JatImportPreparation -SelectedTabIndex 1 -FormData @{
+                PasteText = 'Some job announcement'
+                PasteUrl = 'file:///C:/private/job.html'
+            } -Operations $operations
+        }
+        catch {
+            $thrown = $true
+        }
+        if (-not $thrown) { throw 'A file URL was accepted as an original job posting URL.' }
+    }
+
+    Assert-JatImportWorkflow 'URL import requires an analyzed preview' {
+        $thrown = $false
+        try {
+            Invoke-JatImportPreparation -SelectedTabIndex 0 -FormData @{} -Operations $operations
+        }
+        catch {
+            $thrown = $true
+        }
+        if (-not $thrown) { throw 'URL import continued without analyzed data.' }
+    }
+}
+finally {
+    if (Test-Path -LiteralPath $tempRoot) {
+        Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Write-Host ''
+Write-Host "Result: $($script:Passed) passed, $($script:Failed) failed."
+if ($script:Failures.Count -gt 0) {
+    foreach ($failure in $script:Failures) { Write-Host $failure }
+    exit 1
+}
+exit 0
