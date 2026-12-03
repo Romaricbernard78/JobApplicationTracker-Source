@@ -112,7 +112,18 @@ function Invoke-JatModule {
         else {
             $interviewebResult = $interviewebResponse.Data
             foreach ($diagnostic in @($interviewebResponse.Diagnostics)) { $diagnostics.Add([string]$diagnostic) }
-            if ($interviewebResponse.Status -in @('Failed', 'Rejected', 'Skipped') -or $interviewebResponse.NeedsLegacyFallback) { $needsFallback = $true }
+            $interviewebDecision = [string](Get-JatAssociationMasterValue -Object $interviewebResponse.Data -Names @('Decision'))
+            $expectedNonInterviewebSkip = (
+                $interviewebResponse.Status -eq 'Skipped' -and
+                $interviewebDecision -eq 'NotIntervieweb'
+            )
+            if (
+                $interviewebResponse.Status -in @('Failed', 'Rejected') -or
+                (-not $expectedNonInterviewebSkip -and $interviewebResponse.Status -eq 'Skipped') -or
+                (-not $expectedNonInterviewebSkip -and $interviewebResponse.NeedsLegacyFallback)
+            ) {
+                $needsFallback = $true
+            }
         }
     }
 
