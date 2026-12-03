@@ -57,6 +57,28 @@ if (
     throw 'LinkedIn partner URL discovery must use the Engine extraction preflight before external-page lookup.'
 }
 if (
+    $appText -notmatch 'function Load-AppConfig' -or
+    $appText -notmatch '\$environment -notin @\(''PRODUCTION'',''TEST''\)' -or
+    $appText -notmatch 'ProductionDatabase = ''Database/candidatures\.db''' -or
+    $appText -notmatch 'TestDatabase = ''Database/candidatures_test\.db''' -or
+    $appText -notmatch 'ProductionArchives = ''Annonces''' -or
+    $appText -notmatch 'TestArchives = ''Annonces_test''' -or
+    $appText -notmatch 'ProductionDbPath -PathType Leaf' -or
+    $appText -notmatch '\$script:SavedPostingsPath = \$script:ProductionSavedPostingsPath' -or
+    $appText -notmatch '\$script:SavedPostingsPath = \$script:TestSavedPostingsPath' -or
+    $appText -notmatch 'Load-AppConfig\s+Initialize-Database'
+) {
+    throw 'Environment selection must validate fixed TEST/PROD database and archive paths before database initialization.'
+}
+if (
+    $importWorkflowText -notmatch 'function Resolve-JatImportArchiveDestinationPath' -or
+    $appText -notmatch '\$script:ResolveImportArchiveDestinationCommand' -or
+    $appText -notmatch 'ResolveImportArchiveDestinationCommand -ArchiveRoot \$script:SavedPostingsPath' -or
+    $importWorkflowText -notmatch 'Resolved archive directory would escape the selected environment archive root'
+) {
+    throw 'Archive destinations must be validated against the selected environment archive root before directory creation.'
+}
+if (
     $appText -notmatch 'function Get-ExternalLinkedInContentCandidateInputs' -or
     $appText -notmatch 'Get-ExternalLinkedInContentCandidateInputs\)' -or
     $appText -notmatch '-ExternalCandidates \$externalContentCandidateInputs' -or
