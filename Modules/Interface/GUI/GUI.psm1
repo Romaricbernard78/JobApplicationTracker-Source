@@ -264,6 +264,58 @@ function New-JatDialog {
     return [Windows.Markup.XamlReader]::Load($reader)
 }
 
+
+function Show-JatStatusDialog {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Windows.Window]$Owner,
+        [Parameter(Mandatory)][object]$Application,
+        [Parameter(Mandatory)][scriptblock]$OnSave
+    )
+
+    $window = New-JatDialog -DialogType 'Status'
+    $window.Title = "Change status - $($Application.Company)"
+    $window.Owner = $Owner
+    $statusCombo = $window.FindName('StatusCombo')
+    $refusalLabel = $window.FindName('RefusalLabel')
+    $refusalCombo = $window.FindName('RefusalCombo')
+    $saveButton = $window.FindName('StatusSaveButton')
+
+    $statusCombo.ItemsSource = @('To review','Applied','Awaiting response','Interview','Rejected','Accepted')
+    $statusCombo.SelectedItem = [string]$Application.Status
+    $refusalCombo.ItemsSource = @('Recruiter','Candidate')
+    $refusalCombo.SelectedItem = [string]$Application.RefusalBy
+
+    $statusCombo.Add_SelectionChanged({
+        $refusalCombo.IsEnabled = ($statusCombo.SelectedItem -eq 'Rejected')
+        $refusalLabel.IsEnabled = $refusalCombo.IsEnabled
+    })
+    $refusalCombo.IsEnabled = ([string]$Application.Status -eq 'Rejected')
+    $refusalLabel.IsEnabled = $refusalCombo.IsEnabled
+
+    $saveButton.Add_Click({
+        if ($statusCombo.SelectedItem -eq 'Rejected' -and -not $refusalCombo.SelectedItem) {
+            [System.Windows.MessageBox]::Show(
+                'Select who declined the application.',
+                'Missing information',
+                'OK',
+                'Warning'
+            ) | Out-Null
+            return
+        }
+
+        $selection = [PSCustomObject]@{
+            Status = [string]$statusCombo.SelectedItem
+            RefusalBy = [string]$refusalCombo.SelectedItem
+        }
+        & $OnSave $selection
+        $window.DialogResult = $true
+        $window.Close()
+    }.GetNewClosure())
+
+    $null = $window.ShowDialog()
+}
+
 function Start-JatService {
     [CmdletBinding()]
     param([Parameter()][hashtable]$Context = @{})
@@ -295,9 +347,15 @@ function Start-JatService {
     }.GetNewClosure()
 
     $connectMainWindowCommand = Get-Command -Name 'Connect-JatMainWindow' -CommandType Function -ErrorAction Stop
+    $showStatusDialogCommand = Get-Command -Name 'Show-JatStatusDialog' -CommandType Function -ErrorAction Stop
     $connectMainWindow = {
         param([System.Windows.Window]$Window, [hashtable]$Handlers)
         & $connectMainWindowCommand -Window $Window -Handlers $Handlers
+    }.GetNewClosure()
+
+    $showStatusDialog = {
+        param([System.Windows.Window]$Owner, [object]$Application, [scriptblock]$OnSave)
+        & $showStatusDialogCommand -Owner $Owner -Application $Application -OnSave $OnSave
     }.GetNewClosure()
 
     $guiContext = @{
@@ -306,6 +364,7 @@ function Start-JatService {
         CreateMainWindow = $createMainWindow
         CreateDialog = $createDialog
         ConnectMainWindow = $connectMainWindow
+        ShowStatusDialog = $showStatusDialog
         PipeName = [string]$Context['PipeName']
         ProjectRoot = [string]$Context['ProjectRoot']
     }
@@ -460,5 +519,6 @@ Export-ModuleMember -Function @(
     'Test-JatGuiServiceRunning',
     'New-JatMainWindow',
     'New-JatDialog',
-    'Connect-JatMainWindow'
+    'Connect-JatMainWindow',
+    'Show-JatStatusDialog'
 )
