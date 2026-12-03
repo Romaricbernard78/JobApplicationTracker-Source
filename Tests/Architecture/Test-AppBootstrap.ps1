@@ -53,6 +53,9 @@ if ($guiText -notmatch 'SetEnvironment = \$setEnvironment' -or $appText -notmatc
 if ($guiText -notmatch 'function Set-JatImportPreview' -or $guiText -notmatch 'SetImportPreview = \$setImportPreview' -or $appText -notmatch '\$script:SetGuiImportPreview') {
     throw 'Import preview presentation is not delegated to Interface.GUI.'
 }
+if ($appText -match '\[System\.Windows\.MessageBox\]::Show' -and ([regex]::Matches($appText, '\[System\.Windows\.MessageBox\]::Show')).Count -gt 5) {
+    throw 'Application host still contains direct MessageBox calls instead of using the GUI presenter.'
+}
 if ($guiText -notmatch 'function Show-JatMessageBox' -or $guiText -notmatch 'ShowMessageBox = \$showMessageBox' -or $appText -notmatch '\$script:ShowGuiMessageBox') {
     throw 'Application message-box presentation is not delegated to Interface.GUI.'
 }
