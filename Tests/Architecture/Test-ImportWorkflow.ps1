@@ -353,11 +353,11 @@ try {
             Diagnostics = @()
             Results = @()
         }
-        $script:CapturedAnalysisParameters = $null
+        $captureState = [PSCustomObject]@{ Parameters = $null }
         $operations = @{
             InvokeEngineAnalysis = {
                 param($Parameters)
-                $script:CapturedAnalysisParameters = $Parameters
+                $captureState.Parameters = $Parameters
                 $analysisResult
             }.GetNewClosure()
             GetAnalysisModuleResult = { param($AnalysisResult, $ModuleId) $null }
@@ -373,9 +373,9 @@ try {
             }
         }
         $result = Invoke-JatImportAnalysis -Html '<html>primary</html>' -SourcePath 'C:\captures\primary.html' -SourceUrl 'https://linkedin.com/jobs/view/123' -ExternalHtml '<html>secondary</html>' -ExternalSourcePath 'C:\archives\secondary.html' -ExternalSourceUrl 'https://careers.example.com/jobs/123' -ProjectRoot $sourceRoot -Record $originalRecord -Operations $operations
-        if ($script:CapturedAnalysisParameters.Html -ne '<html>primary</html>' -or
-            $script:CapturedAnalysisParameters.ExternalHtml -ne '<html>secondary</html>' -or
-            $script:CapturedAnalysisParameters.ExternalSourceUrl -ne 'https://careers.example.com/jobs/123' -or
+        if ($captureState.Parameters.Html -ne '<html>primary</html>' -or
+            $captureState.Parameters.ExternalHtml -ne '<html>secondary</html>' -or
+            $captureState.Parameters.ExternalSourceUrl -ne 'https://careers.example.com/jobs/123' -or
             $result.Record.Company -ne 'Merged company' -or
             $null -eq $result.AnalysisResult) {
             throw 'Modular analysis context or validated record merge was not preserved.'
