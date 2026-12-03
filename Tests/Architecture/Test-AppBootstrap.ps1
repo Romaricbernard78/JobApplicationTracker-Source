@@ -134,6 +134,15 @@ $filePreviewCallbackIndex = $appText.IndexOf('$previewSelectedImportFile = {', [
 if ($previewOperationsIndex -lt 0 -or $filePreviewCallbackIndex -lt 0 -or $previewOperationsIndex -gt $filePreviewCallbackIndex) {
     throw 'Import preview operations must be initialized before the file-preview callback is created.'
 }
+$externalCandidateLoaderStart = $appText.IndexOf('function Get-ExternalLinkedInContentCandidateInputs', [StringComparison]::Ordinal)
+$externalCandidateLoaderEnd = $appText.IndexOf('function ', $externalCandidateLoaderStart + 10, [StringComparison]::Ordinal)
+if ($externalCandidateLoaderStart -lt 0 -or $externalCandidateLoaderEnd -le $externalCandidateLoaderStart) {
+    throw 'External LinkedIn archive input loader could not be located.'
+}
+$externalCandidateLoaderText = $appText.Substring($externalCandidateLoaderStart, $externalCandidateLoaderEnd - $externalCandidateLoaderStart)
+if ($externalCandidateLoaderText.Contains('Compare-JatExternalHtmlCaptures')) {
+    throw 'The application host must load external HTML candidates but leave description comparison to Association.ExternalSource.'
+}
 if (
     $importWorkflowText -notmatch 'function Resolve-JatImportPartnerEvidence' -or
     $importWorkflowText -notmatch 'Resolve-JatImportPartnerEvidence -Source \$source' -or
