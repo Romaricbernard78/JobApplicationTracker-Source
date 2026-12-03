@@ -50,6 +50,9 @@ if ($guiText -notmatch 'RefreshRows = \$refreshRows' -or $appText -notmatch '\$s
 if ($guiText -notmatch 'SetEnvironment = \$setEnvironment' -or $appText -notmatch '\$script:SetGuiEnvironment') {
     throw 'Environment-specific window presentation is not delegated to Interface.GUI.'
 }
+if ($guiText -notmatch 'function Show-JatStatusDialog' -or $guiText -notmatch 'ShowStatusDialog = \$showStatusDialog' -or $appText -notmatch '\$script:ShowGuiStatusDialog') {
+    throw 'Status dialog presentation and interaction are not delegated to Interface.GUI.'
+}
 if ($guiText -notmatch 'function New-JatDialog' -or $guiText -notmatch "'Import'" -or $guiText -notmatch "'ManualEntry'" -or $guiText -notmatch "'EditApplication'" -or $guiText -notmatch "'Status'") {
     throw 'Interface.GUI does not own all required application dialog layouts.'
 }
