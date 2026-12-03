@@ -3214,7 +3214,7 @@ function Show-ImportDialog {
         [switch]$SavedPageMode,
         [string]$FilePath = ''
     )
-    $dialog = New-JatDialog -DialogType 'Import'
+    $dialog = & $script:CreateDialog -DialogType 'Import'
     
     $dialog.Owner = $script:Window
 
@@ -4714,7 +4714,7 @@ If you decline, the application and LinkedIn evidence will remain separate.
 }
 
 function Show-ManualEntryDialog {
-    $dialog = New-JatDialog -DialogType 'ManualEntry'
+    $dialog = & $script:CreateDialog -DialogType 'ManualEntry'
     
     $dialog.Owner = $script:Window
 
@@ -4837,7 +4837,7 @@ FROM Applications WHERE Id = @id;
 '@ -Parameters @{ id = [int]$selected.Id } | Select-Object -First 1
     if (-not $current) { return }
 
-    $dialog = New-JatDialog -DialogType 'EditApplication'
+    $dialog = & $script:CreateDialog -DialogType 'EditApplication'
     
     $dialog.Owner = $script:Window
 
@@ -5059,6 +5059,7 @@ function Start-Application {
         [Parameter()][scriptblock]$ReceiveChromeRequest,
         [Parameter()][scriptblock]$SubmitEngineRequest,
         [Parameter()][scriptblock]$CreateMainWindow,
+        [Parameter()][scriptblock]$CreateDialog,
         [Parameter()][scriptblock]$ConnectMainWindow
     )
 
@@ -5068,6 +5069,8 @@ function Start-Application {
 
     $script:ReceiveChromeRequest = $ReceiveChromeRequest
     $script:SubmitEngineRequest = $SubmitEngineRequest
+    if ($CreateDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide a dialog factory.' }
+    $script:CreateDialog = $CreateDialog
 
     # Restore the last explicitly selected environment from EnvProdHomol.json.
     # A missing/invalid config never silently falls back to production.
@@ -5192,7 +5195,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -ConnectMainWindow $GuiContext.ConnectMainWindow
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow
     }.GetNewClosure()
 
     RequestHandler = {
