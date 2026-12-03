@@ -27,6 +27,11 @@ $script:SendChromeMessageCommand = $script:EngineModule.ExportedCommands['Send-J
 if ($null -eq $script:StartEngineCommand -or $null -eq $script:SendChromeMessageCommand) {
     throw 'Engine service entry points are not available.'
 }
+$script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
+$script:InvokeAnalysisJobCommand = $script:AnalysisJobModule.ExportedCommands['Invoke-JatAnalysisJob']
+if ($null -eq $script:InvokeAnalysisJobCommand) {
+    throw 'AnalysisJob entry point is not available.'
+}
 
 function ConvertTo-StorageDate {
     param(
@@ -3751,10 +3756,9 @@ function Show-ImportDialog {
 
                     if (Test-Path -LiteralPath $analysisJobPath -PathType Leaf) {
 
-                        Import-Module `
-                            -Name $analysisJobPath `
-                            -Force `
-                            -ErrorAction Stop
+                        if ($null -eq $script:InvokeAnalysisJobCommand) {
+                            throw 'AnalysisJob entry point is not available.'
+                        }
 							
 						$recordMergerPath = Join-Path $PSScriptRoot 'Core\RecordMerger.psm1'
 						
