@@ -53,6 +53,9 @@ if ($guiText -notmatch 'SetEnvironment = \$setEnvironment' -or $appText -notmatc
 if ($guiText -notmatch 'function Set-JatImportPreview' -or $guiText -notmatch 'SetImportPreview = \$setImportPreview' -or $appText -notmatch '\$script:SetGuiImportPreview') {
     throw 'Import preview presentation is not delegated to Interface.GUI.'
 }
+if ($guiText -notmatch 'function Show-JatMessageBox' -or $guiText -notmatch 'ShowMessageBox = \$showMessageBox' -or $appText -notmatch '\$script:ShowGuiMessageBox') {
+    throw 'Application message-box presentation is not delegated to Interface.GUI.'
+}
 if ($guiText -notmatch 'function Show-JatMainWindow' -or $guiText -notmatch 'ShowMainWindow = \$showMainWindow' -or $appText -notmatch '\$script:ShowGuiMainWindow' -or $appText -match '\$script:Window\.ShowDialog\(\)') {
     throw 'Main-window modal lifecycle is not delegated to Interface.GUI.'
 }
