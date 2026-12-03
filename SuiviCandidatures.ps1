@@ -65,10 +65,11 @@ $script:SaveImportCaptureArchiveCommand = $script:ImportWorkflowModule.ExportedC
 $script:CreateImportRecordCommand = $script:ImportWorkflowModule.ExportedCommands['New-JatImportApplicationRecord']
 $script:AssessImportDuplicatesCommand = $script:ImportWorkflowModule.ExportedCommands['Get-JatImportDuplicateAssessment']
 $script:ResolveImportAnalysisContextCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportAnalysisContext']
+$script:InvokeImportPreflightExtractionCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportPreflightExtraction']
 $script:InvokeImportAnalysisCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportAnalysis']
 $script:InvokeImportAssociationCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportAssociationWorkflow']
 $script:RemoveTemporaryCaptureFileCommand = $script:ImportWorkflowModule.ExportedCommands['Remove-JatTemporaryCaptureFile']
-if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand -or $null -eq $script:InvokeImportAnalysisCommand -or $null -eq $script:InvokeImportAssociationCommand -or $null -eq $script:RemoveTemporaryCaptureFileCommand) {
+if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand -or $null -eq $script:InvokeImportPreflightExtractionCommand -or $null -eq $script:InvokeImportAnalysisCommand -or $null -eq $script:InvokeImportAssociationCommand -or $null -eq $script:RemoveTemporaryCaptureFileCommand) {
     throw 'ImportWorkflow entry points are not available.'
 }
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
@@ -3352,6 +3353,7 @@ function Show-ImportDialog {
             $jatAnalysisResult = $null
             $linkedInContentCandidates = @()
             $pendingLinkedInEvidence = $null
+            $preflightAnalysisResult = $null
 
             if ($script:PrepareImportCommand -isnot [System.Management.Automation.CommandInfo]) {
                 throw 'ImportWorkflow preparation command is not available.'
@@ -3412,11 +3414,45 @@ function Show-ImportDialog {
             # for the external publisher's page. Matching is exact URL-key only, never fuzzy.
             $linkedInExternalEvidence = $null
             $linkedInExternalHtml = ''
-            if ($source -eq 'LinkedIn') {
-                if ($selected -eq 2 -and $extension -in @('.html','.htm')) { $linkedInExternalHtml = $raw }
-                elseif ($selected -eq 0 -and $script:ImportedHtml) { $linkedInExternalHtml = [string]$script:ImportedHtml }
-                if ($linkedInExternalHtml) {
-                    $linkedInExternalEvidence = Get-LinkedInExternalPartnerEvidence -Html $linkedInExternalHtml -LinkedInUrl ([string]$linkedInUrl)
+            if ($source -eq 'LinkedIn' -and -not [string]::IsNullOrWhiteSpace($jatHtml)) {
+                $preflightOperations = @{
+                    InvokeEngineAnalysis = {
+                        param($Parameters)
+                        if ($script:SubmitEngineRequest -isnot [scriptblock]) {
+                            throw 'The GUI has no Engine request channel for LinkedIn preflight extraction.'
+                        }
+                        & $script:SubmitEngineRequest -Request @{
+                            Action = 'AnalyzeCapture'
+                            Parameters = $Parameters
+                        }
+                    }.GetNewClosure()
+                    GetAnalysisModuleResult = {
+                        param($AnalysisResult, $ModuleId)
+                        Get-JatAnalysisModuleResult -AnalysisResult $AnalysisResult -ModuleId $ModuleId
+                    }.GetNewClosure()
+                }
+
+                $preflightOutput = & $script:InvokeImportPreflightExtractionCommand -Html $jatHtml -SourceUrl $url -ProjectRoot $PSScriptRoot -Operations $preflightOperations
+                $preflightAnalysisResult = $preflightOutput.AnalysisResult
+                $preflightLinkedInData = $preflightOutput.LinkedInData
+
+                if ($null -ne $preflightLinkedInData -and
+                    -not [string]::IsNullOrWhiteSpace([string]$preflightLinkedInData.PartnerUrlKey)) {
+                    $linkedInExternalEvidence = [PSCustomObject]@{
+                        PartnerUrl = [string]$preflightLinkedInData.PartnerUrl
+                        PartnerUrlKey = [string]$preflightLinkedInData.PartnerUrlKey
+                        LinkedInUrl = if ([string]::IsNullOrWhiteSpace([string]$preflightLinkedInData.LinkedInUrl)) { [string]$linkedInUrl } else { [string]$preflightLinkedInData.LinkedInUrl }
+                        PartnerHost = [string]$preflightLinkedInData.PartnerHost
+                    }
+                }
+                else {
+                    # Temporary compatibility fallback while all LinkedIn extraction cases
+                    # are proven equivalent through Master.Extraction.
+                    if ($selected -eq 2 -and $extension -in @('.html','.htm')) { $linkedInExternalHtml = $raw }
+                    elseif ($selected -eq 0 -and $script:ImportedHtml) { $linkedInExternalHtml = [string]$script:ImportedHtml }
+                    if ($linkedInExternalHtml) {
+                        $linkedInExternalEvidence = Get-LinkedInExternalPartnerEvidence -Html $linkedInExternalHtml -LinkedInUrl ([string]$linkedInUrl)
+                    }
                 }
             }
             $isLinkedInExternalPartner = ($linkedInExternalEvidence -and $linkedInExternalEvidence.PartnerUrlKey)
@@ -3548,7 +3584,7 @@ function Show-ImportDialog {
                         }.GetNewClosure()
                     }
 
-                    $analysisOutput = & $script:InvokeImportAnalysisCommand -Html $jatHtml -SourcePath $htmlFilePath -SourceUrl $url -ExternalHtml $analysisExternalHtml -ExternalSourcePath $analysisExternalPath -ExternalSourceUrl $analysisExternalUrl -ProjectRoot $PSScriptRoot -Record $record -Operations $analysisOperations
+                    $analysisOutput = & $script:InvokeImportAnalysisCommand -Html $jatHtml -SourcePath $htmlFilePath -SourceUrl $url -ExternalHtml $analysisExternalHtml -ExternalSourcePath $analysisExternalPath -ExternalSourceUrl $analysisExternalUrl -PreflightAnalysisResult $preflightAnalysisResult -ProjectRoot $PSScriptRoot -Record $record -Operations $analysisOperations
                     $jatAnalysisResult = $analysisOutput.AnalysisResult
                     $record = $analysisOutput.Record
                 }
