@@ -74,10 +74,11 @@ if (
 if (
     $appText -notmatch 'function Remove-TemporaryCaptureFile' -or
     $appText -notmatch '\$candidatePath\.StartsWith\(\$captureRoot' -or
-    $appText -notmatch '\$script:SavedPagesPath' -or
-    $appText -match '\$archiveRoot = \[System\.IO\.Path\]::GetFullPath\(\$script:SavedPostingsPath\)[\s\S]{0,250}Remove-Item -LiteralPath \$candidatePath'
+    $appText -notmatch '\$candidatePath\.StartsWith\(\$archiveRoot' -or
+    $appText -notmatch 'Remove-TemporaryCaptureFile -Path \$htmlFilePath' -or
+    $appText -notmatch 'Remove-TemporaryCaptureFile -Path \$sourcePath'
 ) {
-    throw 'Duplicate handling must never delete arbitrary files outside the dedicated capture folder.'
+    throw 'Duplicate handling must only remove temporary HTML files located inside the dedicated capture folder.'
 }
 
 if (
