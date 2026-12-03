@@ -53,6 +53,9 @@ if ($guiText -notmatch 'SetEnvironment = \$setEnvironment' -or $appText -notmatc
 if ($guiText -notmatch 'function Set-JatImportPreview' -or $guiText -notmatch 'SetImportPreview = \$setImportPreview' -or $appText -notmatch '\$script:SetGuiImportPreview') {
     throw 'Import preview presentation is not delegated to Interface.GUI.'
 }
+if ($appText -match '\$updatePreview') {
+    throw 'The application host must not format import preview content directly.'
+}
 if ($guiText -notmatch 'function Show-JatLinkedInAssociationConfirmation' -or $guiText -notmatch 'ShowLinkedInAssociationConfirmation = \$showLinkedInAssociation' -or $appText -notmatch '\$script:ShowGuiLinkedInAssociationConfirmation') {
     throw 'LinkedIn association confirmation presentation is not delegated to Interface.GUI.'
 }
