@@ -3777,6 +3777,7 @@ function Start-Application {
         [Parameter()][scriptblock]$ShowEditApplicationDialog,
         [Parameter()][scriptblock]$OpenArchivedHtml,
         [Parameter()][scriptblock]$ShowLinkedInAssociationConfirmation,
+        [Parameter()][scriptblock]$ShowImportDialog,
         [Parameter()][scriptblock]$SetImportPreview,
         [Parameter()][scriptblock]$ConnectImportFetch,
         [Parameter()][scriptblock]$ConnectImportTextPreview,
@@ -3814,6 +3815,8 @@ function Start-Application {
     $script:OpenGuiArchivedHtml = $OpenArchivedHtml
     if ($ShowLinkedInAssociationConfirmation -isnot [scriptblock]) { throw 'Interface.GUI did not provide the LinkedIn association confirmation dialog.' }
     $script:ShowGuiLinkedInAssociationConfirmation = $ShowLinkedInAssociationConfirmation
+    if ($ShowImportDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide the import dialog presenter.' }
+    $script:ShowGuiImportDialog = $ShowImportDialog
     if ($SetImportPreview -isnot [scriptblock]) { throw 'Interface.GUI did not provide the import preview renderer.' }
     $script:SetGuiImportPreview = $SetImportPreview
     if ($ConnectImportFetch -isnot [scriptblock] -or $ConnectImportTextPreview -isnot [scriptblock] -or $ConnectImportBrowse -isnot [scriptblock]) { throw 'Interface.GUI did not provide all import-control connectors.' }
@@ -3946,7 +3949,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -GetPendingChromeCapturePaths $GuiContext.GetPendingChromeCapturePaths -StopChromeReception $GuiContext.StopChromeReception -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -GetImportDialogControls $GuiContext.GetImportDialogControls -CloseDialog $GuiContext.CloseDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse -ConnectCancelButton $GuiContext.ConnectCancelButton -ConnectImportSave $GuiContext.ConnectImportSave -ShowModalDialog $GuiContext.ShowModalDialog -ShowMainWindow $GuiContext.ShowMainWindow -ShowMessageBox $GuiContext.ShowMessageBox -StartChromeRequestPump $GuiContext.StartChromeRequestPump -StopChromeRequestPump $GuiContext.StopChromeRequestPump
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -GetPendingChromeCapturePaths $GuiContext.GetPendingChromeCapturePaths -StopChromeReception $GuiContext.StopChromeReception -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -GetImportDialogControls $GuiContext.GetImportDialogControls -CloseDialog $GuiContext.CloseDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -ShowImportDialog $GuiContext.ShowImportDialog -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse -ConnectCancelButton $GuiContext.ConnectCancelButton -ConnectImportSave $GuiContext.ConnectImportSave -ShowModalDialog $GuiContext.ShowModalDialog -ShowMainWindow $GuiContext.ShowMainWindow -ShowMessageBox $GuiContext.ShowMessageBox -StartChromeRequestPump $GuiContext.StartChromeRequestPump -StopChromeRequestPump $GuiContext.StopChromeRequestPump
     }.GetNewClosure()
 
     RequestHandler = {
