@@ -738,21 +738,25 @@ try {
         New-Item -ItemType Directory -Path $archiveRoot -Force | Out-Null
 
         $temporaryHtml = Join-Path $captureRoot 'temporary.htm'
+        $temporaryHtmlPage = Join-Path $captureRoot 'temporary.html'
         $outsideHtml = Join-Path $tempRoot 'outside.htm'
         $archivedHtml = Join-Path $archiveRoot 'archived.htm'
         $temporaryText = Join-Path $captureRoot 'notes.txt'
         [System.IO.File]::WriteAllText($temporaryHtml, '<html>temporary</html>')
+        [System.IO.File]::WriteAllText($temporaryHtmlPage, '<html>temporary html</html>')
         [System.IO.File]::WriteAllText($outsideHtml, '<html>outside</html>')
         [System.IO.File]::WriteAllText($archivedHtml, '<html>archive</html>')
         [System.IO.File]::WriteAllText($temporaryText, 'not html')
 
         $removed = Remove-JatTemporaryCaptureFile -Path $temporaryHtml -CaptureRoot $captureRoot -ArchiveRoot $archiveRoot
+        $htmlRemoved = Remove-JatTemporaryCaptureFile -Path $temporaryHtmlPage -CaptureRoot $captureRoot -ArchiveRoot $archiveRoot
         $outsideRemoved = Remove-JatTemporaryCaptureFile -Path $outsideHtml -CaptureRoot $captureRoot -ArchiveRoot $archiveRoot
         $archiveRemoved = Remove-JatTemporaryCaptureFile -Path $archivedHtml -CaptureRoot $tempRoot -ArchiveRoot $archiveRoot
         $textRemoved = Remove-JatTemporaryCaptureFile -Path $temporaryText -CaptureRoot $captureRoot -ArchiveRoot $archiveRoot
 
         if (-not $removed -or
             (Test-Path -LiteralPath $temporaryHtml) -or
+            -not $htmlRemoved -or (Test-Path -LiteralPath $temporaryHtmlPage) -or
             $outsideRemoved -or -not (Test-Path -LiteralPath $outsideHtml) -or
             $archiveRemoved -or -not (Test-Path -LiteralPath $archivedHtml) -or
             $textRemoved -or -not (Test-Path -LiteralPath $temporaryText)) {
