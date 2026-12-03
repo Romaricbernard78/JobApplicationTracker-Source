@@ -1,5 +1,18 @@
 Set-StrictMode -Version Latest
 
+$script:JatGuiModalDepth = 0
+
+function Enter-JatGuiModalScope {
+    $script:JatGuiModalDepth++
+}
+
+function Exit-JatGuiModalScope {
+    if ($script:JatGuiModalDepth -gt 0) {
+        $script:JatGuiModalDepth--
+    }
+}
+
+
 function New-JatMainWindow {
     [CmdletBinding()]
     param()
@@ -322,7 +335,12 @@ function Show-JatStatusDialog {
         }
     }.GetNewClosure())
 
-    $null = $window.ShowDialog()
+    Enter-JatGuiModalScope
+    try {
+        $null = $window.ShowDialog()
+    } finally {
+        Exit-JatGuiModalScope
+    }
 }
 
 
@@ -420,7 +438,12 @@ function Show-JatManualEntryDialog {
         }
     }.GetNewClosure())
 
-    $null = $dialog.ShowDialog()
+    Enter-JatGuiModalScope
+    try {
+        $null = $dialog.ShowDialog()
+    } finally {
+        Exit-JatGuiModalScope
+    }
 }
 
 
@@ -507,7 +530,12 @@ function Show-JatEditApplicationDialog {
         }
     }.GetNewClosure())
 
-    $null = $dialog.ShowDialog()
+    Enter-JatGuiModalScope
+    try {
+        $null = $dialog.ShowDialog()
+    } finally {
+        Exit-JatGuiModalScope
+    }
 }
 
 
@@ -750,7 +778,12 @@ If you decline, the LinkedIn evidence will remain pending and separate.
         $associationDialog.DialogResult = $false
     }.GetNewClosure())
 
-    return [bool]$associationDialog.ShowDialog()
+    Enter-JatGuiModalScope
+    try {
+        return [bool]$associationDialog.ShowDialog()
+    } finally {
+        Exit-JatGuiModalScope
+    }
 }
 
 
@@ -903,11 +936,16 @@ function Show-JatModalDialog {
         [Parameter()][scriptblock]$OnClosed
     )
 
+    Enter-JatGuiModalScope
     try {
         if ($OnOpening -is [scriptblock]) { & $OnOpening }
         return $Window.ShowDialog()
     } finally {
-        if ($OnClosed -is [scriptblock]) { & $OnClosed }
+        try {
+            if ($OnClosed -is [scriptblock]) { & $OnClosed }
+        } finally {
+            Exit-JatGuiModalScope
+        }
     }
 }
 
@@ -959,6 +997,7 @@ function Start-JatChromeRequestPump {
     $timer = New-Object Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds($IntervalMilliseconds)
     $tickHandler = {
+        if ($script:JatGuiModalDepth -gt 0) { return }
         if (-not (& $CanProcess)) { return }
 
         $message = & $ReceiveRequest
