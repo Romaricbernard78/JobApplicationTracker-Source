@@ -46,16 +46,16 @@ if ($importDialogStart -lt 0 -or $manualSaveStart -le $importDialogStart) {
 }
 $importDialogText = $appText.Substring($importDialogStart, $manualSaveStart - $importDialogStart)
 if (
-    $importWorkflowText -notmatch 'function Invoke-JatImportAssociationWorkflow' -or
-    $importWorkflowText -notmatch 'function Invoke-JatImportCompletionWorkflow' -or
-    $importWorkflowText -notmatch 'Invoke-JatImportAssociationWorkflow -IsFranceTravailPartner' -or
-    $appText -notmatch '\$script:SaveImportWorkflowCommand' -or
-    $appText -notmatch 'SaveImportWorkflowCommand -PreparedImport' -or
-    $appText -notmatch '\$associationOperations' -or
-    $importDialogText -match 'if \(\$duplicate\)' -or
-    $importDialogText -match 'if \(\$potentialDuplicate\)' -or
-    $importDialogText -match 'Invoke-JatImportAssociationWorkflow' -or
-    $importDialogText -match 'Save-JatImportCaptureArchive -SelectedTabIndex'
+    -not $importWorkflowText.Contains('function Invoke-JatImportAssociationWorkflow') -or
+    -not $importWorkflowText.Contains('function Invoke-JatImportCompletionWorkflow') -or
+    -not $importWorkflowText.Contains('Invoke-JatImportAssociationWorkflow -IsFranceTravailPartner') -or
+    -not $appText.Contains('$script:SaveImportWorkflowCommand') -or
+    -not $appText.Contains('SaveImportWorkflowCommand -PreparedImport') -or
+    -not $appText.Contains('$associationOperations') -or
+    $importDialogText.Contains('if ($duplicate)') -or
+    $importDialogText.Contains('if ($potentialDuplicate)') -or
+    $importDialogText.Contains('Invoke-JatImportAssociationWorkflow') -or
+    $importDialogText.Contains('Save-JatImportCaptureArchive -SelectedTabIndex')
 ) {
     throw 'Association, archive and import-completion decisions must be orchestrated by Core/ImportWorkflow.psm1.'
 }
