@@ -1420,6 +1420,8 @@ Export-ModuleMember -Function @(
     'Test-JatGuiServiceRunning',
     'New-JatMainWindow',
     'New-JatDialog',
+    'Get-JatImportDialogControls',
+    'Close-JatDialog',
     'Connect-JatMainWindow',
     'Show-JatStatusDialog',
     'Show-JatManualEntryDialog',
