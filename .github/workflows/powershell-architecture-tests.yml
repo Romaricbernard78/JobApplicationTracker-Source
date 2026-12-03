@@ -42,3 +42,7 @@ jobs:
       - name: Test Engine-managed services
         shell: pwsh
         run: ./Tests/Architecture/Test-EngineServices.ps1
+
+      - name: Parse application bootstrap
+        shell: pwsh
+        run: ./Tests/Architecture/Test-AppBootstrap.ps1
