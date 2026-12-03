@@ -175,7 +175,8 @@ try {
     $analysis = Invoke-JatAnalysisJob `
         -Html $html `
         -SourceUrl $sourceUrl `
-        -ProjectRoot $projectRoot
+        -ProjectRoot $projectRoot `
+        -AdditionalContext @{ Source = 'ExampleATS' }
 
     Write-JatTestResult `
         -Name 'Schema 2 analysis completed through Master.Extraction' `
