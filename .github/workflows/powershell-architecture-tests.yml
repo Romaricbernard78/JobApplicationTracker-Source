@@ -34,3 +34,7 @@ jobs:
       - name: Test hierarchical engine execution
         shell: pwsh
         run: ./Tests/Architecture/Test-HierarchicalExecutor.ps1
+
+      - name: Test real master modules
+        shell: pwsh
+        run: ./Tests/Architecture/Test-RealMasterModules.ps1
