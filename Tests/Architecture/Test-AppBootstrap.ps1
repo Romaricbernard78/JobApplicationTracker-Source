@@ -45,7 +45,11 @@ if (
     $importWorkflowText -notmatch 'Invoke-JatImportAssociationWorkflow -IsFranceTravailPartner' -or
     $appText -notmatch '\$script:CompleteImportWorkflowCommand' -or
     $appText -notmatch 'CompleteImportWorkflowCommand -PreparedImport' -or
-    $appText -notmatch '\$associationOperations'
+    $appText -notmatch '\$associationOperations' -or
+    $appText -match 'if \(\$duplicate\)' -or
+    $appText -match 'if \(\$potentialDuplicate\)' -or
+    $appText -match 'Invoke-JatImportAssociationWorkflow' -or
+    $appText -match 'Save-JatImportCaptureArchive -SelectedTabIndex'
 ) {
     throw 'Association, archive and import-completion decisions must be orchestrated by Core/ImportWorkflow.psm1.'
 }
