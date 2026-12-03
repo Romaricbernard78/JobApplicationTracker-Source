@@ -5,6 +5,8 @@ on:
     paths:
       - 'Core/**'
       - 'Modules/Communication/Chrome/**'
+      - 'Modules/Interface/GUI/**'
+      - 'SuiviCandidatures.ps1'
       - 'ChromeExtension/**'
       - 'Docs/Architecture/**'
       - 'Tests/Architecture/**'
