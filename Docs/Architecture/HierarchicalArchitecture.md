@@ -101,9 +101,21 @@ Interface.GUI owns the WPF presentation and window lifecycle in Modules/Interfac
 - import-dialog preview rendering, URL-fetch/browse/text-preview/cancel/save event subscriptions, and modal display lifecycle;
 - the WPF DispatcherTimer that pumps Engine-delivered Chrome requests and activates the main window.
 
-SuiviCandidatures.ps1 remains the application host and business boundary. It supplies callbacks for SQLite reads/writes, extraction, duplicate checks, archive operations, association decisions and import persistence. The import-save callback is intentionally still hosted there because it coordinates a large business workflow and must not be moved into the presentation module. The GUI receives all required callbacks from Engine's service context; it does not access SQLite or call business children directly.
+SuiviCandidatures.ps1 remains the application host and dependency-wiring boundary. It supplies callbacks for SQLite reads/writes, source-specific evidence lookup, archive-path resolution, Engine requests and user-facing confirmations. Core/ImportWorkflow.psm1 now owns the reusable import use-case orchestration rather than leaving the full workflow inside the GUI event handler.
 
-The Chrome request pump checks a host-supplied processing gate before dequeuing. The host keeps that gate closed while an import dialog is active, so a second capture remains queued until the first validation dialog closes.
+The import workflow module currently owns:
+
+- source preparation for URL, copy/paste and HTML/TXT imports;
+- SingleFile/canonical URL precedence and JAT capture metadata stamping;
+- normalized application-record construction and exact/potential duplicate assessment;
+- HTML archive creation, move/copy behavior, enrichment preservation and collision checks;
+- LinkedIn/external-source analysis-context resolution;
+- modular Engine analysis and validated record merging, while preserving legacy fallback;
+- manual LinkedIn and France Travail association workflows, including application creation/enrichment and pending-evidence linking.
+
+The host still supplies the concrete operations that depend on the running application (SQLite, file archive path resolution, extraction helpers and GUI confirmation callbacks). Interface.GUI remains presentation-only: it does not access SQLite, select business modules or call business children directly.
+
+The Chrome request pump checks both the host processing gate and the GUI's modal-dialog depth before dequeuing. A capture is not processed while any modal GUI dialog is active, preventing a second import from appearing over another user interaction. On shutdown, the host first freezes Chrome ingress, then snapshots pending capture paths; temporary-file cleanup preserves files that were still queued.
 
 The named-pipe transport:
 
@@ -116,7 +128,7 @@ The named-pipe transport:
 
 The current wire contract is deliberately transport-only (request plus acknowledgement). The communication module is the extension boundary for a later correlated response/outbound-message channel; capture and extraction logic will remain outside this service.
 
-The GUI does not dequeue messages while an import dialog is open. This preserves the required sequential capture/validation workflow: a second capture remains queued until the first modal import dialog closes.
+The GUI does not dequeue messages while any modal dialog is open. This preserves sequential user validation: queued captures wait until the active modal interaction closes.
 
 ## Association safety
 
@@ -146,6 +158,8 @@ The workflow .github/workflows/powershell-architecture-tests.yml runs:
 - isolated hierarchical execution and dispatcher authorization;
 - real extraction/association master integration;
 - Engine-managed service startup, message routing and shutdown;
-- PowerShell parser checks for AnalysisJob.psm1 and the WPF application host.
+- isolated import preparation, record construction, duplicate assessment and archive handling;
+- external-source/LinkedIn analysis-context resolution, modular analysis, record merge and manual association workflows;
+- PowerShell parser checks for AnalysisJob.psm1, ImportWorkflow.psm1 and the WPF application host.
 
 The integration tests use temporary project roots and fixture registries. They do not modify application databases or production data.
