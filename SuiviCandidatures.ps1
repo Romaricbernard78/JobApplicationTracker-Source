@@ -65,7 +65,8 @@ $script:SaveImportCaptureArchiveCommand = $script:ImportWorkflowModule.ExportedC
 $script:CreateImportRecordCommand = $script:ImportWorkflowModule.ExportedCommands['New-JatImportApplicationRecord']
 $script:AssessImportDuplicatesCommand = $script:ImportWorkflowModule.ExportedCommands['Get-JatImportDuplicateAssessment']
 $script:ResolveImportAnalysisContextCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportAnalysisContext']
-if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand) {
+$script:InvokeImportAnalysisCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportAnalysis']
+if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand -or $null -eq $script:InvokeImportAnalysisCommand) {
     throw 'ImportWorkflow entry points are not available.'
 }
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
@@ -3510,222 +3511,84 @@ function Show-ImportDialog {
             $record.HtmlFilePath = $htmlFilePath
 
 			# --------------------------------------------------
-            # Optional modular analysis (parallel migration mode)
+            # --------------------------------------------------
+            # Modular analysis and merge are orchestrated by Core.
             # --------------------------------------------------
 
             if (-not [string]::IsNullOrWhiteSpace($jatHtml)) {
-
                 try {
-                    $analysisJobPath = Join-Path $PSScriptRoot 'Core\AnalysisJob.psm1'
-
-                    if (Test-Path -LiteralPath $analysisJobPath -PathType Leaf) {
-
-                        if ($null -eq $script:InvokeAnalysisJobCommand) {
-                            throw 'AnalysisJob entry point is not available.'
-                        }
-							
-						$recordMergerPath = Join-Path $PSScriptRoot 'Core\RecordMerger.psm1'
-						
-						if (-not (Test-Path -LiteralPath $recordMergerPath -PathType Leaf)) {
-							throw "RecordMerger module not found: $recordMergerPath"
-						}
-
-						Import-Module `
-							-Name $recordMergerPath `
-							-Force `
-							-ErrorAction Stop
-						
-						$externalSourceModulePath = Join-Path $PSScriptRoot 'Modules\Association\ExternalSource.psm1'
-
-						if (-not (Test-Path -LiteralPath $externalSourceModulePath -PathType Leaf)) {
-							throw "ExternalSource module not found: $externalSourceModulePath"
-						}
-
-						Import-Module `
-							-Name $externalSourceModulePath `
-							-Force `
-							-ErrorAction Stop
-							
-                        $analysisContextOperations = @{
-                            GetNormalizedAnnouncementUrlKey = {
-                                param($Url)
-                                Get-NormalizedAnnouncementUrlKey $Url
-                            }.GetNewClosure()
-                            FindPendingLinkedInEvidence = {
-                                param($PartnerUrlKey)
-                                Invoke-DbQuery -Query "SELECT Id, SecondaryUrl, EvidenceHtmlPath, PartnerUrl FROM AnnouncementLinks WHERE PartnerUrlKey=@key AND SecondarySource='LinkedIn' AND Status='Pending' ORDER BY Id DESC;" -Parameters @{ key = $PartnerUrlKey }
-                            }.GetNewClosure()
-                            FindExternalLinkedInContentCandidates = {
-                                param($LinkedInHtml)
-                                Find-ExternalLinkedInContentCandidates -LinkedInHtml $LinkedInHtml
-                            }.GetNewClosure()
-                            GetSingleFileMetadata = {
-                                param($Html)
-                                Get-SingleFileMetadata -Html $Html
-                            }.GetNewClosure()
-                            GetCanonicalUrlFromHtml = {
-                                param($Html)
-                                Get-CanonicalUrlFromHtml $Html
-                            }.GetNewClosure()
-                        }
-
-                        $analysisContext = & $script:ResolveImportAnalysisContextCommand -Source $source -SourceUrl $url -Html $jatHtml -IsFranceTravailPartner:([bool]$isFranceTravailPartner) -IsLinkedInExternalPartner:([bool]$isLinkedInExternalPartner) -ExistingExternalApplication $existingExternalApplication -LinkedInExternalEvidence $linkedInExternalEvidence -PendingLinkedInEvidence $pendingLinkedInEvidence -Operations $analysisContextOperations
-                        $analysisExternalHtml = [string]$analysisContext.AnalysisExternalHtml
-                        $analysisExternalPath = [string]$analysisContext.AnalysisExternalPath
-                        $analysisExternalUrl = [string]$analysisContext.AnalysisExternalUrl
-                        $linkedInContentCandidates = @($analysisContext.LinkedInContentCandidates)
-                        $pendingLinkedInEvidence = $analysisContext.PendingLinkedInEvidence
-                        $isCurrentLinkedIn = [bool]$analysisContext.IsCurrentLinkedIn
-
-                        # --------------------------------------------------
-                        # Execute modular analysis.
-                        # --------------------------------------------------
-
-                        Write-Host "[JAT DEBUG] Invoke-JatAnalysisJob called at $(Get-Date -Format 'HH:mm:ss')"
-                        Write-Host "[JAT DEBUG] Current source: $source"
-                        Write-Host "[JAT DEBUG] Current URL: $url"
-                        Write-Host "[JAT DEBUG] Secondary capture available: $(-not [string]::IsNullOrWhiteSpace($analysisExternalHtml))"
-
-                        $analysisParameters = @{
-                            Html = $jatHtml
-                            SourcePath = $htmlFilePath
-                            SourceUrl = $url
-                            ProjectRoot = $PSScriptRoot
-                        }
-
-                        if (-not [string]::IsNullOrWhiteSpace($analysisExternalHtml)) {
-
-                            $analysisParameters.ExternalHtml = $analysisExternalHtml
-                            $analysisParameters.ExternalSourcePath = $analysisExternalPath
-                            $analysisParameters.ExternalSourceUrl = $analysisExternalUrl
-                        }
-
-                        if ($script:SubmitEngineRequest -isnot [scriptblock]) {
-                            throw 'The GUI has no Engine request channel for modular analysis.'
-                        }
-                        $jatAnalysisResult = & $script:SubmitEngineRequest -Request @{
-                            Action = 'AnalyzeCapture'
-                            Parameters = $analysisParameters
-                        }
-						
-Write-Host "`n[JAT DEBUG] External association decision:" -ForegroundColor Cyan
-
-$debugExternalResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Association.ExternalSource'
-
-if ($null -ne $debugExternalResult) {
-    $debugExternalResult.Data | ConvertTo-Json -Depth 20 | Write-Host
-}else {    Write-Host "No external association result." }
-$linkedinResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Extraction.LinkedIn'
-                        $externalAssociationResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Association.ExternalSource'
-
-						Write-Host "`n[JAT DEBUG] Complete LinkedIn data:" -ForegroundColor Cyan
-
-						if ($null -ne $linkedinResult) {
-							$linkedinResult.Data | ConvertTo-Json -Depth 20 | Write-Host
-						}
-						else {
-							Write-Host "No LinkedIn extraction result."
-						}
-
-						Write-Host "`n[JAT DEBUG] External association data:" -ForegroundColor Cyan
-
-						if ($null -ne $externalAssociationResult) {
-							$externalAssociationResult.Data | ConvertTo-Json -Depth 20 | Write-Host
-						}
-						else {
-							Write-Host "No external association result."
-						}
-						
-                        Write-Host "[JAT DEBUG] Analysis result:"
-                        $jatAnalysisResult | Format-List * | Out-String | Write-Host
-						
-						Write-Host "`n[JAT DEBUG] Full error details:" -ForegroundColor Yellow
-
-						if ($null -ne $jatAnalysisResult.Error) {
-
-							$jatAnalysisResult.Error |
-								Format-List * -Force |
-								Out-String |
-								Write-Host
-
-							Write-Host "[JAT DEBUG] Error type:"
-							Write-Host $jatAnalysisResult.Error.GetType().FullName
-
-							if ($jatAnalysisResult.Error.Exception) {
-								Write-Host "[JAT DEBUG] Exception details:"
-								$jatAnalysisResult.Error.Exception |
-									Format-List * -Force |
-									Out-String |
-									Write-Host
-							}
-						}
-						else {
-							Write-Host "No error object returned."
-						}
-
-						Write-Host "`n[JAT DEBUG] Full diagnostics:" -ForegroundColor Yellow
-
-						foreach ($diagnostic in $jatAnalysisResult.Diagnostics) {
-							Write-Host $diagnostic
-						}
-                        Write-Host "[JAT DEBUG] Module results:"
-                        $jatAnalysisResult.Results | Format-List * | Out-String | Write-Host
-
-                        foreach ($diagnostic in $jatAnalysisResult.Diagnostics) {
-                            Write-Verbose "[JAT Analysis] $diagnostic"
-                        }
-
-                        if (-not $jatAnalysisResult.Success) {
-                            Write-Warning "[JAT Analysis] Modular analysis was unsuccessful: $($jatAnalysisResult.Error)"
-                        }
-
-                        if ($jatAnalysisResult.RequiresLegacyFallback) {
-                            Write-Verbose "[JAT Analysis] Legacy extraction remains authoritative."
-                        }
-						# --------------------------------------------------
-                        # Merge validated modular extraction into the record.
-                        # --------------------------------------------------
-
-                        if (-not $jatAnalysisResult.RequiresLegacyFallback) {
-                            try {
-                                $mergeResult = Invoke-JatRecordMerge `
-                                    -Record $record `
-                                    -AnalysisResult $jatAnalysisResult
-
-                                if ($null -ne $mergeResult -and $null -ne $mergeResult.Record) {
-                                    $record = $mergeResult.Record
-
-                                    if ($mergeResult.Applied) {
-                                        Write-Host "[JAT MERGE] Modular data applied." -ForegroundColor Green
-                                        Write-Host "[JAT MERGE] Updated fields: $($mergeResult.UpdatedFields -join ', ')"
-                                    }
-                                    else {
-                                        Write-Host "[JAT MERGE] No modular data applied."
-                                    }
-
-                                    if ($mergeResult.IgnoredFields.Count -gt 0) {
-                                        Write-Host "[JAT MERGE] Ignored fields: $($mergeResult.IgnoredFields -join ', ')"
-                                    }
-
-                                    foreach ($diagnostic in $mergeResult.Diagnostics) {
-                                        Write-Verbose "[JAT MERGE] $diagnostic"
-                                    }
-                                }
-                            }
-                            catch {
-                                Write-Warning "[JAT MERGE] Merge failed. Legacy record remains authoritative. $($_.Exception.Message)"
-                            }
-                        }
+                    $recordMergerPath = Join-Path $PSScriptRoot 'Core/RecordMerger.psm1'
+                    if (-not (Test-Path -LiteralPath $recordMergerPath -PathType Leaf)) {
+                        throw "RecordMerger module not found: $recordMergerPath"
                     }
-                    else {
-                        Write-Warning "[JAT Analysis] AnalysisJob.psm1 not found: $analysisJobPath"
+                    Import-Module -Name $recordMergerPath -Force -ErrorAction Stop
+
+                    $externalSourceModulePath = Join-Path $PSScriptRoot 'Modules/Association/ExternalSource.psm1'
+                    if (-not (Test-Path -LiteralPath $externalSourceModulePath -PathType Leaf)) {
+                        throw "ExternalSource module not found: $externalSourceModulePath"
                     }
+                    Import-Module -Name $externalSourceModulePath -Force -ErrorAction Stop
+
+                    $analysisContextOperations = @{
+                        GetNormalizedAnnouncementUrlKey = {
+                            param($Url)
+                            Get-NormalizedAnnouncementUrlKey $Url
+                        }.GetNewClosure()
+                        FindPendingLinkedInEvidence = {
+                            param($PartnerUrlKey)
+                            Invoke-DbQuery -Query "SELECT Id, SecondaryUrl, EvidenceHtmlPath, PartnerUrl FROM AnnouncementLinks WHERE PartnerUrlKey=@key AND SecondarySource='LinkedIn' AND Status='Pending' ORDER BY Id DESC;" -Parameters @{ key = $PartnerUrlKey }
+                        }.GetNewClosure()
+                        FindExternalLinkedInContentCandidates = {
+                            param($LinkedInHtml)
+                            Find-ExternalLinkedInContentCandidates -LinkedInHtml $LinkedInHtml
+                        }.GetNewClosure()
+                        GetSingleFileMetadata = {
+                            param($Html)
+                            Get-SingleFileMetadata -Html $Html
+                        }.GetNewClosure()
+                        GetCanonicalUrlFromHtml = {
+                            param($Html)
+                            Get-CanonicalUrlFromHtml $Html
+                        }.GetNewClosure()
+                    }
+
+                    $analysisContext = & $script:ResolveImportAnalysisContextCommand -Source $source -SourceUrl $url -Html $jatHtml -IsFranceTravailPartner:([bool]$isFranceTravailPartner) -IsLinkedInExternalPartner:([bool]$isLinkedInExternalPartner) -ExistingExternalApplication $existingExternalApplication -LinkedInExternalEvidence $linkedInExternalEvidence -PendingLinkedInEvidence $pendingLinkedInEvidence -Operations $analysisContextOperations
+                    $analysisExternalHtml = [string]$analysisContext.AnalysisExternalHtml
+                    $analysisExternalPath = [string]$analysisContext.AnalysisExternalPath
+                    $analysisExternalUrl = [string]$analysisContext.AnalysisExternalUrl
+                    $linkedInContentCandidates = @($analysisContext.LinkedInContentCandidates)
+                    $pendingLinkedInEvidence = $analysisContext.PendingLinkedInEvidence
+
+                    $analysisOperations = @{
+                        InvokeEngineAnalysis = {
+                            param($Parameters)
+                            if ($script:SubmitEngineRequest -isnot [scriptblock]) {
+                                throw 'The GUI has no Engine request channel for modular analysis.'
+                            }
+                            & $script:SubmitEngineRequest -Request @{
+                                Action = 'AnalyzeCapture'
+                                Parameters = $Parameters
+                            }
+                        }.GetNewClosure()
+                        GetAnalysisModuleResult = {
+                            param($AnalysisResult, $ModuleId)
+                            Get-JatAnalysisModuleResult -AnalysisResult $AnalysisResult -ModuleId $ModuleId
+                        }.GetNewClosure()
+                        InvokeRecordMerge = {
+                            param($Record, $AnalysisResult)
+                            Invoke-JatRecordMerge -Record $Record -AnalysisResult $AnalysisResult
+                        }.GetNewClosure()
+                    }
+
+                    $analysisOutput = & $script:InvokeImportAnalysisCommand -Html $jatHtml -SourcePath $htmlFilePath -SourceUrl $url -ExternalHtml $analysisExternalHtml -ExternalSourcePath $analysisExternalPath -ExternalSourceUrl $analysisExternalUrl -ProjectRoot $PSScriptRoot -Record $record -Operations $analysisOperations
+                    $jatAnalysisResult = $analysisOutput.AnalysisResult
+                    $record = $analysisOutput.Record
                 }
                 catch {
                     Write-Warning "[JAT Analysis] Parallel analysis failed. Legacy import will continue. $($_.Exception.Message)"
                 }
             }
-			
+
             if ($isFranceTravailPartner) {
                 Save-FranceTravailPartnerEvidence -Evidence $ftPartnerEvidence -FranceTravailUrl $url -ArchivedHtmlPath $htmlFilePath -Application $existingHellowork
                 if ($existingHellowork) {
