@@ -47,6 +47,10 @@ jobs:
         shell: pwsh
         run: ./Tests/Architecture/Test-RealMasterModules.ps1
 
+      - name: Test extraction child structured-data handling
+        shell: pwsh
+        run: ./Tests/Architecture/Test-ExtractionChildren.ps1
+
       - name: Test Engine-managed services
         shell: pwsh
         run: ./Tests/Architecture/Test-EngineServices.ps1
