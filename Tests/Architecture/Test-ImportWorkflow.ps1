@@ -183,6 +183,40 @@ try {
         }
     }
 
+    Assert-JatImportWorkflow 'Archive destination rejects path traversal outside the environment archive root' {
+        $safeDestination = Resolve-JatImportArchiveDestinationPath -ArchiveRoot $archiveRoot -SourceFolder 'company_website' -CompanyFolder 'example_ltd' -FileName 'posting.html'
+        $expectedPrefix = [System.IO.Path]::GetFullPath($archiveRoot).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
+        if (-not $safeDestination.StartsWith($expectedPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'A valid archive destination was not contained by the selected archive root.'
+        }
+
+        $rejectedSourceFolder = $false
+        $rejectedCompanyFolder = $false
+        $rejectedFileName = $false
+        try {
+            Resolve-JatImportArchiveDestinationPath -ArchiveRoot $archiveRoot -SourceFolder '..\outside' -CompanyFolder 'company' -FileName 'posting.html' | Out-Null
+        }
+        catch {
+            $rejectedSourceFolder = $true
+        }
+        try {
+            Resolve-JatImportArchiveDestinationPath -ArchiveRoot $archiveRoot -SourceFolder 'source' -CompanyFolder '..\..' -FileName 'posting.html' | Out-Null
+        }
+        catch {
+            $rejectedCompanyFolder = $true
+        }
+        try {
+            Resolve-JatImportArchiveDestinationPath -ArchiveRoot $archiveRoot -SourceFolder 'source' -CompanyFolder 'company' -FileName '..\outside.html' | Out-Null
+        }
+        catch {
+            $rejectedFileName = $true
+        }
+
+        if (-not $rejectedSourceFolder -or -not $rejectedCompanyFolder -or -not $rejectedFileName) {
+            throw 'An archive path traversal segment was accepted.'
+        }
+    }
+
     Assert-JatImportWorkflow 'Archive collision with identical content reuses archive and preserves selected source' {
         $sourcePath = Join-Path $tempRoot 'identical-collision.htm'
         $collisionDirectory = Join-Path $archiveRoot 'IdenticalCollision'
