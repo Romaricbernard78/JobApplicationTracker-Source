@@ -829,6 +829,7 @@ function Invoke-JatImportPreflightExtraction {
     param(
         [Parameter(Mandatory)][AllowEmptyString()][string]$Html,
         [Parameter()][AllowEmptyString()][string]$SourceUrl = '',
+        [Parameter()][object[]]$ExternalCandidates = @(),
         [Parameter(Mandatory)][string]$ProjectRoot,
         [Parameter(Mandatory)][hashtable]$Operations
     )
@@ -837,6 +838,7 @@ function Invoke-JatImportPreflightExtraction {
         return [PSCustomObject]@{
             AnalysisResult = $null
             LinkedInData = $null
+            ContentCandidates = @()
         }
     }
 
@@ -846,6 +848,7 @@ function Invoke-JatImportPreflightExtraction {
         return [PSCustomObject]@{
             AnalysisResult = $null
             LinkedInData = $null
+            ContentCandidates = @()
         }
     }
 
@@ -855,15 +858,30 @@ function Invoke-JatImportPreflightExtraction {
             SourceUrl = $SourceUrl
             ProjectRoot = $ProjectRoot
         }
+        if (@($ExternalCandidates).Count -gt 0) {
+            $parameters.AdditionalContext = @{
+                ExternalCandidates = @($ExternalCandidates)
+            }
+        }
+
         $analysisResult = Invoke-JatImportOperation -Operations $Operations -Name 'InvokeEngineAnalysis' -Arguments @{ Parameters = $parameters }
         $linkedinResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
             AnalysisResult = $analysisResult
             ModuleId = 'Extraction.LinkedIn'
         }
+        $associationMasterResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
+            AnalysisResult = $analysisResult
+            ModuleId = 'Master.Association'
+        }
+        $contentCandidates = @()
+        if ($null -ne $associationMasterResult -and $null -ne $associationMasterResult.Data) {
+            $contentCandidates = @($associationMasterResult.Data.ExternalContentCandidates)
+        }
 
         return [PSCustomObject]@{
             AnalysisResult = $analysisResult
             LinkedInData = if ($null -ne $linkedinResult) { $linkedinResult.Data } else { $null }
+            ContentCandidates = @($contentCandidates)
         }
     }
     catch {
@@ -871,6 +889,7 @@ function Invoke-JatImportPreflightExtraction {
         return [PSCustomObject]@{
             AnalysisResult = $null
             LinkedInData = $null
+            ContentCandidates = @()
         }
     }
 }
