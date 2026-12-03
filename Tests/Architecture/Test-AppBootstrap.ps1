@@ -140,8 +140,12 @@ if ($externalCandidateLoaderStart -lt 0 -or $externalCandidateLoaderEnd -le $ext
     throw 'External LinkedIn archive input loader could not be located.'
 }
 $externalCandidateLoaderText = $appText.Substring($externalCandidateLoaderStart, $externalCandidateLoaderEnd - $externalCandidateLoaderStart)
-if ($externalCandidateLoaderText.Contains('Compare-JatExternalHtmlCaptures')) {
-    throw 'The application host must load external HTML candidates but leave description comparison to Association.ExternalSource.'
+if (
+    $externalCandidateLoaderText.Contains('Compare-JatExternalHtmlCaptures') -or
+    -not $externalCandidateLoaderText.Contains('LIMIT 100;') -or
+    -not $externalCandidateLoaderText.Contains('50 MB')
+) {
+    throw 'The host must load a bounded set of external archives (100 rows, 50 MB) and leave description comparison to Association.ExternalSource.'
 }
 if (
     $importWorkflowText -notmatch 'function Resolve-JatImportPartnerEvidence' -or
