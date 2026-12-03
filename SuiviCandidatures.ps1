@@ -61,8 +61,9 @@ if ($null -eq $script:StartEngineCommand -or $null -eq $script:SendChromeMessage
 }
 $script:ImportWorkflowModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/ImportWorkflow.psm1') -Force -PassThru -ErrorAction Stop
 $script:PrepareImportCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportPreparation']
+$script:SaveImportCaptureArchiveCommand = $script:ImportWorkflowModule.ExportedCommands['Save-JatImportCaptureArchive']
 $script:AddImportCaptureMetadataCommand = $script:ImportWorkflowModule.ExportedCommands['Add-JatImportCaptureMetadata']
-if ($null -eq $script:PrepareImportCommand -or $null -eq $script:AddImportCaptureMetadataCommand) {
+if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:AddImportCaptureMetadataCommand) {
     throw 'ImportWorkflow entry points are not available.'
 }
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
@@ -3508,61 +3509,17 @@ function Show-ImportDialog {
 				$enrichmentApplicationId = [int]$potentialDuplicate.Id
 			}
 
-            if ($selected -eq 0 -and -not [string]::IsNullOrWhiteSpace($script:ImportedHtml)) {
-                $storedName = '{0}.html' -f ([guid]::NewGuid().ToString('N'))
-                $htmlFilePath = Get-ArchivedPostingPath -Source $source -Company $record.Company -FileName $storedName #$htmlFilePath = Get-ArchivedPostingPath -Source $source -FileName $storedName
-                [System.IO.File]::WriteAllText($htmlFilePath, [string]$script:ImportedHtml, [System.Text.UTF8Encoding]::new($false))
-            } elseif ($selected -eq 2 -and $htmlFilePath -and (Test-Path -LiteralPath $htmlFilePath -PathType Leaf)) {
+            $getArchivePath = {
+                param($Source, $Company, $FileName)
+                Get-ArchivedPostingPath -Source $Source -Company $Company -FileName $FileName
+            }.GetNewClosure()
 
-				$sourcePath = [System.IO.Path]::GetFullPath($htmlFilePath)
-
-				if ($enrichmentApplicationId -gt 0) {
-					# Preserve the existing application archive during enrichment.
-					$existingArchivePath = [string]$potentialDuplicate.HtmlFilePath
-
-					if (
-						$existingArchivePath -and
-						[string]::Equals(
-							$sourcePath,
-							[System.IO.Path]::GetFullPath($existingArchivePath),
-							[StringComparison]::OrdinalIgnoreCase
-						)
-					) {
-						# The selected file is already the existing archive.
-						$htmlFilePath = $sourcePath
-					} else {
-						# Keep the new capture separately without modifying its source file.
-						$extension = [System.IO.Path]::GetExtension($sourcePath)
-						$storedName = '{0}{1}' -f ([guid]::NewGuid().ToString('N')), $extension
-						$archivePath = Get-ArchivedPostingPath -Source $source -Company $record.Company -FileName $storedName #$archivePath = Get-ArchivedPostingPath -Source $source -FileName $storedName
-
-						Copy-Item -LiteralPath $sourcePath -Destination $archivePath -ErrorAction Stop
-						$htmlFilePath = $archivePath
-					}
-				} else {
-					# Normal import: preserve the original capture and existing archive behavior.
-					$archivePath = Get-ArchivedPostingPath -Source $source -Company $record.Company -FileName ([System.IO.Path]::GetFileName($sourcePath)) #$archivePath = Get-ArchivedPostingPath -Source $source -FileName ([System.IO.Path]::GetFileName($sourcePath))
-
-					if ([string]::Equals($sourcePath, [System.IO.Path]::GetFullPath($archivePath), [StringComparison]::OrdinalIgnoreCase)) {
-						$htmlFilePath = $archivePath
-					} elseif (Test-Path -LiteralPath $archivePath -PathType Leaf) {
-						$sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash
-						$archiveHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
-
-						if ($sourceHash -ne $archiveHash) {
-							throw "An archive file with the same name already exists but has different content: $archivePath. The source file was not moved. Rename or archive the existing file manually, then retry."
-						}
-
-						Remove-Item -LiteralPath $sourcePath -Force
-						$htmlFilePath = $archivePath
-					} else {
-						[System.IO.File]::Move($sourcePath, $archivePath)
-						$htmlFilePath = $archivePath
-					}
-				}
-			} else {
-                $htmlFilePath = ''
+            $existingArchivePath = ''
+            if ($enrichmentApplicationId -gt 0 -and $null -ne $potentialDuplicate) {
+                $existingArchivePath = [string]$potentialDuplicate.HtmlFilePath
             }
+
+            $htmlFilePath = & $script:SaveImportCaptureArchiveCommand -SelectedTabIndex $selected -Source $source -Company ([string]$record.Company) -HtmlContent ([string]$script:ImportedHtml) -HtmlFilePath $htmlFilePath -IsEnrichment:($enrichmentApplicationId -gt 0) -ExistingArchivePath $existingArchivePath -GetArchivePath $getArchivePath
             $record.HtmlFilePath = $htmlFilePath
 
 			# --------------------------------------------------
