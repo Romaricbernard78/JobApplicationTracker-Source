@@ -49,8 +49,8 @@ if (
     $importWorkflowText -notmatch 'function Invoke-JatImportAssociationWorkflow' -or
     $importWorkflowText -notmatch 'function Invoke-JatImportCompletionWorkflow' -or
     $importWorkflowText -notmatch 'Invoke-JatImportAssociationWorkflow -IsFranceTravailPartner' -or
-    $appText -notmatch '\$script:CompleteImportWorkflowCommand' -or
-    $appText -notmatch 'CompleteImportWorkflowCommand -PreparedImport' -or
+    $appText -notmatch '\$script:SaveImportWorkflowCommand' -or
+    $appText -notmatch 'SaveImportWorkflowCommand -PreparedImport' -or
     $appText -notmatch '\$associationOperations' -or
     $importDialogText -match 'if \(\$duplicate\)' -or
     $importDialogText -match 'if \(\$potentialDuplicate\)' -or
@@ -62,8 +62,10 @@ if (
 if (
     $importWorkflowText -notmatch 'function Invoke-JatImportPreflightExtraction' -or
     $importWorkflowText -notmatch 'function Resolve-JatImportPartnerEvidence' -or
-    -not $appText.Contains('$script:ResolveImportPartnerEvidenceCommand') -or
-    -not $appText.Contains('ResolveImportPartnerEvidenceCommand -Source $source') -or
+    $importWorkflowText -notmatch 'function Invoke-JatImportSaveWorkflow' -or
+    -not $appText.Contains('$script:SaveImportWorkflowCommand') -or
+    -not $appText.Contains('SaveImportWorkflowCommand -PreparedImport') -or
+    -not $importWorkflowText.Contains('Resolve-JatImportPartnerEvidence -Source $source') -or
     -not $importWorkflowText.Contains('Invoke-JatImportPreflightExtraction -Html $JatHtml -SourceUrl $Url -ExternalCandidates $externalContentCandidateInputs') -or
     -not $importWorkflowText.Contains('$preflightLinkedInData.PartnerUrlKey') -or
     -not $importWorkflowText.Contains('-PreflightAnalysisResult $PartnerEvidence.PreflightAnalysisResult')
@@ -126,8 +128,8 @@ if ($previewOperationsIndex -lt 0 -or $initialSavedPagePreviewIndex -lt 0 -or $p
 }
 if (
     $importWorkflowText -notmatch 'function Resolve-JatImportPartnerEvidence' -or
-    $appText -notmatch '\$script:ResolveImportPartnerEvidenceCommand' -or
-    $appText -notmatch 'ResolveImportPartnerEvidenceCommand -Source \$source' -or
+    $importWorkflowText -notmatch 'Resolve-JatImportPartnerEvidence -Source \$source' -or
+    $appText -notmatch '\$partnerEvidenceOperations' -or
     $importWorkflowText -notmatch 'GetFranceTravailPartnerEvidence' -or
     $importWorkflowText -notmatch 'GetLinkedInExternalPartnerEvidence' -or
     $importWorkflowText -notmatch 'FindExternalLinkedInTargetApplication'
@@ -138,7 +140,7 @@ if (
     $importWorkflowText -notmatch 'function Invoke-JatImportAnalysis' -or
     $importWorkflowText -notmatch 'Invoke-JatImportAnalysis -Html \$JatHtml' -or
     $appText -notmatch '\$analysisOperations' -or
-    $appText -notmatch '\$script:CompleteImportWorkflowCommand'
+    $appText -notmatch '\$script:SaveImportWorkflowCommand'
 ) {
     throw 'Modular capture analysis and record merging must be orchestrated by Core/ImportWorkflow.psm1.'
 }
