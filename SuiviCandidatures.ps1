@@ -5401,11 +5401,12 @@ $script:Grid.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Wi
 }
 
 $analysisCommand = $script:InvokeAnalysisJobCommand
+$startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Function -ErrorAction Stop
 
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        Start-Application -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest
     }.GetNewClosure()
 
     RequestHandler = {
