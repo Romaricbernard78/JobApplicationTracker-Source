@@ -1207,9 +1207,9 @@ function Invoke-JatImportSaveWorkflow {
         }
 
         if (-not [bool]$confirmed) {
-            Invoke-JatImportOperation -Operations $Operations.UI -Name 'CloseDialog' -Arguments @{ DialogResult = $false } | Out-Null
+            # Keep the import dialog open so the user can correct the preview and retry.
             return [PSCustomObject]@{
-                Status = 'Cancelled'
+                Status = 'WarningDeclined'
                 Record = $Record
                 PartnerEvidence = $null
                 Association = $null
