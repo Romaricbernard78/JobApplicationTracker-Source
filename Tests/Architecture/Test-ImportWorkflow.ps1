@@ -451,6 +451,74 @@ try {
         }
     }
 
+    Assert-JatImportWorkflow 'Content-based LinkedIn candidate requires manual confirmation and normalizes accented locations' {
+        $state = [PSCustomObject]@{ DialogParameters = $null; Confirmed = $false; Saved = $false }
+        $operations = @{
+            GetAnalysisModuleResult = {
+                param($AnalysisResult, $ModuleId)
+                if ($ModuleId -eq 'Extraction.LinkedIn') {
+                    return [PSCustomObject]@{ Data = [PSCustomObject]@{ Company = 'Bouygues Telecom'; JobTitle = 'Technicien Support N2'; Location = 'Charnay-lès-Mâcon, 71850' } }
+                }
+                return [PSCustomObject]@{
+                    Data = [PSCustomObject]@{
+                        Decision = 'ContentMatchCandidate'
+                        ExternalSource = [PSCustomObject]@{ Source = 'Employer website'; SourceUrl = 'https://careers.example.com/jobs/123' }
+                    }
+                }
+            }
+            ShowLinkedInAssociationConfirmation = {
+                param($Parameters)
+                $state.DialogParameters = $Parameters
+                return $true
+            }.GetNewClosure()
+            SaveLinkedInExternalEvidence = { param($Evidence, $ArchivedHtmlPath, $Application) $state.Saved = $true }.GetNewClosure()
+            FindSavedLinkedInEvidenceId = { param($PartnerUrlKey) 56 }
+            ConfirmLinkedInContentAssociation = {
+                param($ApplicationId, $AnnouncementLinkId, $LinkedInData, $LinkedInUrlFallback)
+                $state.Confirmed = ($ApplicationId -eq 7 -and $AnnouncementLinkId -eq 56)
+            }.GetNewClosure()
+            ShowMessage = { param($Arguments) $null }
+        }
+        $candidate = [PSCustomObject]@{
+            ApplicationId = 7
+            Company = 'Bouygues Telecom'
+            JobTitle = 'Technicien Support N2'
+            Location = 'Charnay-les-Macon, France'
+            CommonPassages = @('passage one', 'passage two')
+        }
+        $result = Invoke-JatImportAssociationWorkflow -IsLinkedInExternalPartner -LinkedInExternalEvidence ([PSCustomObject]@{ PartnerUrlKey = 'external-key'; LinkedInUrl = 'https://linkedin.com/jobs/view/123' }) -LinkedInContentCandidates @($candidate) -AnalysisResult ([PSCustomObject]@{}) -Record ([PSCustomObject]@{}) -Operations $operations
+        if (-not $state.Saved -or -not $state.Confirmed -or
+            $state.DialogParameters.LocationCoherence -ne 'Consistent' -or
+            $state.DialogParameters.EvidenceDescription -ne 'Common passages found: 2' -or
+            $result.AssociationStatus -ne 'LinkedInAssociated') {
+            throw 'Content-based candidate was not manually confirmed with accent-insensitive location comparison.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Multiple content candidates are never auto-associated' {
+        $state = [PSCustomObject]@{ DialogShown = $false; Saved = $false }
+        $operations = @{
+            GetAnalysisModuleResult = {
+                param($AnalysisResult, $ModuleId)
+                if ($ModuleId -eq 'Extraction.LinkedIn') {
+                    return [PSCustomObject]@{ Data = [PSCustomObject]@{ Company = 'Company'; JobTitle = 'Job'; Location = 'Paris' } }
+                }
+                return [PSCustomObject]@{ Data = [PSCustomObject]@{ Decision = 'ContentMatchCandidate'; ExternalSource = $null } }
+            }
+            ShowLinkedInAssociationConfirmation = { param($Parameters) $state.DialogShown = $true; $true }.GetNewClosure()
+            SaveLinkedInExternalEvidence = { param($Evidence, $ArchivedHtmlPath, $Application) $state.Saved = $true }.GetNewClosure()
+            ShowMessage = { param($Arguments) $null }
+        }
+        $candidates = @(
+            [PSCustomObject]@{ ApplicationId = 7; Company = 'A'; JobTitle = 'Job'; Location = 'Paris'; CommonPassages = @('one') }
+            [PSCustomObject]@{ ApplicationId = 8; Company = 'B'; JobTitle = 'Job'; Location = 'Paris'; CommonPassages = @('two') }
+        )
+        $result = Invoke-JatImportAssociationWorkflow -IsLinkedInExternalPartner -LinkedInExternalEvidence ([PSCustomObject]@{ PartnerUrlKey = 'external-key'; LinkedInUrl = 'https://linkedin.com/jobs/view/123' }) -LinkedInContentCandidates $candidates -AnalysisResult ([PSCustomObject]@{}) -Record ([PSCustomObject]@{}) -Operations $operations
+        if ($state.DialogShown -or -not $state.Saved -or $result.AssociationStatus -ne 'LinkedInPending') {
+            throw 'Multiple candidates caused an automatic or unvalidated LinkedIn association.'
+        }
+    }
+
     Assert-JatImportWorkflow 'Declined LinkedIn association remains pending and is not confirmed' {
         $state = [PSCustomObject]@{ Saved = $false; ConfirmCalled = $false; Messages = @() }
         $operations = @{
