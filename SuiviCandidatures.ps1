@@ -3272,7 +3272,7 @@ function Show-ImportDialog {
 
     & $script:ConnectGuiCancelButton -Button $cancelButton -Window $dialog
 
-    $saveButton.Add_Click({
+    $saveImportAction = {
         try {
             $selected = $tabs.SelectedIndex
             $url = ''
@@ -4423,7 +4423,8 @@ If you decline, the application and LinkedIn evidence will remain separate.
         } catch {
             [System.Windows.MessageBox]::Show($_.Exception.Message, 'Import failed', 'OK', 'Warning') | Out-Null
         }
-    })
+    }.GetNewClosure()
+    & $script:ConnectGuiImportSave -Button $saveButton -OnSave $saveImportAction
 
     $script:ImportDialogActive = $true
     try {
@@ -4709,7 +4710,8 @@ function Start-Application {
         [Parameter()][scriptblock]$ConnectImportFetch,
         [Parameter()][scriptblock]$ConnectImportTextPreview,
         [Parameter()][scriptblock]$ConnectImportBrowse,
-        [Parameter()][scriptblock]$ConnectCancelButton
+        [Parameter()][scriptblock]$ConnectCancelButton,
+        [Parameter()][scriptblock]$ConnectImportSave
     )
 
     if ($CreateMainWindow -isnot [scriptblock]) {
@@ -4738,6 +4740,8 @@ function Start-Application {
     $script:ConnectGuiImportBrowse = $ConnectImportBrowse
     if ($ConnectCancelButton -isnot [scriptblock]) { throw 'Interface.GUI did not provide the dialog cancel connector.' }
     $script:ConnectGuiCancelButton = $ConnectCancelButton
+    if ($ConnectImportSave -isnot [scriptblock]) { throw 'Interface.GUI did not provide the import-save connector.' }
+    $script:ConnectGuiImportSave = $ConnectImportSave
 
     # Restore the last explicitly selected environment from EnvProdHomol.json.
     # A missing/invalid config never silently falls back to production.
@@ -4860,7 +4864,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse -ConnectCancelButton $GuiContext.ConnectCancelButton
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse -ConnectCancelButton $GuiContext.ConnectCancelButton -ConnectImportSave $GuiContext.ConnectImportSave
     }.GetNewClosure()
 
     RequestHandler = {
