@@ -92,7 +92,18 @@ At application startup, the host calls Start-JatEngine.
 4. The GUI host runs until the WPF window closes.
 5. Engine stops GUI and then Chrome communication.
 
-The main WPF window layout and window creation now live in Modules/Interface/GUI/GUI.psm1. SuiviCandidatures.ps1 remains the application host for data-bound controls, event handlers and application-specific dialogs; it receives the window factory and Engine callbacks from Interface.GUI. Moving the remaining event-handler and dialog implementation into the module is a separate extraction step, deliberately kept distinct from this runtime migration.
+Interface.GUI owns the WPF presentation and window lifecycle in Modules/Interface/GUI/GUI.psm1. Its current responsibilities include:
+
+- main-window XAML, creation, event binding, grid rendering, counters and environment-specific styling;
+- status, manual-entry and edit-application dialog presentation and interaction;
+- LinkedIn association confirmation, including the location-coherence warning;
+- archived HTML opening and user-facing message boxes;
+- import-dialog preview rendering, URL-fetch/browse/text-preview/cancel/save event subscriptions, and modal display lifecycle;
+- the WPF DispatcherTimer that pumps Engine-delivered Chrome requests and activates the main window.
+
+SuiviCandidatures.ps1 remains the application host and business boundary. It supplies callbacks for SQLite reads/writes, extraction, duplicate checks, archive operations, association decisions and import persistence. The import-save callback is intentionally still hosted there because it coordinates a large business workflow and must not be moved into the presentation module. The GUI receives all required callbacks from Engine's service context; it does not access SQLite or call business children directly.
+
+The Chrome request pump checks a host-supplied processing gate before dequeuing. The host keeps that gate closed while an import dialog is active, so a second capture remains queued until the first validation dialog closes.
 
 The named-pipe transport:
 
