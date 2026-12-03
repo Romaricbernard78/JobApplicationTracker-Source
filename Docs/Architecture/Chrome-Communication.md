@@ -55,7 +55,7 @@ L’installateur génère `host-config.json` avec le chemin du script principal,
 
 ## Validation à effectuer sur une installation réelle
 
-Les tests d’architecture du dépôt vérifient le démarrage du service, le Named Pipe en conditions réelles de test, la mise en file, l’instantané non destructif des captures en attente, le gel de l’entrée à l’arrêt et le routage GUI/moteur. Ils ne remplacent pas un test réel dans Chrome avec l’extension déployée et le Native Messaging Host compilé et inscrit dans le registre.
+Les tests d’architecture du dépôt vérifient le démarrage du service, le Named Pipe en conditions réelles de test, la mise en file, l’instantané non destructif des captures en attente, le gel de l’entrée à l’arrêt et le routage GUI/moteur. Un test Windows supplémentaire compile `NativeMessagingHost.cs`, lui transmet un vrai message Native Messaging encadré par sa longueur binaire, vérifie le relais Named Pipe et contrôle le rejet d’un chemin hors du dossier autorisé. Ces tests ne remplacent pas un test réel dans Chrome avec l’extension déployée et le Native Messaging Host inscrit dans le registre.
 
 La validation de bout en bout doit notamment couvrir :
 1. l’installation de l’extension non empaquetée et la récupération de son ID ;
