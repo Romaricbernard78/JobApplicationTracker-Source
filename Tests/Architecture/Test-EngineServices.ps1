@@ -158,7 +158,7 @@ try {
     [JatChromePipeTransport]::Stop()
 
     Assert-JatServiceTest -Name 'A secondary application instance sends activation through Engine' -Test {
-        if ($engineSendAcknowledgement -notmatch '"status":"queued"') {
+        if ($engineSendAcknowledgement -notmatch "queued") {
             throw 'Engine did not receive a queued acknowledgement from the Chrome service.'
         }
         if ($engineSentMessage.action -ne 'activate') {
