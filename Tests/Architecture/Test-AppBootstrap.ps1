@@ -43,6 +43,9 @@ if ($guiText -notmatch 'function New-JatMainWindow' -or $guiText -notmatch 'Xaml
 if ($guiText -notmatch 'function Connect-JatMainWindow' -or $guiText -notmatch 'Add_MouseDoubleClick' -or $guiText -notmatch 'AddHandler') {
     throw 'Interface.GUI does not own the main-window event wiring.'
 }
+if ($guiText -notmatch 'RefreshRows = \$refreshRows' -or $appText -notmatch '\$script:RefreshGuiRows') {
+    throw 'Main-grid presentation and counters are not delegated to Interface.GUI.'
+}
 if ($guiText -notmatch 'function New-JatDialog' -or $guiText -notmatch "'Import'" -or $guiText -notmatch "'ManualEntry'" -or $guiText -notmatch "'EditApplication'" -or $guiText -notmatch "'Status'") {
     throw 'Interface.GUI does not own all required application dialog layouts.'
 }
