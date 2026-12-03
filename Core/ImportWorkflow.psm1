@@ -95,6 +95,66 @@ function Add-JatImportCaptureMetadata {
     return $metadataToAdd + $Html
 }
 
+function New-JatImportApplicationRecord {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$PreparedImport,
+        [Parameter(Mandatory)][string]$CandidateDate
+    )
+
+    return [PSCustomObject]@{
+        Company = [string]$PreparedImport.Company
+        JobTitle = [string]$PreparedImport.JobTitle
+        Location = [string]$PreparedImport.Location
+        Reference = [string]$PreparedImport.Reference
+        PublishedDate = [string]$PreparedImport.PublishedDate
+        CandidateDate = $CandidateDate
+        Source = [string]$PreparedImport.Source
+        Status = 'To review'
+        RefusalBy = ''
+        ImportMethod = [string]$PreparedImport.Method
+        HtmlFilePath = ''
+        ApplyUrl = [string]$PreparedImport.ApplyUrl
+        LinkedInUrl = [string]$PreparedImport.LinkedInUrl
+        Republished = [bool]$PreparedImport.Republished
+        Clic_postuler = [bool]$PreparedImport.Clic_postuler
+    }
+}
+
+function Get-JatImportDuplicateAssessment {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Record,
+        [Parameter()][switch]$IsFranceTravailPartner,
+        [Parameter()][switch]$IsLinkedInExternalPartner,
+        [Parameter(Mandatory)][hashtable]$Operations
+    )
+
+    if ($IsFranceTravailPartner -or $IsLinkedInExternalPartner) {
+        return [PSCustomObject]@{
+            Duplicate = $null
+            PotentialDuplicate = $null
+            Skipped = $true
+        }
+    }
+
+    $duplicate = Invoke-JatImportOperation -Operations $Operations -Name 'FindApplicationDuplicate' -Arguments @{ Data = $Record }
+    if ($null -ne $duplicate) {
+        return [PSCustomObject]@{
+            Duplicate = $duplicate
+            PotentialDuplicate = $null
+            Skipped = $false
+        }
+    }
+
+    $potentialDuplicate = Invoke-JatImportOperation -Operations $Operations -Name 'FindPotentialApplicationDuplicate' -Arguments @{ Data = $Record }
+    return [PSCustomObject]@{
+        Duplicate = $null
+        PotentialDuplicate = $potentialDuplicate
+        Skipped = $false
+    }
+}
+
 function Save-JatImportCaptureArchive {
     [CmdletBinding()]
     param(
@@ -323,6 +383,8 @@ function Invoke-JatImportPreparation {
 
 Export-ModuleMember -Function @(
     'Invoke-JatImportPreparation',
+    'New-JatImportApplicationRecord',
+    'Get-JatImportDuplicateAssessment',
     'Save-JatImportCaptureArchive',
     'Add-JatImportCaptureMetadata',
     'ConvertTo-JatImportHttpUrl'
