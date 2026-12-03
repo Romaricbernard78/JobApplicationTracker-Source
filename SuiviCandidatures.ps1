@@ -4033,7 +4033,13 @@ function Show-ImportDialog {
                             $analysisParameters.ExternalSourceUrl = $analysisExternalUrl
                         }
 
-                        $jatAnalysisResult = Invoke-JatAnalysisJob @analysisParameters
+                        if ($script:SubmitEngineRequest -isnot [scriptblock]) {
+                            throw 'The GUI has no Engine request channel for modular analysis.'
+                        }
+                        $jatAnalysisResult = & $script:SubmitEngineRequest -Request @{
+                            Action = 'AnalyzeCapture'
+                            Parameters = $analysisParameters
+                        }
 						
 Write-Host "`n[JAT DEBUG] External association decision:" -ForegroundColor Cyan
 
