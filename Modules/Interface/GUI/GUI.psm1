@@ -103,11 +103,7 @@ function New-JatMainWindow {
 '@
 
     $reader = New-Object System.Xml.XmlNodeReader ([xml]$xaml)
-    $window = [Windows.Markup.XamlReader]::Load($reader)
-    if ($null -ne $Owner) {
-        $window.Owner = $Owner
-    }
-    return $window
+    return [Windows.Markup.XamlReader]::Load($reader)
 }
 
 
@@ -279,7 +275,11 @@ function New-JatDialog {
     }
 
     $reader = New-Object System.Xml.XmlNodeReader ([xml]$xaml)
-    return [Windows.Markup.XamlReader]::Load($reader)
+    $window = [Windows.Markup.XamlReader]::Load($reader)
+    if ($null -ne $Owner) {
+        $window.Owner = $Owner
+    }
+    return $window
 }
 
 
