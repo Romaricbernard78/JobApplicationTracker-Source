@@ -11,6 +11,7 @@ $script:Failed = 0
 $script:Failures = [System.Collections.Generic.List[string]]::new()
 $engine = $null
 $planner = $null
+$manager = $null
 
 function Assert-JatMasterTest {
     param([string]$Name, [scriptblock]$Test)
@@ -124,9 +125,8 @@ try {
     }
     $registry | ConvertTo-Json -Depth 32 | Set-Content -LiteralPath (Join-Path $corePath 'module-registry.json') -Encoding UTF8
 
-    Import-Module -Name (Join-Path $corePath 'ModuleManager.psm1') -Force
+    $manager = Import-Module -Name (Join-Path $corePath 'ModuleManager.psm1') -Force -PassThru
     $planner = Import-Module -Name (Join-Path $corePath 'ModulePlanner.psm1') -Force -PassThru
-    $engine = Import-Module -Name (Join-Path $corePath 'Engine.psm1') -Force -PassThru
 
     $metadata = @{
         'jat-capture-source' = 'linkedin'
@@ -137,7 +137,11 @@ try {
         'jat-captured-at' = '2026-11-16T10:00:00+01:00'
     }
 
-    $plan = Get-JatModulePlan -Metadata $metadata -Registry (Get-JatModuleRegistry -ProjectRoot $tempRoot) -HasExternalSource $true
+    $registryCommand = $manager.ExportedCommands['Get-JatModuleRegistry']
+    $registry = & $registryCommand -ProjectRoot $tempRoot
+    $plan = Get-JatModulePlan -Metadata $metadata -Registry $registry -HasExternalSource $true
+
+    $engine = Import-Module -Name (Join-Path $corePath 'Engine.psm1') -Force -PassThru
     $invokeCommand = $engine.ExportedCommands['Invoke-JatIsolatedAnalysis']
     $linkedinHtml = @'
 <html>
@@ -242,6 +246,7 @@ try {
 finally {
     if ($null -ne $engine) { Remove-Module -Name $engine.Name -Force -ErrorAction SilentlyContinue }
     if ($null -ne $planner) { Remove-Module -Name $planner.Name -Force -ErrorAction SilentlyContinue }
+    if ($null -ne $manager) { Remove-Module -Name $manager.Name -Force -ErrorAction SilentlyContinue }
     Remove-Module -Name ModuleManager -Force -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath $tempRoot) {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
