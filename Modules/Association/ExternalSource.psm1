@@ -766,7 +766,7 @@ function Invoke-JatModule {
                     })
                 }
                 catch {
-                    $diagnostics.Add("Could not compare external application ID $candidateId: $($_.Exception.Message)")
+                    $diagnostics.Add("Could not compare external application ID ${candidateId}: $($_.Exception.Message)")
                 }
             }
 
