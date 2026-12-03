@@ -119,6 +119,68 @@ Assert-JatChromeIntegration 'Installer binds the generated Native Messaging mani
     }
 }
 
+Assert-JatChromeIntegration 'Named-pipe runtime queues, snapshots and freezes capture ingress safely' {
+    $chromeModulePath = Join-Path $sourceRoot 'Modules/Communication/Chrome/Chrome.psm1'
+    Import-Module -Name $chromeModulePath -Force -ErrorAction Stop
+
+    $pipeName = 'JAT_Integration_' + [guid]::NewGuid().ToString('N')
+    $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('JatChromeRuntime_' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
+    $capturePath = Join-Path $tempRoot 'capture.htm'
+    [System.IO.File]::WriteAllText($capturePath, '<html>capture fixture</html>')
+    $serviceStarted = $false
+
+    try {
+        Start-JatService -Context @{ PipeName = $pipeName } | Out-Null
+        $serviceStarted = $true
+
+        $firstMessage = @{ action = 'capture'; path = $capturePath } | ConvertTo-Json -Compress
+        $firstResponse = $null
+        for ($attempt = 0; $attempt -lt 30 -and $null -eq $firstResponse; $attempt++) {
+            try {
+                $firstResponse = [JatChromePipeTransport]::Send($pipeName, $firstMessage, 500)
+            }
+            catch {
+                Start-Sleep -Milliseconds 100
+            }
+        }
+        if ($firstResponse -notmatch '"status":"queued"') {
+            throw "First capture was not acknowledged as queued: $firstResponse"
+        }
+
+        $pendingPaths = @(Get-JatChromePendingCapturePaths)
+        $expectedPath = [System.IO.Path]::GetFullPath($capturePath)
+        if ($pendingPaths.Count -ne 1 -or $pendingPaths[0] -ne $expectedPath) {
+            throw 'Pending Chrome capture path snapshot is incomplete or incorrect.'
+        }
+
+        Stop-JatChromeReception
+        $secondMessage = @{ action = 'capture'; path = $capturePath } | ConvertTo-Json -Compress
+        $secondResponse = [JatChromePipeTransport]::Send($pipeName, $secondMessage, 3000)
+        if ($secondResponse -notmatch '"status":"shutting_down"') {
+            throw "Chrome ingress accepted a new capture during shutdown: $secondResponse"
+        }
+
+        $pendingAfterShutdown = @(Get-JatChromePendingCapturePaths)
+        if ($pendingAfterShutdown.Count -ne 1 -or $pendingAfterShutdown[0] -ne $expectedPath) {
+            throw 'Shutdown gate changed or discarded an already queued capture.'
+        }
+
+        $request = Receive-JatChromeRequest
+        if ($null -eq $request -or $request.action -ne 'capture' -or $request.path -ne $expectedPath) {
+            throw 'The queued capture could not be received after ingress was frozen.'
+        }
+    }
+    finally {
+        if ($serviceStarted) {
+            Stop-JatService | Out-Null
+        }
+        if (Test-Path -LiteralPath $tempRoot) {
+            Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 Write-Host ''
 Write-Host "Result: $($script:Passed) passed, $($script:Failed) failed."
 if ($script:Failures.Count -gt 0) {
