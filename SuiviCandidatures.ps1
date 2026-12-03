@@ -3313,12 +3313,6 @@ function Show-ImportDialog {
         param($formData)
         try {
             $selected = [int]$formData.SelectedTabIndex
-            $jatAnalysisResult = $null
-            $linkedInContentCandidates = @()
-            $pendingLinkedInEvidence = $null
-            $preflightAnalysisResult = $null
-            $preflightContentCandidates = @()
-
             if ($script:PrepareImportCommand -isnot [System.Management.Automation.CommandInfo]) {
                 throw 'ImportWorkflow preparation command is not available.'
             }
@@ -3330,7 +3324,6 @@ function Show-ImportDialog {
                 FileUrl = [string]$formData.FileUrl
             } -ImportedData $script:ImportedData -ImportedUrl ([string]$script:ImportedUrl) -ImportedHtml ([string]$script:ImportedHtml) -Operations $importPreparationOperations
 
-            $company = [string]$preparedImport.Company
             $record = & $script:CreateImportRecordCommand -PreparedImport $preparedImport -CandidateDate (Get-Date -Format 'yyyy-MM-dd')
 
             $partnerEvidenceOperations = @{
