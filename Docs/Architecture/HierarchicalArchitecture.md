@@ -110,6 +110,7 @@ The import workflow module currently owns:
 - normalized application-record construction and exact/potential duplicate assessment;
 - HTML archive creation, move/copy behavior, enrichment preservation, collision checks and safe temporary-file deletion;
 - LinkedIn partner-destination preflight through Master.Extraction, followed by external-source lookup and analysis-context resolution (the old HTML parser remains only as a compatibility fallback);
+- LinkedIn description-content candidate comparison through Master.Association / Association.ExternalSource. The host supplies at most 100 archived HTML candidates (maximum 50 MB total); it does not compare descriptions. The master returns candidate evidence to Core, which still requires explicit user confirmation and preserves both archives;
 - modular Engine analysis and validated record merging, while preserving legacy fallback;
 - manual LinkedIn and France Travail association workflows, including application creation/enrichment and pending-evidence linking.
 
