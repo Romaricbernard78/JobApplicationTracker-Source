@@ -30,3 +30,7 @@ jobs:
       - name: Test module contracts
         shell: pwsh
         run: ./Tests/Architecture/Test-Contracts.ps1
+
+      - name: Test hierarchical engine execution
+        shell: pwsh
+        run: ./Tests/Architecture/Test-HierarchicalExecutor.ps1
