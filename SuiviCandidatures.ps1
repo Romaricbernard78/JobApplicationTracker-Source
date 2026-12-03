@@ -3202,12 +3202,16 @@ function Show-ImportDialog {
         }
     }
 
-    $refreshTextPreview = {
-        $text = $pasteBox.Text.Trim()
-        if (-not $text) { $previewBox.Text = 'Paste the job posting text to display a basic extraction preview.'; return }
+
+    $buildTextPreview = {
+        param($textValue, $urlValue)
+        $text = ([string]$textValue).Trim()
+        if (-not $text) { return $null }
         $textSource = ''
-        if ($pasteUrlBox.Text.Trim()) { $textSource = Get-SourceFromUrl $pasteUrlBox.Text.Trim() }
-        $textPreview = [pscustomobject]@{
+        if (-not [string]::IsNullOrWhiteSpace([string]$urlValue)) {
+            $textSource = Get-SourceFromUrl ([string]$urlValue).Trim()
+        }
+        return [pscustomobject]@{
             Company = Get-CompanyFromText $text
             JobTitle = Get-JobTitleFromText $text
             Location = ''
@@ -3215,69 +3219,56 @@ function Show-ImportDialog {
             PublishedDate = ''
             Source = $textSource
         }
-        & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $textPreview
-    }
-    $pasteBox.Add_TextChanged({ & $refreshTextPreview })
-    $pasteUrlBox.Add_TextChanged({ & $refreshTextPreview })
+    }.GetNewClosure()
+    & $script:ConnectGuiImportTextPreview -TextControl $pasteBox -UrlControl $pasteUrlBox -PreviewControl $previewBox -OnBuildPreview $buildTextPreview
 
-    $fetchButton.Add_Click({
+    $analyzeImportUrl = {
+        param($candidateUrl)
+        $uri = $null
+        if (-not [uri]::TryCreate([string]$candidateUrl, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -notin @('http','https')) {
+            throw 'Enter a valid HTTP or HTTPS URL.'
+        }
+        $response = Invoke-WebRequest -Uri ([string]$candidateUrl) -UseBasicParsing -TimeoutSec 25 -Headers @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36' }
+        $html = [string]$response.Content
+        $source = Get-SourceFromUrl ([string]$candidateUrl)
+        $job = Get-JobPostingFromHtml -Html $html -Url ([string]$candidateUrl) -Source $source
+        $script:ImportedData = $job
+        $script:ImportedUrl = [string]$candidateUrl
+        $script:ImportedHtml = $html
+        return $job
+    }.GetNewClosure()
+    & $script:ConnectGuiImportFetch -Button $fetchButton -UrlControl $urlBox -PreviewControl $previewBox -OnAnalyzeUrl $analyzeImportUrl
+
+    $previewSelectedImportFile = {
+        param($selectedPath)
         try {
-            $candidateUrl = $urlBox.Text.Trim()
-            $uri = $null
-            if (-not [uri]::TryCreate($candidateUrl, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -notin @('http','https')) {
-                throw 'Enter a valid HTTP or HTTPS URL.'
-            }
-            $response = Invoke-WebRequest -Uri $candidateUrl -UseBasicParsing -TimeoutSec 25 -Headers @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36' }
-            $html = [string]$response.Content
-            $source = Get-SourceFromUrl $candidateUrl
-            $job = Get-JobPostingFromHtml -Html $html -Url $candidateUrl -Source $source
-            $script:ImportedData = $job
-            $script:ImportedUrl = $candidateUrl
-            $script:ImportedHtml = $html
-            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $job
-            [System.Windows.MessageBox]::Show("The page was analyzed. Check the extraction preview, then click Import and save.", 'Analysis complete', 'OK', 'Information') | Out-Null
-        } catch {
-            [System.Windows.MessageBox]::Show("Could not retrieve the page automatically.`n$($_.Exception.Message)`n`nTry Paste text or Import saved page.", 'URL import', 'OK', 'Warning') | Out-Null
-        }
-    })
-
-    $browseButton.Add_Click({
-        $picker = New-Object Microsoft.Win32.OpenFileDialog
-        $picker.Title = 'Select a captured HTML page (scanned from the capture folder)'
-        $picker.Filter = 'Saved web pages (*.html;*.htm;*.txt)|*.html;*.htm;*.txt|HTML pages (*.html;*.htm)|*.html;*.htm|All files (*.*)|*.*'
-        if ($script:SavedPagesPath -and (Test-Path -LiteralPath $script:SavedPagesPath -PathType Container)) {
-            $picker.InitialDirectory = $script:SavedPagesPath
-        }
-        if ($picker.ShowDialog($dialog)) {
-            $fileBox.Text = $picker.FileName
-            try {
-                $previewHtml = [System.IO.File]::ReadAllText($picker.FileName, [System.Text.Encoding]::UTF8)
-                $previewHtml = Repair-Mojibake $previewHtml
-                if ([IO.Path]::GetExtension($picker.FileName).ToLowerInvariant() -in @('.html','.htm')) {
-                    $previewMeta = Get-SingleFileMetadata -Html $previewHtml
-                    $previewUrl = [string]$previewMeta.Url
-                    if (-not $previewUrl) { $previewUrl = Get-CanonicalUrlFromHtml $previewHtml }
-                    $previewSource = if ($previewMeta.Url) { Get-SourceFromUrl $previewMeta.Url } elseif ($previewUrl) { Get-SourceFromUrl $previewUrl } else { '' }
-                    $previewJob = Get-JobPostingFromHtml -Html $previewHtml -Url $previewUrl -Source $previewSource
-                    & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $previewJob
-                } else {
-                    $textSource = ''
-                    if ($fileUrlBox.Text.Trim()) { $textSource = Get-SourceFromUrl $fileUrlBox.Text.Trim() }
-                    $textPreview = [pscustomobject]@{
-                        Company = Get-CompanyFromText $previewHtml
-                        JobTitle = Get-JobTitleFromText $previewHtml
-                        Location = ''
-                        Reference = ''
-                        PublishedDate = ''
-                        Source = $textSource
-                    }
-                    & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $textPreview
+            $previewHtml = [System.IO.File]::ReadAllText([string]$selectedPath, [System.Text.Encoding]::UTF8)
+            $previewHtml = Repair-Mojibake $previewHtml
+            if ([IO.Path]::GetExtension([string]$selectedPath).ToLowerInvariant() -in @('.html','.htm')) {
+                $previewMeta = Get-SingleFileMetadata -Html $previewHtml
+                $previewUrl = [string]$previewMeta.Url
+                if (-not $previewUrl) { $previewUrl = Get-CanonicalUrlFromHtml $previewHtml }
+                $previewSource = if ($previewMeta.Url) { Get-SourceFromUrl $previewMeta.Url } elseif ($previewUrl) { Get-SourceFromUrl $previewUrl } else { '' }
+                $previewJob = Get-JobPostingFromHtml -Html $previewHtml -Url $previewUrl -Source $previewSource
+                & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $previewJob
+            } else {
+                $textSource = ''
+                if ($fileUrlBox.Text.Trim()) { $textSource = Get-SourceFromUrl $fileUrlBox.Text.Trim() }
+                $textPreview = [pscustomobject]@{
+                    Company = Get-CompanyFromText $previewHtml
+                    JobTitle = Get-JobTitleFromText $previewHtml
+                    Location = ''
+                    Reference = ''
+                    PublishedDate = ''
+                    Source = $textSource
                 }
-            } catch {
-                $previewBox.Text = "Preview unavailable: $($_.Exception.Message)"
+                & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $textPreview
             }
+        } catch {
+            $previewBox.Text = "Preview unavailable: $($_.Exception.Message)"
         }
-    })
+    }.GetNewClosure()
+    & $script:ConnectGuiImportBrowse -Button $browseButton -Owner $dialog -FileControl $fileBox -InitialDirectory $script:SavedPagesPath -OnFileSelected $previewSelectedImportFile
 
     $cancelButton.Add_Click({ $dialog.DialogResult = $false; $dialog.Close() })
 
@@ -4714,7 +4705,10 @@ function Start-Application {
         [Parameter()][scriptblock]$ShowEditApplicationDialog,
         [Parameter()][scriptblock]$OpenArchivedHtml,
         [Parameter()][scriptblock]$ShowLinkedInAssociationConfirmation,
-        [Parameter()][scriptblock]$SetImportPreview
+        [Parameter()][scriptblock]$SetImportPreview,
+        [Parameter()][scriptblock]$ConnectImportFetch,
+        [Parameter()][scriptblock]$ConnectImportTextPreview,
+        [Parameter()][scriptblock]$ConnectImportBrowse
     )
 
     if ($CreateMainWindow -isnot [scriptblock]) {
@@ -4737,6 +4731,10 @@ function Start-Application {
     $script:ShowGuiLinkedInAssociationConfirmation = $ShowLinkedInAssociationConfirmation
     if ($SetImportPreview -isnot [scriptblock]) { throw 'Interface.GUI did not provide the import preview renderer.' }
     $script:SetGuiImportPreview = $SetImportPreview
+    if ($ConnectImportFetch -isnot [scriptblock] -or $ConnectImportTextPreview -isnot [scriptblock] -or $ConnectImportBrowse -isnot [scriptblock]) { throw 'Interface.GUI did not provide all import-control connectors.' }
+    $script:ConnectGuiImportFetch = $ConnectImportFetch
+    $script:ConnectGuiImportTextPreview = $ConnectImportTextPreview
+    $script:ConnectGuiImportBrowse = $ConnectImportBrowse
 
     # Restore the last explicitly selected environment from EnvProdHomol.json.
     # A missing/invalid config never silently falls back to production.
@@ -4859,7 +4857,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse
     }.GetNewClosure()
 
     RequestHandler = {
