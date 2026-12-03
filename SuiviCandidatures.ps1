@@ -65,12 +65,13 @@ $script:SaveImportCaptureArchiveCommand = $script:ImportWorkflowModule.ExportedC
 $script:CreateImportRecordCommand = $script:ImportWorkflowModule.ExportedCommands['New-JatImportApplicationRecord']
 $script:AssessImportDuplicatesCommand = $script:ImportWorkflowModule.ExportedCommands['Get-JatImportDuplicateAssessment']
 $script:ResolveImportAnalysisContextCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportAnalysisContext']
+$script:ResolveImportPartnerEvidenceCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportPartnerEvidence']
 $script:InvokeImportPreflightExtractionCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportPreflightExtraction']
 $script:InvokeImportAnalysisCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportAnalysis']
 $script:InvokeImportAssociationCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportAssociationWorkflow']
 $script:RemoveTemporaryCaptureFileCommand = $script:ImportWorkflowModule.ExportedCommands['Remove-JatTemporaryCaptureFile']
 $script:ResolveImportArchiveDestinationCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportArchiveDestinationPath']
-if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand -or $null -eq $script:InvokeImportPreflightExtractionCommand -or $null -eq $script:InvokeImportAnalysisCommand -or $null -eq $script:InvokeImportAssociationCommand -or $null -eq $script:RemoveTemporaryCaptureFileCommand -or $null -eq $script:ResolveImportArchiveDestinationCommand) {
+if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand -or $null -eq $script:ResolveImportPartnerEvidenceCommand -or $null -eq $script:InvokeImportPreflightExtractionCommand -or $null -eq $script:InvokeImportAnalysisCommand -or $null -eq $script:InvokeImportAssociationCommand -or $null -eq $script:RemoveTemporaryCaptureFileCommand -or $null -eq $script:ResolveImportArchiveDestinationCommand) {
     throw 'ImportWorkflow entry points are not available.'
 }
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
@@ -3389,74 +3390,56 @@ function Show-ImportDialog {
                 if ($answer -ne [System.Windows.MessageBoxResult]::Yes) { return }
             }
 
-            # France Travail may explicitly redirect to a Hellowork publication.
-            # In that case it is evidence for the Hellowork application, not a second application.
-            $ftPartnerEvidence = $null
-            if ($source -eq 'France Travail' -and $selected -eq 2 -and $extension -in @('.html','.htm')) {
-                $ftPartnerEvidence = Get-FranceTravailPartnerEvidence -Html $raw
-            } elseif ($source -eq 'France Travail' -and $selected -eq 0 -and $script:ImportedHtml) {
-                $ftPartnerEvidence = Get-FranceTravailPartnerEvidence -Html ([string]$script:ImportedHtml)
-            }
-            $isFranceTravailPartner = ($ftPartnerEvidence -and $ftPartnerEvidence.PartnerUrl -and (Get-NormalizedAnnouncementUrlKey $ftPartnerEvidence.PartnerUrl))
-            $existingHellowork = $null
-            if ($isFranceTravailPartner) {
-                $existingHellowork = Find-HelloworkApplicationByPartnerUrl -PartnerUrl $ftPartnerEvidence.PartnerUrl
-            }
-
-            # Any LinkedIn listing with an explicit stable outbound job URL is secondary evidence
-            # for the external publisher's page. Matching is exact URL-key only, never fuzzy.
-            $linkedInExternalEvidence = $null
-            $linkedInExternalHtml = ''
-            if ($source -eq 'LinkedIn' -and -not [string]::IsNullOrWhiteSpace($jatHtml)) {
-                $preflightOperations = @{
-                    InvokeEngineAnalysis = {
-                        param($Parameters)
-                        if ($script:SubmitEngineRequest -isnot [scriptblock]) {
-                            throw 'The GUI has no Engine request channel for LinkedIn preflight extraction.'
-                        }
-                        & $script:SubmitEngineRequest -Request @{
-                            Action = 'AnalyzeCapture'
-                            Parameters = $Parameters
-                        }
-                    }.GetNewClosure()
-                    GetAnalysisModuleResult = {
-                        param($AnalysisResult, $ModuleId)
-                        Get-JatAnalysisModuleResult -AnalysisResult $AnalysisResult -ModuleId $ModuleId
-                    }.GetNewClosure()
-                }
-
-                $externalContentCandidateInputs = @(Get-ExternalLinkedInContentCandidateInputs)
-                $preflightOutput = & $script:InvokeImportPreflightExtractionCommand -Html $jatHtml -SourceUrl $url -ExternalCandidates $externalContentCandidateInputs -ProjectRoot $PSScriptRoot -Operations $preflightOperations
-                $preflightAnalysisResult = $preflightOutput.AnalysisResult
-                $preflightLinkedInData = $preflightOutput.LinkedInData
-                $preflightContentCandidates = @($preflightOutput.ContentCandidates)
-
-                if ($null -ne $preflightLinkedInData -and
-                    -not [string]::IsNullOrWhiteSpace([string]$preflightLinkedInData.PartnerUrlKey)) {
-                    $linkedInExternalEvidence = [PSCustomObject]@{
-                        PartnerUrl = [string]$preflightLinkedInData.PartnerUrl
-                        PartnerUrlKey = [string]$preflightLinkedInData.PartnerUrlKey
-                        LinkedInUrl = if ([string]::IsNullOrWhiteSpace([string]$preflightLinkedInData.LinkedInUrl)) { [string]$linkedInUrl } else { [string]$preflightLinkedInData.LinkedInUrl }
-                        PartnerHost = [string]$preflightLinkedInData.PartnerHost
+            $partnerEvidenceOperations = @{
+                GetFranceTravailPartnerEvidence = {
+                    param($Html)
+                    Get-FranceTravailPartnerEvidence -Html $Html
+                }.GetNewClosure()
+                GetNormalizedAnnouncementUrlKey = {
+                    param($Url)
+                    Get-NormalizedAnnouncementUrlKey $Url
+                }.GetNewClosure()
+                FindHelloworkApplicationByPartnerUrl = {
+                    param($PartnerUrl)
+                    Find-HelloworkApplicationByPartnerUrl -PartnerUrl $PartnerUrl
+                }.GetNewClosure()
+                GetExternalLinkedInContentCandidateInputs = {
+                    Get-ExternalLinkedInContentCandidateInputs
+                }.GetNewClosure()
+                InvokeEngineAnalysis = {
+                    param($Parameters)
+                    if ($script:SubmitEngineRequest -isnot [scriptblock]) {
+                        throw 'The GUI has no Engine request channel for LinkedIn preflight extraction.'
                     }
-                }
-                else {
-                    # Temporary compatibility fallback while all LinkedIn extraction cases
-                    # are proven equivalent through Master.Extraction.
-                    if ($selected -eq 2 -and $extension -in @('.html','.htm')) { $linkedInExternalHtml = $raw }
-                    elseif ($selected -eq 0 -and $script:ImportedHtml) { $linkedInExternalHtml = [string]$script:ImportedHtml }
-                    if ($linkedInExternalHtml) {
-                        $linkedInExternalEvidence = Get-LinkedInExternalPartnerEvidence -Html $linkedInExternalHtml -LinkedInUrl ([string]$linkedInUrl)
+                    & $script:SubmitEngineRequest -Request @{
+                        Action = 'AnalyzeCapture'
+                        Parameters = $Parameters
                     }
-                }
+                }.GetNewClosure()
+                GetAnalysisModuleResult = {
+                    param($AnalysisResult, $ModuleId)
+                    Get-JatAnalysisModuleResult -AnalysisResult $AnalysisResult -ModuleId $ModuleId
+                }.GetNewClosure()
+                GetLinkedInExternalPartnerEvidence = {
+                    param($Html, $LinkedInUrl)
+                    Get-LinkedInExternalPartnerEvidence -Html $Html -LinkedInUrl $LinkedInUrl
+                }.GetNewClosure()
+                FindExternalLinkedInTargetApplication = {
+                    param($PartnerUrl)
+                    Find-ExternalLinkedInTargetApplication -PartnerUrl $PartnerUrl
+                }.GetNewClosure()
             }
-            $isLinkedInExternalPartner = ($linkedInExternalEvidence -and $linkedInExternalEvidence.PartnerUrlKey)
-            $existingExternalApplication = $null
-			
-            if ($isLinkedInExternalPartner) { $existingExternalApplication = Find-ExternalLinkedInTargetApplication -PartnerUrl $linkedInExternalEvidence.PartnerUrl 
-				if ($null -ne $existingExternalApplication) {Write-Host "`n[JAT DEBUG] Existing external application:" $existingExternalApplication | Format-List * 
-				}
-			}
+
+            $partnerEvidence = & $script:ResolveImportPartnerEvidenceCommand -Source $source -SelectedTabIndex $selected -Extension $extension -Raw $raw -ImportedHtml ([string]$script:ImportedHtml) -JatHtml $jatHtml -Url $url -LinkedInUrl $linkedInUrl -ProjectRoot $PSScriptRoot -Operations $partnerEvidenceOperations
+            $ftPartnerEvidence = $partnerEvidence.FranceTravailEvidence
+            $isFranceTravailPartner = [bool]$partnerEvidence.IsFranceTravailPartner
+            $existingHellowork = $partnerEvidence.ExistingHellowork
+            $linkedInExternalEvidence = $partnerEvidence.LinkedInExternalEvidence
+            $isLinkedInExternalPartner = [bool]$partnerEvidence.IsLinkedInExternalPartner
+            $existingExternalApplication = $partnerEvidence.ExistingExternalApplication
+            $preflightAnalysisResult = $partnerEvidence.PreflightAnalysisResult
+            $preflightContentCandidates = @($partnerEvidence.PreflightContentCandidates)
+
             $importDuplicateOperations = @{
                 FindApplicationDuplicate = { param($Data) Find-ApplicationDuplicate -Data $Data }.GetNewClosure()
                 FindPotentialApplicationDuplicate = { param($Data) Find-PotentialApplicationDuplicate -Data $Data }.GetNewClosure()
