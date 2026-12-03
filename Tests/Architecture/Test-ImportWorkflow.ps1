@@ -479,6 +479,10 @@ try {
                 $state.AnalysisParameters = $Parameters
                 $analysisResult
             }.GetNewClosure()
+            FindExternalLinkedInTargetApplication = {
+                param($PartnerUrl)
+                $null
+            }
             GetAnalysisModuleResult = {
                 param($AnalysisResult, $ModuleId)
                 if ($ModuleId -eq 'Extraction.LinkedIn') {
