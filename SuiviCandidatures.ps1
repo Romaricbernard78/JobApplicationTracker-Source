@@ -3735,7 +3735,6 @@ function Start-Application {
         [Parameter()][scriptblock]$SubmitEngineRequest,
         [Parameter()][scriptblock]$CreateMainWindow,
         [Parameter()][scriptblock]$CreateDialog,
-        [Parameter()][scriptblock]$GetImportDialogControls,
         [Parameter()][scriptblock]$CloseDialog,
         [Parameter()][scriptblock]$ConnectMainWindow,
         [Parameter()][scriptblock]$ShowStatusDialog,
@@ -3744,12 +3743,6 @@ function Start-Application {
         [Parameter()][scriptblock]$OpenArchivedHtml,
         [Parameter()][scriptblock]$ShowLinkedInAssociationConfirmation,
         [Parameter()][scriptblock]$ShowImportDialog,
-        [Parameter()][scriptblock]$SetImportPreview,
-        [Parameter()][scriptblock]$ConnectImportFetch,
-        [Parameter()][scriptblock]$ConnectImportTextPreview,
-        [Parameter()][scriptblock]$ConnectImportBrowse,
-        [Parameter()][scriptblock]$ConnectCancelButton,
-        [Parameter()][scriptblock]$ConnectImportSave,
         [Parameter()][scriptblock]$ShowModalDialog,
         [Parameter()][scriptblock]$ShowMainWindow,
         [Parameter()][scriptblock]$ShowMessageBox,
@@ -3767,8 +3760,6 @@ function Start-Application {
     $script:SubmitEngineRequest = $SubmitEngineRequest
     if ($CreateDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide a dialog factory.' }
     $script:CreateDialog = $CreateDialog
-    if ($GetImportDialogControls -isnot [scriptblock]) { throw 'Interface.GUI did not provide import dialog control lookup.' }
-    $script:GetGuiImportDialogControls = $GetImportDialogControls
     if ($CloseDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide dialog close handling.' }
     $script:CloseGuiDialog = $CloseDialog
     if ($ShowStatusDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide a status dialog presenter.' }
@@ -3783,16 +3774,6 @@ function Start-Application {
     $script:ShowGuiLinkedInAssociationConfirmation = $ShowLinkedInAssociationConfirmation
     if ($ShowImportDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide the import dialog presenter.' }
     $script:ShowGuiImportDialog = $ShowImportDialog
-    if ($SetImportPreview -isnot [scriptblock]) { throw 'Interface.GUI did not provide the import preview renderer.' }
-    $script:SetGuiImportPreview = $SetImportPreview
-    if ($ConnectImportFetch -isnot [scriptblock] -or $ConnectImportTextPreview -isnot [scriptblock] -or $ConnectImportBrowse -isnot [scriptblock]) { throw 'Interface.GUI did not provide all import-control connectors.' }
-    $script:ConnectGuiImportFetch = $ConnectImportFetch
-    $script:ConnectGuiImportTextPreview = $ConnectImportTextPreview
-    $script:ConnectGuiImportBrowse = $ConnectImportBrowse
-    if ($ConnectCancelButton -isnot [scriptblock]) { throw 'Interface.GUI did not provide the dialog cancel connector.' }
-    $script:ConnectGuiCancelButton = $ConnectCancelButton
-    if ($ConnectImportSave -isnot [scriptblock]) { throw 'Interface.GUI did not provide the import-save connector.' }
-    $script:ConnectGuiImportSave = $ConnectImportSave
     if ($ShowModalDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide the modal-dialog presenter.' }
     $script:ShowGuiModalDialog = $ShowModalDialog
     if ($ShowMainWindow -isnot [scriptblock]) { throw 'Interface.GUI did not provide the main-window presenter.' }
@@ -3915,7 +3896,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -GetPendingChromeCapturePaths $GuiContext.GetPendingChromeCapturePaths -StopChromeReception $GuiContext.StopChromeReception -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -GetImportDialogControls $GuiContext.GetImportDialogControls -CloseDialog $GuiContext.CloseDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -ShowImportDialog $GuiContext.ShowImportDialog -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse -ConnectCancelButton $GuiContext.ConnectCancelButton -ConnectImportSave $GuiContext.ConnectImportSave -ShowModalDialog $GuiContext.ShowModalDialog -ShowMainWindow $GuiContext.ShowMainWindow -ShowMessageBox $GuiContext.ShowMessageBox -StartChromeRequestPump $GuiContext.StartChromeRequestPump -StopChromeRequestPump $GuiContext.StopChromeRequestPump
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -GetPendingChromeCapturePaths $GuiContext.GetPendingChromeCapturePaths -StopChromeReception $GuiContext.StopChromeReception -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -CloseDialog $GuiContext.CloseDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -ShowImportDialog $GuiContext.ShowImportDialog -ShowModalDialog $GuiContext.ShowModalDialog -ShowMainWindow $GuiContext.ShowMainWindow -ShowMessageBox $GuiContext.ShowMessageBox -StartChromeRequestPump $GuiContext.StartChromeRequestPump -StopChromeRequestPump $GuiContext.StopChromeRequestPump
     }.GetNewClosure()
 
     RequestHandler = {
