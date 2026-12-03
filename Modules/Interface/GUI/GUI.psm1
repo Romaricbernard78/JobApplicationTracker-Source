@@ -1215,6 +1215,7 @@ function Start-JatService {
     $showEditApplicationDialogCommand = Get-Command -Name 'Show-JatEditApplicationDialog' -CommandType Function -ErrorAction Stop
     $openArchivedHtmlCommand = Get-Command -Name 'Open-JatArchivedHtml' -CommandType Function -ErrorAction Stop
     $showLinkedInAssociationCommand = Get-Command -Name 'Show-JatLinkedInAssociationConfirmation' -CommandType Function -ErrorAction Stop
+    $showImportDialogCommand = Get-Command -Name 'Show-JatImportDialog' -CommandType Function -ErrorAction Stop
     $setImportPreviewCommand = Get-Command -Name 'Set-JatImportPreview' -CommandType Function -ErrorAction Stop
     $connectImportFetchCommand = Get-Command -Name 'Connect-JatImportFetchButton' -CommandType Function -ErrorAction Stop
     $connectImportTextCommand = Get-Command -Name 'Connect-JatImportTextPreview' -CommandType Function -ErrorAction Stop
@@ -1254,6 +1255,10 @@ function Start-JatService {
     $showLinkedInAssociation = {
         param([hashtable]$Parameters)
         & $showLinkedInAssociationCommand @Parameters
+    }.GetNewClosure()
+    $showImportDialog = {
+        param([hashtable]$Parameters)
+        & $showImportDialogCommand @Parameters
     }.GetNewClosure()
 
     $setImportPreview = {
@@ -1321,6 +1326,7 @@ function Start-JatService {
         ShowEditApplicationDialog = $showEditApplicationDialog
         OpenArchivedHtml = $openArchivedHtml
         ShowLinkedInAssociationConfirmation = $showLinkedInAssociation
+        ShowImportDialog = $showImportDialog
         SetImportPreview = $setImportPreview
         ConnectImportFetch = $connectImportFetch
         ConnectImportTextPreview = $connectImportText
