@@ -772,8 +772,8 @@ function Invoke-JatImportAssociationWorkflow {
             elseif ($null -ne $associationMasterResult -and $null -ne $associationMasterResult.Data.ExternalAssociation) {
                 $externalSource = $associationMasterResult.Data.ExternalAssociation.ExternalSource
             }
-            $externalSourceName = if ($null -ne $externalSource) { [string]$externalSource.Source } else { '' }
-            $externalSourceUrl = if ($null -ne $externalSource) { [string]$externalSource.SourceUrl } else { '' }
+            $externalSourceName = if ($null -ne $externalSource) { [string]$externalSource.Source }else { '' }
+            $externalSourceUrl = if ($null -ne $externalSource) { [string]$externalSource.SourceUrl }else { '' }
 
             $confirmationParameters = @{
                 Owner = $Owner
@@ -1113,7 +1113,7 @@ function Resolve-JatImportPartnerEvidence {
             $linkedInExternalEvidence = [PSCustomObject]@{
                 PartnerUrl = [string]$preflightLinkedInData.PartnerUrl
                 PartnerUrlKey = [string]$preflightLinkedInData.PartnerUrlKey
-                LinkedInUrl = if ([string]::IsNullOrWhiteSpace([string]$preflightLinkedInData.LinkedInUrl)) { $LinkedInUrl } else { [string]$preflightLinkedInData.LinkedInUrl }
+                LinkedInUrl = if ([string]::IsNullOrWhiteSpace([string]$preflightLinkedInData.LinkedInUrl)) { $LinkedInUrl }else { [string]$preflightLinkedInData.LinkedInUrl }
                 PartnerHost = [string]$preflightLinkedInData.PartnerHost
             }
         }else {
@@ -1391,7 +1391,7 @@ function Invoke-JatImportPreflightExtraction {
 
         return [PSCustomObject]@{
             AnalysisResult = $analysisResult
-            LinkedInData = if ($null -ne $linkedinResult) { $linkedinResult.Data } else { $null }
+            LinkedInData = if ($null -ne $linkedinResult) { $linkedinResult.Data }else { $null }
             ContentCandidates = @($contentCandidates)
         }
     }
