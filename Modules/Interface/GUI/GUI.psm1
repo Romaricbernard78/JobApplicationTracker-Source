@@ -1088,25 +1088,31 @@ function Show-JatMessageBox {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object[]]$Arguments)
 
-    switch ($Arguments.Count) {
-        1 { return [System.Windows.MessageBox]::Show([string]$Arguments[0]) }
-        2 { return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1]) }
-        3 {
-            $buttons = [System.Windows.MessageBoxButton][Enum]::Parse([System.Windows.MessageBoxButton], [string]$Arguments[2])
-            return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1], $buttons)
+    Enter-JatGuiModalScope
+    try {
+        switch ($Arguments.Count) {
+            1 { return [System.Windows.MessageBox]::Show([string]$Arguments[0]) }
+            2 { return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1]) }
+            3 {
+                $buttons = [System.Windows.MessageBoxButton][Enum]::Parse([System.Windows.MessageBoxButton], [string]$Arguments[2])
+                return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1], $buttons)
+            }
+            4 {
+                $buttons = [System.Windows.MessageBoxButton][Enum]::Parse([System.Windows.MessageBoxButton], [string]$Arguments[2])
+                $icon = [System.Windows.MessageBoxImage][Enum]::Parse([System.Windows.MessageBoxImage], [string]$Arguments[3])
+                return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1], $buttons, $icon)
+            }
+            5 {
+                $buttons = [System.Windows.MessageBoxButton][Enum]::Parse([System.Windows.MessageBoxButton], [string]$Arguments[2])
+                $icon = [System.Windows.MessageBoxImage][Enum]::Parse([System.Windows.MessageBoxImage], [string]$Arguments[3])
+                $default = [System.Windows.MessageBoxResult][Enum]::Parse([System.Windows.MessageBoxResult], [string]$Arguments[4])
+                return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1], $buttons, $icon, $default)
+            }
+            default { throw "Unsupported MessageBox argument count: $($Arguments.Count)." }
         }
-        4 {
-            $buttons = [System.Windows.MessageBoxButton][Enum]::Parse([System.Windows.MessageBoxButton], [string]$Arguments[2])
-            $icon = [System.Windows.MessageBoxImage][Enum]::Parse([System.Windows.MessageBoxImage], [string]$Arguments[3])
-            return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1], $buttons, $icon)
-        }
-        5 {
-            $buttons = [System.Windows.MessageBoxButton][Enum]::Parse([System.Windows.MessageBoxButton], [string]$Arguments[2])
-            $icon = [System.Windows.MessageBoxImage][Enum]::Parse([System.Windows.MessageBoxImage], [string]$Arguments[3])
-            $default = [System.Windows.MessageBoxResult][Enum]::Parse([System.Windows.MessageBoxResult], [string]$Arguments[4])
-            return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1], $buttons, $icon, $default)
-        }
-        default { throw "Unsupported MessageBox argument count: $($Arguments.Count)." }
+    }
+    finally {
+        Exit-JatGuiModalScope
     }
 }
 
