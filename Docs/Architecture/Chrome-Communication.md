@@ -49,7 +49,8 @@ L’installateur génère `host-config.json` avec le chemin du script principal,
 - Le contenu des Shadow DOM fermés n’est pas accessible à l’extension et peut donc manquer dans la capture.
 - Le nettoyage des données personnelles couvre des champs et paramètres identifiés par le code ; il ne constitue pas une garantie d’anonymisation exhaustive.
 - L’accusé `queued` confirme uniquement la mise en file dans l’application. Il ne garantit pas que l’analyse soit terminée ni que la capture ait été enregistrée en base.
-- À la fermeture, l’application fige d’abord l’entrée Chrome, puis identifie les chemins encore en file. Le nettoyage des fichiers temporaires préserve ces captures en attente ; elles restent disponibles dans le dossier de téléchargement après fermeture.
+- Le pump GUI ne dépile aucune capture tant qu’une fenêtre modale ou une MessageBox est ouverte. Le dialogue d’import possède en plus un verrou de cycle de vie explicite ; les captures reçues pendant l’import restent en file et sont reprises après fermeture du dialogue.
+- À la fermeture, l’application fige d’abord l’entrée Chrome, puis identifie les chemins encore en file. Le nettoyage des fichiers temporaires `.htm` et `.html` préserve ces captures en attente ; elles restent disponibles dans le dossier de téléchargement après fermeture.
 - Le transport actuel est principalement entrant (extension vers application). `Send-JatEngineChromeMessage` pousse un message dans la file consommée par le GUI ; ce n’est pas une réponse sortante vers Chrome.
 - Le protocole actuel ne définit pas d’identifiant de corrélation ni de réponse métier différée vers l’extension. Une communication réellement bidirectionnelle demandera une évolution explicite du protocole.
 
@@ -63,4 +64,5 @@ La validation de bout en bout doit notamment couvrir :
 3. une capture Chrome avec l’application déjà ouverte ;
 4. une capture Chrome alors que l’application est fermée, afin de vérifier son démarrage automatique ;
 5. les erreurs de téléchargement, de Native Messaging, de pipe indisponible et de file pleine ;
-6. la prise en charge effective de la capture par le GUI et le lancement de l’analyse.
+6. la prise en charge effective de la capture par le GUI et le lancement de l’analyse ;
+7. une capture reçue pendant qu’un dialogue d’import ou une MessageBox est ouvert, puis son traitement après fermeture du dialogue.
