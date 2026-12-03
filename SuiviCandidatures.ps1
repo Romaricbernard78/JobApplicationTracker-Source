@@ -69,7 +69,8 @@ $script:InvokeImportPreflightExtractionCommand = $script:ImportWorkflowModule.Ex
 $script:InvokeImportAnalysisCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportAnalysis']
 $script:InvokeImportAssociationCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportAssociationWorkflow']
 $script:RemoveTemporaryCaptureFileCommand = $script:ImportWorkflowModule.ExportedCommands['Remove-JatTemporaryCaptureFile']
-if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand -or $null -eq $script:InvokeImportPreflightExtractionCommand -or $null -eq $script:InvokeImportAnalysisCommand -or $null -eq $script:InvokeImportAssociationCommand -or $null -eq $script:RemoveTemporaryCaptureFileCommand) {
+$script:ResolveImportArchiveDestinationCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportArchiveDestinationPath']
+if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand -or $null -eq $script:InvokeImportPreflightExtractionCommand -or $null -eq $script:InvokeImportAnalysisCommand -or $null -eq $script:InvokeImportAssociationCommand -or $null -eq $script:RemoveTemporaryCaptureFileCommand -or $null -eq $script:ResolveImportArchiveDestinationCommand) {
     throw 'ImportWorkflow entry points are not available.'
 }
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
@@ -1648,12 +1649,11 @@ function Get-ArchivedPostingPath {
     $sourceFolder = Get-ArchiveSourceFolderName -Source $Source
     $companyFolder = Get-ArchiveCompanyFolderName -Company $Company
 
-    $directory = Join-Path $script:SavedPostingsPath $sourceFolder
-    $directory = Join-Path $directory $companyFolder
-
+    $archivePath = & $script:ResolveImportArchiveDestinationCommand -ArchiveRoot $script:SavedPostingsPath -SourceFolder $sourceFolder -CompanyFolder $companyFolder -FileName $FileName
+    $directory = Split-Path -Parent $archivePath
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
 
-    return (Join-Path $directory $FileName)
+    return $archivePath
 }
 
 function Get-ArchiveCompanyFolderName {
