@@ -989,6 +989,72 @@ function Connect-JatImportSaveButton {
 }
 
 
+function Show-JatImportDialog {
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][System.Windows.Window]$Owner,
+        [Parameter()][AllowEmptyString()][string]$SavedFolderSummary = '',
+        [Parameter()][switch]$SavedPageMode,
+        [Parameter()][AllowEmptyString()][string]$FilePath = '',
+        [Parameter()][string]$PreviewPlaceholder = 'Analyze a URL or select a saved HTML page to display the extracted information here.',
+        [Parameter(Mandatory)][scriptblock]$OnBuildTextPreview,
+        [Parameter(Mandatory)][scriptblock]$OnAnalyzeUrl,
+        [Parameter(Mandatory)][scriptblock]$OnFileSelected,
+        [Parameter(Mandatory)][scriptblock]$OnSave,
+        [Parameter()][scriptblock]$OnOpening,
+        [Parameter()][scriptblock]$OnClosed,
+        [Parameter()][string]$InitialDirectory = ''
+    )
+
+    $window = New-JatDialog -DialogType 'Import' -Owner $Owner
+    $controls = Get-JatImportDialogControls -Window $window
+
+    $controls.SavedFolderText.Text = $SavedFolderSummary
+    if ($SavedPageMode) {
+        $controls.Tabs.SelectedIndex = 2
+    }
+
+    Set-JatImportPreview -PreviewControl $controls.PreviewBox -Data $null -Placeholder $PreviewPlaceholder
+
+    $renderFilePreview = {
+        param($SelectedPath)
+        try {
+            $previewData = & $OnFileSelected $SelectedPath $controls.FileUrlBox.Text
+            Set-JatImportPreview -PreviewControl $controls.PreviewBox -Data $previewData
+        }
+        catch {
+            Set-JatImportPreview -PreviewControl $controls.PreviewBox -Data $null -Placeholder "Preview unavailable: $($_.Exception.Message)"
+        }
+    }.GetNewClosure()
+
+    if (-not [string]::IsNullOrWhiteSpace($FilePath)) {
+        if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
+            throw "The captured HTML file does not exist: $FilePath"
+        }
+        if ([System.IO.Path]::GetExtension($FilePath).ToLowerInvariant() -notin @('.html', '.htm')) {
+            throw 'The Chrome capture request must point to an .htm or .html file.'
+        }
+
+        $controls.Tabs.SelectedIndex = 2
+        $controls.FileBox.Text = $FilePath
+        & $renderFilePreview $FilePath
+    }
+
+    Connect-JatImportTextPreview -TextControl $controls.PasteBox -UrlControl $controls.PasteUrlBox -PreviewControl $controls.PreviewBox -OnBuildPreview $OnBuildTextPreview
+    Connect-JatImportFetchButton -Button $controls.FetchButton -UrlControl $controls.UrlBox -PreviewControl $controls.PreviewBox -OnAnalyzeUrl $OnAnalyzeUrl
+    Connect-JatImportBrowseButton -Button $controls.BrowseButton -Owner $window -FileControl $controls.FileBox -InitialDirectory $InitialDirectory -OnFileSelected $renderFilePreview
+    Connect-JatDialogCancelButton -Button $controls.CancelButton -Window $window
+
+    $saveCallback = {
+        param($FormData)
+        $FormData | Add-Member -MemberType NoteProperty -Name Window -Value $window -Force
+        & $OnSave $FormData
+    }.GetNewClosure()
+    Connect-JatImportSaveButton -Button $controls.SaveButton -Tabs $controls.Tabs -PasteBox $controls.PasteBox -PasteUrlBox $controls.PasteUrlBox -FileBox $controls.FileBox -FileUrlBox $controls.FileUrlBox -OnSave $saveCallback
+
+    return Show-JatModalDialog -Window $window -OnOpening $OnOpening -OnClosed $OnClosed
+}
+
 function Show-JatModalDialog {
     [CmdletBinding()]
     param(
@@ -1434,6 +1500,7 @@ Export-ModuleMember -Function @(
     'Connect-JatImportBrowseButton',
     'Connect-JatDialogCancelButton',
     'Connect-JatImportSaveButton',
+    'Show-JatImportDialog',
     'Show-JatModalDialog',
     'Show-JatMainWindow',
     'Show-JatMessageBox',
