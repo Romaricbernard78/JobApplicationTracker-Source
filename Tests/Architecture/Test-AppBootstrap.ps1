@@ -194,6 +194,13 @@ if ($guiText -notmatch 'SetEnvironment = \$setEnvironment' -or $appText -notmatc
     throw 'Environment-specific window presentation is not delegated to Interface.GUI.'
 }
 if (
+    $appText -match '\.FindName\(' -or
+    $appText -match '\$[A-Za-z0-9_]*(Box|Tabs|Button|Combo|Check)[A-Za-z0-9_]*\.(Text|SelectedIndex|IsChecked)' -or
+    $appText -match '\$script:ConnectGuiImport'
+) {
+    throw 'The application host must not manipulate WPF controls directly; Interface.GUI owns control lookup and interaction.'
+}
+if (
     $guiText -notmatch 'ShowImportDialog = \$showImportDialog' -or
     $appText -notmatch '\[scriptblock\]\$ShowImportDialog' -or
     $appText -notmatch '\$script:ShowGuiImportDialog = \$ShowImportDialog' -or
