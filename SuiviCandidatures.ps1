@@ -3378,8 +3378,9 @@ function Show-ImportDialog {
     }
 
     $saveImportAction = {
+        param($formData)
         try {
-            $selected = $tabs.SelectedIndex
+            $selected = [int]$formData.SelectedTabIndex
             $jatAnalysisResult = $null
             $linkedInContentCandidates = @()
             $pendingLinkedInEvidence = $null
@@ -3389,10 +3390,10 @@ function Show-ImportDialog {
             }
 
             $preparedImport = & $script:PrepareImportCommand -SelectedTabIndex $selected -FormData @{
-                PasteText = [string]$pasteBox.Text
-                PasteUrl = [string]$pasteUrlBox.Text
-                FilePath = [string]$fileBox.Text
-                FileUrl = [string]$fileUrlBox.Text
+                PasteText = [string]$formData.PasteText
+                PasteUrl = [string]$formData.PasteUrl
+                FilePath = [string]$formData.FilePath
+                FileUrl = [string]$formData.FileUrl
             } -ImportedData $script:ImportedData -ImportedUrl ([string]$script:ImportedUrl) -ImportedHtml ([string]$script:ImportedHtml) -Operations $importPreparationOperations
 
             $company = [string]$preparedImport.Company
@@ -3653,7 +3654,7 @@ function Show-ImportDialog {
             Show-AppMessage -Arguments @($_.Exception.Message, 'Import failed', 'OK', 'Warning') | Out-Null
         }
     }.GetNewClosure()
-    & $script:ConnectGuiImportSave -Button $saveButton -OnSave $saveImportAction
+    & $script:ConnectGuiImportSave -Button $saveButton -Tabs $tabs -PasteBox $pasteBox -PasteUrlBox $pasteUrlBox -FileBox $fileBox -FileUrlBox $fileUrlBox -OnSave $saveImportAction
 
     if ($script:ShowGuiModalDialog -isnot [scriptblock]) {
         throw 'Interface.GUI did not provide the modal-dialog presenter.'
