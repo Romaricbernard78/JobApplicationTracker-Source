@@ -731,6 +731,13 @@ function Start-JatEngine {
                         & $receiveCommand
                     }.GetNewClosure()
                 }
+                $pendingPathsCommand = $serviceModule.ExportedCommands['Get-JatChromePendingCapturePaths']
+                if ($null -ne $pendingPathsCommand) {
+                    $getPendingChromeCapturePaths = {
+                        & $pendingPathsCommand
+                    }.GetNewClosure()
+                    $engineContext['GetPendingChromeCapturePaths'] = $getPendingChromeCapturePaths
+                }
             }
 
             if ($serviceId -eq 'Interface.GUI') {
@@ -738,6 +745,9 @@ function Start-JatEngine {
                     $receiveChromeRequest = { return $null }
                 }
                 $serviceContext['ReceiveChromeRequest'] = $receiveChromeRequest
+            }
+            if ($serviceId -eq 'Interface.GUI' -and $engineContext['GetPendingChromeCapturePaths'] -is [scriptblock]) {
+                $serviceContext['GetPendingChromeCapturePaths'] = $engineContext['GetPendingChromeCapturePaths']
             }
 
             $script:JatEngineServices.Add([PSCustomObject]@{
