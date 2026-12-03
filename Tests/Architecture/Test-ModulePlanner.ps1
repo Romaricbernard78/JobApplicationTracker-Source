@@ -134,7 +134,10 @@ Assert-JatPlannerTest -Name "Le plan schema 1 conserve le fonctionnement histori
     $legacyPlan = Get-JatModulePlan -Metadata $metadata -Registry $legacyRegistry -HasExternalSource $true
     if (@($legacyPlan.Modules).Count -eq 0) { throw "Aucun module historique sélectionné." }
     if (@($legacyPlan.ModuleIds) -contains "Master.Association") { throw "Un maître ne doit pas être ajouté à un registre schema 1." }
-    if (@($legacyPlan.ModuleIds) -notcontains "Association.ExternalSource") { throw "Le module historique ExternalSource a disparu." }
+    $hasExternalSource = @($legacyPlan.ModuleIds) -contains "Association.ExternalSource"
+    if (-not $hasExternalSource) {
+        throw "Legacy ExternalSource module missing."
+    }
 }
 
 Write-Host ""
