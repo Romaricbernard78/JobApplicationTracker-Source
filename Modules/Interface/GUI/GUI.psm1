@@ -918,11 +918,23 @@ function Connect-JatImportSaveButton {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][System.Windows.Controls.Button]$Button,
+        [Parameter(Mandatory)][System.Windows.Controls.TabControl]$Tabs,
+        [Parameter(Mandatory)][System.Windows.Controls.TextBox]$PasteBox,
+        [Parameter(Mandatory)][System.Windows.Controls.TextBox]$PasteUrlBox,
+        [Parameter(Mandatory)][System.Windows.Controls.TextBox]$FileBox,
+        [Parameter(Mandatory)][System.Windows.Controls.TextBox]$FileUrlBox,
         [Parameter(Mandatory)][scriptblock]$OnSave
     )
 
     $handler = {
-        & $OnSave
+        $formData = [PSCustomObject]@{
+            SelectedTabIndex = [int]$Tabs.SelectedIndex
+            PasteText = [string]$PasteBox.Text
+            PasteUrl = [string]$PasteUrlBox.Text
+            FilePath = [string]$FileBox.Text
+            FileUrl = [string]$FileUrlBox.Text
+        }
+        & $OnSave $formData
     }.GetNewClosure()
     $Button.Add_Click($handler)
 }
