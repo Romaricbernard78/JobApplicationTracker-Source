@@ -36,6 +36,7 @@ if ($engineText -match 'Extraction\.LinkedIn|LinkedInSource') {
     throw 'Engine still contains platform-specific LinkedIn context coupling.'
 }
 
+$appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
 $guiText = Get-Content -LiteralPath (Join-Path $projectRoot 'Modules/Interface/GUI/GUI.psm1') -Raw -Encoding UTF8
 if ($guiText -notmatch 'function New-JatMainWindow' -or $guiText -notmatch 'XamlReader') {
     throw 'Interface.GUI does not own the main WPF window layout and creation.'
@@ -53,7 +54,6 @@ if ($guiText -notmatch 'function New-JatDialog' -or $guiText -notmatch "'Import'
     throw 'Interface.GUI does not own all required application dialog layouts.'
 }
 
-$appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
 if ($appText -notmatch 'CreateMainWindow') {
     throw 'The application host does not obtain its main window from Interface.GUI.'
 }
