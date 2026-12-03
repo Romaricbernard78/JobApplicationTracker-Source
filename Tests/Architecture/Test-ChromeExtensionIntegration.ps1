@@ -85,8 +85,8 @@ Assert-JatChromeIntegration 'Application can inspect queued Chrome capture paths
         throw 'Chrome communication does not expose a non-destructive snapshot of queued capture paths.'
     }
     if ($pipeModule -notmatch '\[JatChromePipeTransport\]::Snapshot\(\)' -or
-        $pipeModule -notmatch "\$request\['action'\].*capture" -or
-        $pipeModule -notmatch "\$request\['path'\]") {
+        $pipeModule -notmatch '\$request\[''action''\].*capture' -or
+        $pipeModule -notmatch '\$request\[''path''\]') {
         throw 'Pending capture path extraction does not inspect queued capture messages safely.'
     }
 }
