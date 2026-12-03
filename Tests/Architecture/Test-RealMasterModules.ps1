@@ -43,7 +43,7 @@ try {
         New-Item -ItemType Directory -Path (Join-Path $tempRoot $relativePath) -Force | Out-Null
     }
 
-    foreach ($fileName in @('Engine.psm1', 'HierarchicalExecutor.psm1', 'ModuleManager.psm1', 'ModulePlanner.psm1', 'Contracts.psm1')) {
+    foreach ($fileName in @('Engine.psm1', 'HierarchicalExecutor.psm1', 'ModuleManager.psm1', 'ModulePlanner.psm1', 'Contracts.psm1', 'AnalysisJob.psm1')) {
         Copy-Item -LiteralPath (Join-Path $sourceRoot ('Core/' + $fileName)) -Destination (Join-Path $corePath $fileName) -Force
     }
 
