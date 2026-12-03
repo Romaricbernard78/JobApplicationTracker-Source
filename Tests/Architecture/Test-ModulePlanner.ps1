@@ -52,6 +52,16 @@ $registry = @{
             Dependencies = @()
         },
         @{
+            Id = "Extraction.GenericHtml"
+            Type = "Extraction"
+            Role = "Child"
+            ParentId = "Master.Extraction"
+            Path = "Modules/Extraction/GenericHtml/GenericHtml.psm1"
+            Enabled = $true
+            Priority = 95
+            Dependencies = @()
+        },
+        @{
             Id = "Master.Association"
             Type = "Master"
             Role = "Master"
@@ -91,6 +101,10 @@ $metadata = @{
     "jat-partner-source" = "intervieweb"
 }
 
+$genericMetadata = @{
+    "jat-capture-source" = "company-website"
+}
+
 $script:Plan = $null
 Assert-JatPlannerTest -Name "Le plan schema 2 expose les maîtres et non les enfants à l’Engine" -Test {
     $script:Plan = Get-JatModulePlan -Metadata $metadata -Registry $registry -HasExternalSource $true
@@ -102,6 +116,14 @@ Assert-JatPlannerTest -Name "Le plan schema 2 expose les maîtres et non les enf
     if ($plannedIds -contains "Extraction.LinkedIn") {
         throw "Child module exposed directly to Engine."
     }
+}
+
+Assert-JatPlannerTest -Name "Une capture non spécialisée sélectionne GenericHtml en schema 2" -Test {
+    $genericPlan = Get-JatModulePlan -Metadata $genericMetadata -Registry $registry -HasExternalSource $false
+    if ($genericPlan.RequiresLegacyFallback) { throw "GenericHtml fallback was not selected." }
+    if (@($genericPlan.ModuleIds) -notcontains "Master.Extraction") { throw "Master.Extraction missing from generic plan." }
+    if (@($genericPlan.SelectedChildIds) -notcontains "Extraction.GenericHtml") { throw "Extraction.GenericHtml missing from generic plan." }
+    if (@($genericPlan.ModuleIds) -contains "Extraction.GenericHtml") { throw "GenericHtml child was exposed directly to Engine." }
 }
 
 Assert-JatPlannerTest -Name "Les dépendances entre maîtres priment sur les priorités" -Test {
