@@ -37,6 +37,9 @@ if ($appText -notmatch 'ReceiveChromeRequest') {
 if ($appText -notmatch 'SubmitEngineRequest') {
     throw 'The GUI does not submit requests through Engine.'
 }
+if ($appText -notmatch 'ImportDialogActive') {
+    throw 'The GUI does not serialize capture dialogs while awaiting user validation.'
+}
 
 Write-Host '[PASS] AnalysisJob and the WPF application parse without errors.'
 Write-Host '[PASS] GUI startup and Chrome communication are delegated to Engine services.'
