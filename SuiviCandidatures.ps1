@@ -5199,8 +5199,13 @@ function Get-JatAnalysisModuleResult {
 function Start-Application {
     param(
         [Parameter()][scriptblock]$ReceiveChromeRequest,
-        [Parameter()][scriptblock]$SubmitEngineRequest
+        [Parameter()][scriptblock]$SubmitEngineRequest,
+        [Parameter()][scriptblock]$CreateMainWindow
     )
+
+    if ($CreateMainWindow -isnot [scriptblock]) {
+        throw 'Interface.GUI did not provide a main-window factory.'
+    }
 
     $script:ReceiveChromeRequest = $ReceiveChromeRequest
     $script:SubmitEngineRequest = $SubmitEngineRequest
@@ -5210,93 +5215,11 @@ function Start-Application {
     Load-AppConfig
     Initialize-Database
 
-    $xaml = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Job Tracker" Height="760" Width="1250"
-        MinHeight="560" MinWidth="1200" WindowStartupLocation="CenterScreen"
-        Background="#F3F5F8" FontFamily="Segoe UI">
-  <DockPanel x:Name="RootDockPanel" Background="#F3F5F8">
-    <Border x:Name="HeaderBorder" DockPanel.Dock="Top" Background="#202B3C" Padding="18">
-      <DockPanel>
-        <StackPanel>
-          <TextBlock Text="JOB TRACKER" Foreground="White" FontSize="20" FontWeight="SemiBold"/>
-          <TextBlock Text="Simple job tracking" Foreground="#C8D2E0" FontSize="12" Margin="0,3,0,0"/>
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-          <Border x:Name="EnvironmentBadge" Background="#D7F5E5" CornerRadius="4" Padding="10,7" Margin="0,0,10,0">
-            <TextBlock x:Name="EnvironmentBadgeText" Text="PROD" Foreground="#14532D" FontWeight="Bold" FontSize="11"/>
-          </Border>
-          <Button x:Name="SwitchDatabaseButton" Content="Switch HOMOL" Padding="12,8" Margin="0,0,12,0"/>
-          <Button x:Name="AddButton" Content="+ Add job posting" Padding="14,8" Margin="0,0,8,0"/>
-          <Button x:Name="ManualAddButton" Content="Add manually" Padding="14,8" Margin="0,0,8,0"/>
-          <Button x:Name="EditButton" Content="Edit selected" Padding="14,8" Margin="0,0,8,0"/>
-          <Button x:Name="SavedPageButton" Content="Import saved page" Padding="14,8" Margin="0,0,8,0"/>
-          <Button x:Name="DeleteSelectedTestButton" Content="Delete selected (HOMOL)" Padding="14,8" Margin="0,0,8,0" Visibility="Collapsed" Background="#FDE2E2" Foreground="#991B1B" ToolTip="Deletes only the selected row from the TEST database. Archived HTML files are preserved."/>
-          <Button x:Name="StatusButton" Content="Change status" Padding="14,8" Margin="0,0,8,0"/>
-          <Button x:Name="ExportButton" Content="Export to Excel" Padding="14,8"/>
-        </StackPanel>
-      </DockPanel>
-    </Border>
-    <Grid x:Name="MainContentGrid" Margin="18" Background="#F3F5F8">
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <UniformGrid Columns="4" Margin="0,0,0,14">
-        <Border Background="White" CornerRadius="6" Padding="14" Margin="0,0,10,0">
-          <StackPanel><TextBlock Text="TOTAL" Foreground="#667085" FontSize="11"/><TextBlock x:Name="TotalText" Text="0" FontSize="16" FontWeight="SemiBold"/></StackPanel>
-        </Border>
-        <Border Background="White" CornerRadius="6" Padding="14" Margin="0,0,10,0">
-          <StackPanel><TextBlock Text="ACTIVE" Foreground="#667085" FontSize="11"/><TextBlock x:Name="ActiveText" Text="0" FontSize="16" FontWeight="SemiBold"/></StackPanel>
-        </Border>
-        <Border Background="White" CornerRadius="6" Padding="14" Margin="0,0,10,0">
-          <StackPanel><TextBlock Text="INTERVIEWS" Foreground="#667085" FontSize="11"/><TextBlock x:Name="InterviewText" Text="0" FontSize="16" FontWeight="SemiBold"/></StackPanel>
-        </Border>
-        <Border Background="White" CornerRadius="6" Padding="14">
-          <StackPanel><TextBlock Text="REJECTED" Foreground="#667085" FontSize="11"/><TextBlock x:Name="RejectedText" Text="0" FontSize="16" FontWeight="SemiBold"/></StackPanel>
-        </Border>
-      </UniformGrid>
-      <Border Grid.Row="1" Background="White" CornerRadius="6" Padding="10">
-        <DataGrid x:Name="ApplicationsGrid" AutoGenerateColumns="False" IsReadOnly="True"
-                  CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
-                  HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                  AlternatingRowBackground="#F7F9FC" RowHeight="34">
-          <DataGrid.Columns>
-            <DataGridTextColumn Header="Company" Binding="{Binding Company}" Width="1.2*"/>
-            <DataGridTextColumn Header="Job title" Binding="{Binding JobTitle}" Width="1.5*"/>
-            <DataGridTextColumn Header="Location" Binding="{Binding Location}" Width="*"/>
-            <DataGridTextColumn Header="Location check" Binding="{Binding LocationReview}" Width="105"/>
-            <DataGridTextColumn Header="Reference" Binding="{Binding Reference}" Width="110"/>
-            <DataGridTextColumn Header="Published" Binding="{Binding PublishedDateDisplay}" Width="105"/>
-            <DataGridTextColumn Header="Candidate date" Binding="{Binding CandidateDateDisplay}" Width="105"/>
-            <DataGridTemplateColumn Header="Source" Width="105">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate>
-                  <Button Content="{Binding Source}" Tag="PrimarySource" Padding="3,1"
-                          Background="Transparent" BorderThickness="0" Foreground="#1769AA"
-                          Cursor="Hand" HorizontalAlignment="Left" ToolTip="Open the archived primary-source HTML page"/>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="Secondary source" Width="125">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate>
-                  <Button Content="{Binding SourceSecondary}" Tag="SecondarySource" Padding="3,1"
-                          Background="Transparent" BorderThickness="0" Foreground="#1769AA"
-                          Cursor="Hand" HorizontalAlignment="Left" ToolTip="Open the archived secondary-source HTML page"/>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="150"/>
-          </DataGrid.Columns>
-        </DataGrid>
-      </Border>
-      <TextBlock Grid.Row="2" Text="Double-click a row to view the full job posting." Foreground="#667085" Margin="2,10,0,0"/>
-    </Grid>
-  </DockPanel>
-</Window>
-'@
-    $reader = New-Object System.Xml.XmlNodeReader ([xml]$xaml)
-    $script:Window = [Windows.Markup.XamlReader]::Load($reader)
-    $script:Grid = $script:Window.FindName('ApplicationsGrid')
+    $script:Window = & $CreateMainWindow
+    if ($null -eq $script:Window) {
+        throw 'Interface.GUI failed to create the main WPF window.'
+    }
+        $script:Grid = $script:Window.FindName('ApplicationsGrid')
 $script:Grid.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Windows.RoutedEventHandler]{
         param($sender, $eventArgs)
         $sourceButton = $eventArgs.OriginalSource
@@ -5406,7 +5329,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow
     }.GetNewClosure()
 
     RequestHandler = {
