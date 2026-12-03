@@ -4167,221 +4167,30 @@ $linkedinResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult
 						
 						
 # --------------------------------------------------
-# Custom LinkedIn association confirmation window.
-# --------------------------------------------------
 
-$associationXaml = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Confirm LinkedIn association"
-        Width="570"
-        SizeToContent="Height"
-        MinHeight="400"
-        WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize"
-        Background="#F8FAFC">
+if ($script:ShowGuiLinkedInAssociationConfirmation -isnot [scriptblock]) {
+    throw 'Interface.GUI did not provide the LinkedIn association confirmation dialog.'
+}
 
-    <Grid Margin="18">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <StackPanel Grid.Row="0">
-            <TextBlock Text="LinkedIn association"
-                       FontSize="19"
-                       FontWeight="Bold"
-                       Margin="0,0,0,12"/>
-
-            <TextBlock Text="A LinkedIn publication appears to describe the same job announcement as an existing external application."
-                       TextWrapping="Wrap"
-                       Margin="0,0,0,14"/>
-        </StackPanel>
-
-        <Border Grid.Row="1"
-                BorderBrush="#D0D5DD"
-                BorderThickness="1"
-                CornerRadius="5"
-                Padding="12"
-                Margin="0,0,0,12"
-                Background="White">
-
-            <StackPanel>
-                <TextBlock Text="EXISTING APPLICATION"
-                           FontWeight="Bold"
-                           Foreground="#344054"
-                           Margin="0,0,0,6"/>
-
-                <TextBlock x:Name="ExistingCompany" TextWrapping="Wrap"/>
-                <TextBlock x:Name="ExistingTitle" TextWrapping="Wrap"/>
-                <TextBlock x:Name="ExistingId"/>
-                <TextBlock x:Name="ExistingLocation"
-                           TextWrapping="Wrap"
-                           Margin="0,0,0,8"/>
-
-                <Separator Margin="0,4,0,8"/>
-
-                <TextBlock Text="LINKEDIN PUBLICATION"
-                           FontWeight="Bold"
-                           Foreground="#344054"
-                           Margin="0,0,0,6"/>
-
-                <TextBlock x:Name="LinkedInCompany" TextWrapping="Wrap"/>
-                <TextBlock x:Name="LinkedInTitle" TextWrapping="Wrap"/>
-                <TextBlock x:Name="LinkedInLocation"
-                           TextWrapping="Wrap"/>
-
-                <Separator Margin="0,8,0,8"/>
-
-                <TextBlock Text="EXTERNAL SOURCE"
-                           FontWeight="Bold"
-                           Foreground="#344054"
-                           Margin="0,0,0,6"/>
-
-                <TextBlock x:Name="ExternalSourceName"
-                           TextWrapping="Wrap"/>
-
-                <TextBlock x:Name="ExternalSourceUrl"
-                           TextWrapping="Wrap"
-                           Foreground="#1570EF"/>
-            </StackPanel>
-        </Border>
-
-        <Border Grid.Row="2"
-                x:Name="LocationWarningBorder"
-                BorderThickness="1"
-                CornerRadius="5"
-                Padding="12"
-                Margin="0,0,0,12"
-                Background="#FFF7ED"
-                BorderBrush="#F59E0B">
-
-            <StackPanel>
-                <TextBlock x:Name="LocationWarningTitle"
-                           FontSize="15"
-                           FontWeight="Bold"
-                           Foreground="#B45309"
-                           TextWrapping="Wrap"/>
-
-                <TextBlock x:Name="LocationWarningDetails"
-                           Foreground="#92400E"
-                           TextWrapping="Wrap"
-                           Margin="0,6,0,0"/>
-            </StackPanel>
-        </Border>
-
-        <StackPanel Grid.Row="3">
-            <TextBlock x:Name="AssociationDetails"
-                       TextWrapping="Wrap"
-                       Margin="0,0,0,14"/>
-
-            <StackPanel Orientation="Horizontal"
-                        HorizontalAlignment="Right">
-                <Button x:Name="NoButton"
-                        Content="No"
-                        Width="100"
-                        Height="32"
-                        Margin="0,0,8,0"
-                        IsCancel="True"/>
-
-                <Button x:Name="YesButton"
-                        Content="Yes"
-                        Width="120"
-                        Height="32"
-                        IsDefault="True"
-                        Background="#1570EF"
-                        Foreground="White"
-                        BorderThickness="0"/>
-            </StackPanel>
-        </StackPanel>
-    </Grid>
-</Window>
-'@
-
-$associationReader = New-Object System.Xml.XmlNodeReader ([xml]$associationXaml)
-$associationDialog = [Windows.Markup.XamlReader]::Load($associationReader)
-$associationDialog.Owner = $dialog
-$associationDialog.FontSize = 14
-
-# Existing application information.
-$associationDialog.FindName('ExistingCompany').Text = "Company: $externalCompany"
-$associationDialog.FindName('ExistingTitle').Text = "Job title: $externalJobTitle"
-$associationDialog.FindName('ExistingId').Text = "Application ID: $existingApplicationId"
-$associationDialog.FindName('ExistingLocation').Text = "Location: $externalLocation"
-
-# LinkedIn publication information.
-$associationDialog.FindName('LinkedInCompany').Text = "Company: $companyName"
-$associationDialog.FindName('LinkedInTitle').Text = "Job title: $jobTitle"
-$associationDialog.FindName('LinkedInLocation').Text = "Location: $linkedInLocation"
-
-# External source information.
 $externalSource = $externalAssociationResult.Data.ExternalSource
+$externalSourceName = if ($null -ne $externalSource) { [string]$externalSource.Source } else { '' }
+$externalSourceUrl = if ($null -ne $externalSource) { [string]$externalSource.SourceUrl } else { '' }
 
-if ($null -ne $externalSource) {
-    $associationDialog.FindName('ExternalSourceName').Text = "Source: $($externalSource.Source)"
-    $associationDialog.FindName('ExternalSourceUrl').Text = [string]$externalSource.SourceUrl
-}else {
-    $associationDialog.FindName('ExternalSourceName').Text = 'Source: Not available'
-    $associationDialog.FindName('ExternalSourceUrl').Text = ''
-}
-
-# Location comparison.
-$warningTitle = $associationDialog.FindName('LocationWarningTitle')
-$warningDetails = $associationDialog.FindName('LocationWarningDetails')
-$warningBorder = $associationDialog.FindName('LocationWarningBorder')
-
-if ($locationCoherence -eq 'Different locations') {
-	
-	$associationDialog.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString('#FFF7ED')
-    $warningTitle.Text = "⚠ WARNING: DIFFERENT LOCATIONS"
-    $warningDetails.Text = "The existing application and the LinkedIn publication indicate different cities. Check carefully before associating them."
-	$warningDetails.FontSize = 14
-	$warningDetails.FontWeight = [System.Windows.FontWeights]::SemiBold
-
-}
-elseif ($locationCoherence -eq 'Consistent') {
-
-    $warningTitle.Text = "✓ LOCATIONS MATCH"
-    $warningTitle.Foreground = [System.Windows.Media.Brushes]::DarkGreen
-
-    $warningDetails.Text = "Both publications indicate the same city."
-
-    $warningBorder.Background = [System.Windows.Media.Brushes]::Honeydew
-    $warningBorder.BorderBrush = [System.Windows.Media.Brushes]::ForestGreen
-
-}
-else {
-
-    $warningTitle.Text = "⚠ LOCATION COULD NOT BE VERIFIED"
-    $warningDetails.Text = "At least one publication does not provide a usable location. Please check manually."
-
-}
-
-$associationDialog.FindName('AssociationDetails').Text = @"
-$associationEvidenceDescription
-
-If you accept:
-- The existing application will be retained.
-- Empty Company, Location and LinkedInUrl fields will be completed.
-- The LinkedIn evidence will be linked to the existing application.
-- Both HTML archives will be preserved.
-- No second application will be created.
-
-If you decline, the LinkedIn evidence will remain pending and separate.
-"@
-
-# Button actions.
-$associationDialog.FindName('YesButton').Add_Click({
-    $associationDialog.DialogResult = $true
+$contentAssociationConfirmed = [bool](& $script:ShowGuiLinkedInAssociationConfirmation @{
+    Owner = $dialog
+    ExistingCompany = $externalCompany
+    ExistingTitle = $externalJobTitle
+    ExistingId = [string]$existingApplicationId
+    ExistingLocation = $externalLocation
+    LinkedInCompany = $companyName
+    LinkedInTitle = $jobTitle
+    LinkedInLocation = $linkedInLocation
+    ExternalSourceName = $externalSourceName
+    ExternalSourceUrl = $externalSourceUrl
+    LocationCoherence = $locationCoherence
+    EvidenceDescription = $associationEvidenceDescription
 })
 
-$associationDialog.FindName('NoButton').Add_Click({
-    $associationDialog.DialogResult = $false
-})
-
-$contentAssociationConfirmed = [bool]$associationDialog.ShowDialog()
 				}
 			}
 
@@ -4917,7 +4726,8 @@ function Start-Application {
         [Parameter()][scriptblock]$ShowStatusDialog,
         [Parameter()][scriptblock]$ShowManualEntryDialog,
         [Parameter()][scriptblock]$ShowEditApplicationDialog,
-        [Parameter()][scriptblock]$OpenArchivedHtml
+        [Parameter()][scriptblock]$OpenArchivedHtml,
+        [Parameter()][scriptblock]$ShowLinkedInAssociationConfirmation
     )
 
     if ($CreateMainWindow -isnot [scriptblock]) {
@@ -4936,6 +4746,8 @@ function Start-Application {
     $script:ShowGuiEditApplicationDialog = $ShowEditApplicationDialog
     if ($OpenArchivedHtml -isnot [scriptblock]) { throw 'Interface.GUI did not provide the archived-page opener.' }
     $script:OpenGuiArchivedHtml = $OpenArchivedHtml
+    if ($ShowLinkedInAssociationConfirmation -isnot [scriptblock]) { throw 'Interface.GUI did not provide the LinkedIn association confirmation dialog.' }
+    $script:ShowGuiLinkedInAssociationConfirmation = $ShowLinkedInAssociationConfirmation
 
     # Restore the last explicitly selected environment from EnvProdHomol.json.
     # A missing/invalid config never silently falls back to production.
@@ -5058,7 +4870,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation
     }.GetNewClosure()
 
     RequestHandler = {
