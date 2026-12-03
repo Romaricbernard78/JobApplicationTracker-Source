@@ -48,6 +48,15 @@ if (
     throw 'Association decisions and import persistence must be delegated to Core/ImportWorkflow.psm1.'
 }
 if (
+    $importWorkflowText -notmatch 'function Invoke-JatImportPreflightExtraction' -or
+    $appText -notmatch '\$script:InvokeImportPreflightExtractionCommand' -or
+    $appText -notmatch 'InvokeImportPreflightExtractionCommand -Html \$jatHtml -SourceUrl \$url' -or
+    $appText -notmatch '-PreflightAnalysisResult \$preflightAnalysisResult' -or
+    $appText -notmatch '\$preflightLinkedInData\.PartnerUrlKey'
+) {
+    throw 'LinkedIn partner URL discovery must use the Engine extraction preflight before external-page lookup.'
+}
+if (
     $importWorkflowText -notmatch 'function Invoke-JatImportAnalysis' -or
     $appText -notmatch "Invoke-JatImportAnalysis" -or
     $appText -notmatch '\$script:InvokeImportAnalysisCommand' -or
