@@ -59,6 +59,11 @@ $script:SendChromeMessageCommand = $script:EngineModule.ExportedCommands['Send-J
 if ($null -eq $script:StartEngineCommand -or $null -eq $script:SendChromeMessageCommand) {
     throw 'Engine service entry points are not available.'
 }
+$script:ImportWorkflowModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/ImportWorkflow.psm1') -Force -PassThru -ErrorAction Stop
+$script:PrepareImportCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportPreparation']
+if ($null -eq $script:PrepareImportCommand) {
+    throw 'ImportWorkflow preparation entry point is not available.'
+}
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
 $script:InvokeAnalysisJobCommand = $script:AnalysisJobModule.ExportedCommands['Invoke-JatAnalysisJob']
 if ($null -eq $script:InvokeAnalysisJobCommand) {
@@ -3353,174 +3358,56 @@ function Show-ImportDialog {
 
     & $script:ConnectGuiCancelButton -Button $cancelButton -Window $dialog
 
+    $importPreparationOperations = @{
+        GetJobTitleFromText = { param($Text) Get-JobTitleFromText $Text }.GetNewClosure()
+        GetCompanyFromText = { param($Text) Get-CompanyFromText $Text }.GetNewClosure()
+        RepairMojibake = { param($Text) Repair-Mojibake $Text }.GetNewClosure()
+        GetSingleFileMetadata = { param($Html) Get-SingleFileMetadata -Html $Html }.GetNewClosure()
+        GetCanonicalUrlFromHtml = { param($Html) Get-CanonicalUrlFromHtml $Html }.GetNewClosure()
+        GetSourceFromUrl = { param($Url) Get-SourceFromUrl $Url }.GetNewClosure()
+        GetJobPostingFromHtml = {
+            param($Html, $Url, $Source)
+            Get-JobPostingFromHtml -Html $Html -Url $Url -Source $Source
+        }.GetNewClosure()
+    }
+
     $saveImportAction = {
         try {
             $selected = $tabs.SelectedIndex
-            $url = ''
-            $source = ''
-            $method = ''
-            $company = ''
-            $title = ''
-            $location = ''
-            $reference = ''
-            $publishedDate = ''
-            $applyUrl = ''
-            $linkedInUrl = ''
-            $republished = $false
-            $clicPostuler = $false
-            $extractionWarning = ''
-            $description = ''
-            $htmlFilePath = ''
-            $jatHtml = ''
-			$jatAnalysisResult = $null
-			$linkedInContentCandidates = @()
-			$pendingLinkedInEvidence = $null
+            $jatAnalysisResult = $null
+            $linkedInContentCandidates = @()
+            $pendingLinkedInEvidence = $null
 
-            if ($selected -eq 0) {
-                if (-not $script:ImportedData) { throw 'Click Analyze before continuing.' }
-                $company = $script:ImportedData.Company
-                $title = $script:ImportedData.JobTitle
-                $location = $script:ImportedData.Location
-                $reference = $script:ImportedData.Reference
-                $publishedDate = $script:ImportedData.PublishedDate
-                $applyUrl = [string]$script:ImportedData.ApplyUrl
-                $linkedInUrl = [string]$script:ImportedData.LinkedInUrl
-                $republished = [bool]$script:ImportedData.Republished
-                $clicPostuler = [bool]$script:ImportedData.Clic_postuler
-                $extractionWarning = [string]$script:ImportedData.ExtractionWarning
-                $url = $script:ImportedUrl
-                $source = $script:ImportedData.Source
-                $description = [string]$script:ImportedHtml
-                $jatHtml = [string]$script:ImportedHtml
-                $method = 'URL'
-            } elseif ($selected -eq 1) {
-                $description = $pasteBox.Text.Trim()
-                if (-not $description) { throw 'Paste the job posting text before continuing.' }
-                $title = Get-JobTitleFromText $description
-                $company = Get-CompanyFromText $description
-                $manualUrl = $pasteUrlBox.Text.Trim()
-                if ($manualUrl) {
-                    $manualUri = $null
-                    if (-not [uri]::TryCreate($manualUrl, [UriKind]::Absolute, [ref]$manualUri) -or $manualUri.Scheme -notin @('http','https')) {
-                        throw 'The original URL must be a valid HTTP or HTTPS address.'
-                    }
-                    $url = $manualUri.AbsoluteUri
-                    $source = Get-SourceFromUrl $url
-                }
-                $method = 'Copy/paste'
-            } else {
-                if (-not (Test-Path -LiteralPath $fileBox.Text -PathType Leaf)) { throw 'Select an HTML or TXT file.' }
-                $raw = [System.IO.File]::ReadAllText($fileBox.Text, [System.Text.Encoding]::UTF8)
-                $raw = Repair-Mojibake $raw
-                $extension = [IO.Path]::GetExtension($fileBox.Text).ToLowerInvariant()
-                if ($extension -in @('.html','.htm')) {
-                    $htmlFilePath = $fileBox.Text
-                    $jatHtml = $raw
-                    $job = Get-JobPostingFromHtml $raw
-                    $singleFileMetadata = Get-SingleFileMetadata -Html $raw
-                    # The SingleFile metadata URL is authoritative for the publisher/source.
-                    # It is used only during import and is never stored in Applications.Url.
-                    $url = $singleFileMetadata.Url
-                    if (-not $url) { $url = Get-CanonicalUrlFromHtml $raw }
-                    if (-not $url -and -not [string]::IsNullOrWhiteSpace($fileUrlBox.Text)) {
-                        $manualUri = $null
-                        $manualUrl = $fileUrlBox.Text.Trim()
-                        if (-not [uri]::TryCreate($manualUrl, [UriKind]::Absolute, [ref]$manualUri) -or $manualUri.Scheme -notin @('http','https')) {
-                            throw 'The original URL must be a valid HTTP or HTTPS address.'
-                        }
-                        $url = $manualUri.AbsoluteUri
-                    }
-                    # Re-run the same JSON-LD-first extractor used by the preview.
-                    # SingleFile's original URL determines Source; canonical URL is fallback only.
-                    if ($singleFileMetadata.Url) { $source = Get-SourceFromUrl $singleFileMetadata.Url }
-                    elseif ($url) { $source = Get-SourceFromUrl $url }
-                    $job = Get-JobPostingFromHtml -Html $raw -Url $url -Source $source
-                    $description = $raw
-                    $company = [string]$job.Company
-                    $title = [string]$job.JobTitle
-                    $location = [string]$job.Location
-                    $reference = [string]$job.Reference
-                    $publishedDate = [string]$job.PublishedDate
-                    $applyUrl = [string]$job.ApplyUrl
-                    $linkedInUrl = [string]$job.LinkedInUrl
-                    $republished = [bool]$job.Republished
-                    $clicPostuler = [bool]$job.Clic_postuler
-                    $extractionWarning = [string]$job.ExtractionWarning
-                    $source = [string]$job.Source
-                } else {
-                    $description = $raw
-                    $title = Get-JobTitleFromText $raw
-                    $company = Get-CompanyFromText $raw
-                    if (-not [string]::IsNullOrWhiteSpace($fileUrlBox.Text)) {
-                        $manualUri = $null
-                        $manualUrl = $fileUrlBox.Text.Trim()
-                        if (-not [uri]::TryCreate($manualUrl, [UriKind]::Absolute, [ref]$manualUri) -or $manualUri.Scheme -notin @('http','https')) {
-                            throw 'The original URL must be a valid HTTP or HTTPS address.'
-                        }
-                        $url = $manualUri.AbsoluteUri
-                        $source = Get-SourceFromUrl $url
-                    }
-                }
-                $method = 'HTML capture / file'
+            if ($script:PrepareImportCommand -isnot [System.Management.Automation.CommandInfo]) {
+                throw 'ImportWorkflow preparation command is not available.'
             }
-            # --------------------------------------------------
-            # Prepare metadata for modular analysis only
-            # --------------------------------------------------
 
-            if (-not [string]::IsNullOrWhiteSpace($jatHtml)) {
+            $preparedImport = & $script:PrepareImportCommand -SelectedTabIndex $selected -FormData @{
+                PasteText = [string]$pasteBox.Text
+                PasteUrl = [string]$pasteUrlBox.Text
+                FilePath = [string]$fileBox.Text
+                FileUrl = [string]$fileUrlBox.Text
+            } -ImportedData $script:ImportedData -ImportedUrl ([string]$script:ImportedUrl) -ImportedHtml ([string]$script:ImportedHtml) -Operations $importPreparationOperations
 
-                $isLinkedIn = (
-                    $source -eq 'LinkedIn' -or
-                    $url -match '(?i)^https?://(?:[a-z0-9-]+\.)?linkedin\.com/'
-                )
+            $company = [string]$preparedImport.Company
+            $title = [string]$preparedImport.JobTitle
+            $location = [string]$preparedImport.Location
+            $reference = [string]$preparedImport.Reference
+            $publishedDate = [string]$preparedImport.PublishedDate
+            $applyUrl = [string]$preparedImport.ApplyUrl
+            $linkedInUrl = [string]$preparedImport.LinkedInUrl
+            $republished = [bool]$preparedImport.Republished
+            $clicPostuler = [bool]$preparedImport.Clic_postuler
+            $extractionWarning = [string]$preparedImport.ExtractionWarning
+            $url = [string]$preparedImport.Url
+            $source = [string]$preparedImport.Source
+            $method = [string]$preparedImport.Method
+            $description = [string]$preparedImport.Description
+            $htmlFilePath = [string]$preparedImport.HtmlFilePath
+            $jatHtml = [string]$preparedImport.JatHtml
+            $raw = [string]$preparedImport.Raw
+            $extension = [string]$preparedImport.Extension
 
-                $isIntervieweb = (
-                    $url -match '(?i)^https?://[a-z0-9-]+\.intervieweb\.it/'
-                )
-
-                $metadataToAdd = ''
-
-                if ($isLinkedIn) {
-
-                    if ($jatHtml -notmatch '(?i)<meta\b[^>]*\bname=["'']jat-capture-source["'']') {
-                        $metadataToAdd += '<meta name="jat-capture-source" content="linkedin">' + [Environment]::NewLine
-                    }
-
-                    if ($jatHtml -notmatch '(?i)<meta\b[^>]*\bname=["'']jat-extraction-hint["'']') {
-                        $metadataToAdd += '<meta name="jat-extraction-hint" content="linkedin">' + [Environment]::NewLine
-                    }
-                }
-
-                if ($isIntervieweb) {
-
-                    if ($jatHtml -notmatch '(?i)<meta\b[^>]*\bname=["'']jat-association-hint["'']') {
-                        $metadataToAdd += '<meta name="jat-association-hint" content="external-source">' + [Environment]::NewLine
-                    }
-
-                    if ($jatHtml -notmatch '(?i)<meta\b[^>]*\bname=["'']jat-partner-source["'']') {
-                        $metadataToAdd += '<meta name="jat-partner-source" content="intervieweb">' + [Environment]::NewLine
-                    }
-                }
-
-                if ($metadataToAdd) {
-
-                    if ($jatHtml -match '(?i)</head\s*>') {
-                        $jatHtml = [regex]::Replace(
-                            $jatHtml,
-                            '(?i)</head\s*>',
-                            [System.Text.RegularExpressions.MatchEvaluator]{
-                                param($match)
-                                $metadataToAdd + $match.Value
-                            },
-                            1
-                        )
-                    }
-                    else {
-                        $jatHtml = $metadataToAdd + $jatHtml
-                    }
-                }
-            }
-			
             $record = [pscustomobject]@{
                 Company = $company
                 JobTitle = $title
