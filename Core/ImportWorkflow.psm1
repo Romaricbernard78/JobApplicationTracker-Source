@@ -1168,6 +1168,73 @@ function Resolve-JatImportPartnerEvidence {
     }
 }
 
+function Invoke-JatImportSaveWorkflow {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$PreparedImport,
+        [Parameter(Mandatory)][object]$Record,
+        [Parameter(Mandatory)][ValidateRange(0, 2)][int]$SelectedTabIndex,
+        [Parameter()][AllowEmptyString()][string]$ImportedHtml = '',
+        [Parameter()][AllowEmptyString()][string]$JatHtml = '',
+        [Parameter(Mandatory)][string]$ProjectRoot,
+        [Parameter(Mandatory)][string]$CaptureRoot,
+        [Parameter(Mandatory)][string]$ArchiveRoot,
+        [Parameter()][AllowNull()][object]$Owner,
+        [Parameter(Mandatory)][hashtable]$Operations
+    )
+
+    $extractionWarning = [string]$PreparedImport.ExtractionWarning
+    $jobTitle = [string]$PreparedImport.JobTitle
+    $source = [string]$PreparedImport.Source
+    if (
+        -not [string]::IsNullOrWhiteSpace($extractionWarning) -or
+        [string]::IsNullOrWhiteSpace($jobTitle) -or
+        [string]::IsNullOrWhiteSpace($source) -or
+        $source -eq 'Company website'
+    ) {
+        $warningText = if (-not [string]::IsNullOrWhiteSpace($extractionWarning)) {
+            $extractionWarning
+        }
+        else {
+            'Some key announcement information could not be identified (job title or source). Please check the preview and captured page.'
+        }
+
+        $confirmed = Invoke-JatImportOperation -Operations $Operations.UI -Name 'ConfirmYesNo' -Arguments @{
+            Arguments = @(
+                "Extraction warning:`n$warningText`n`nDo you want to continue importing this capture?",
+                'Extraction warning', 'YesNo', 'Warning'
+            )
+        }
+
+        if (-not [bool]$confirmed) {
+            Invoke-JatImportOperation -Operations $Operations.UI -Name 'CloseDialog' -Arguments @{ DialogResult = $false } | Out-Null
+            return [PSCustomObject]@{
+                Status = 'Cancelled'
+                Record = $Record
+                PartnerEvidence = $null
+                Association = $null
+                ArchivedHtmlPath = ''
+                EnrichmentApplicationId = 0
+            }
+        }
+    }
+
+    $partnerEvidence = Resolve-JatImportPartnerEvidence -Source $source -SelectedTabIndex $SelectedTabIndex -Extension ([string]$PreparedImport.Extension) -Raw ([string]$PreparedImport.Raw) -ImportedHtml $ImportedHtml -JatHtml $JatHtml -Url ([string]$PreparedImport.Url) -LinkedInUrl ([string]$PreparedImport.LinkedInUrl) -ProjectRoot $ProjectRoot -Operations $Operations.PartnerEvidence
+
+    $completionOperations = @{
+        DuplicateAssessment = $Operations.DuplicateAssessment
+        Archive = $Operations.Archive
+        AnalysisContext = $Operations.AnalysisContext
+        Analysis = $Operations.Analysis
+        Association = $Operations.Association
+        UI = $Operations.UI
+    }
+
+    $completion = Invoke-JatImportCompletionWorkflow -PreparedImport $PreparedImport -Record $Record -PartnerEvidence $partnerEvidence -SelectedTabIndex $SelectedTabIndex -ImportedHtml $ImportedHtml -JatHtml $JatHtml -ProjectRoot $ProjectRoot -CaptureRoot $CaptureRoot -ArchiveRoot $ArchiveRoot -Owner $Owner -Operations $completionOperations
+    $completion | Add-Member -MemberType NoteProperty -Name PartnerEvidence -Value $partnerEvidence -Force
+    return $completion
+}
+
 function Invoke-JatImportCompletionWorkflow {
     [CmdletBinding()]
     param(
@@ -1685,6 +1752,7 @@ Export-ModuleMember -Function @(
     'Get-JatImportDuplicateAssessment',
     'Resolve-JatImportAnalysisContext',
     'Resolve-JatImportPartnerEvidence',
+    'Invoke-JatImportSaveWorkflow',
     'Invoke-JatImportCompletionWorkflow',
     'Invoke-JatImportPreflightExtraction',
     'Invoke-JatImportAnalysis',
