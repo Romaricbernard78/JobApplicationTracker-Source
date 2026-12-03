@@ -56,6 +56,9 @@ if ($guiText -notmatch 'function Set-JatImportPreview' -or $guiText -notmatch 'S
 if ($guiText -notmatch 'function Connect-JatImportFetchButton' -or $guiText -notmatch 'function Connect-JatImportTextPreview' -or $guiText -notmatch 'function Connect-JatImportBrowseButton' -or $appText -notmatch '\$script:ConnectGuiImportFetch' -or $appText -notmatch '\$script:ConnectGuiImportTextPreview' -or $appText -notmatch '\$script:ConnectGuiImportBrowse') {
     throw 'Import dialog control event wiring is not delegated to Interface.GUI.'
 }
+if ($appText -match '\$updatePreview' -or $appText -match '\$previewBox\.Text') {
+    throw 'The application host must not format or write import preview content directly.'
+}
 if ($appText -match '\$updatePreview') {
     throw 'The application host must not format import preview content directly.'
 }
