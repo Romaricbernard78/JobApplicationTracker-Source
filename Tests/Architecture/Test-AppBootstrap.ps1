@@ -72,6 +72,15 @@ if (
     throw 'Chrome capture queue must remain paused while any GUI modal dialog is open, including nested confirmation dialogs.'
 }
 if (
+    $appText -notmatch '\$script:StopChromeReception\s*=\s*\$StopChromeReception' -or
+    $appText -notmatch '-StopChromeReception \$GuiContext\.StopChromeReception' -or
+    $appText -notmatch '& \$script:StopChromeReception' -or
+    $appText -notmatch 'StopChromeReception[\s\S]{0,500}Clear-TemporaryCaptureFiles'
+) {
+    throw 'Application shutdown must stop accepting Chrome captures before inspecting and cleaning temporary files.'
+}
+
+if (
     $appText -notmatch 'function Remove-TemporaryCaptureFile' -or
     $appText -notmatch '\$candidatePath\.StartsWith\(\$captureRoot' -or
     $appText -notmatch '\$candidatePath\.StartsWith\(\$archiveRoot' -or
