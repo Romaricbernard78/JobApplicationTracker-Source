@@ -55,6 +55,10 @@ jobs:
         shell: pwsh
         run: ./Tests/Architecture/Test-ChromeExtensionIntegration.ps1
 
+      - name: Test import preparation workflow
+        shell: pwsh
+        run: ./Tests/Architecture/Test-ImportWorkflow.ps1
+
       - name: Parse application bootstrap
         shell: pwsh
         run: ./Tests/Architecture/Test-AppBootstrap.ps1
