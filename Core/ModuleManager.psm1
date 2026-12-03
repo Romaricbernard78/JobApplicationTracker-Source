@@ -36,7 +36,7 @@ function Get-JatModuleRegistry {
             $role = [string]$module['Role']
             if ($role -notin @('Master', 'Child', 'Service')) { throw "Rôle invalide pour le module '$moduleId' : '$role'." }
             if ($role -eq 'Child' -and [string]::IsNullOrWhiteSpace([string]$module['ParentId'])) { throw "Le module enfant '$moduleId' doit déclarer ParentId." }
-            if ($role -ne 'Child' -and -not [string]::IsNullOrWhiteSpace([string]$module.ParentId)) { throw "Seul un module Child peut déclarer ParentId : $moduleId." }
+            if ($role -ne 'Child' -and -not [string]::IsNullOrWhiteSpace([string]$module['ParentId'])) { throw "Seul un module Child peut déclarer ParentId : $moduleId." }
         }
     }
 
@@ -44,13 +44,13 @@ function Get-JatModuleRegistry {
         foreach ($module in $registry.Modules) {
             $moduleId = [string]$module.Id
 
-            if ([string]$module.Role -eq 'Child') {
-                $parentId = [string]$module.ParentId
+            if ([string]$module['Role'] -eq 'Child') {
+                $parentId = [string]$module['ParentId']
                 if (-not $ids.ContainsKey($parentId)) { throw "Module parent introuvable : '$parentId' (enfant : '$moduleId')." }
                 if ([string]$ids[$parentId]['Role'] -ne 'Master') { throw "Le parent '$parentId' du module '$moduleId' n'est pas un Master." }
             }
 
-            if ([string]$module.Role -eq 'Master') {
+            if ([string]$module['Role'] -eq 'Master') {
                 foreach ($childId in @($module['ChildModules'])) {
                     if ([string]::IsNullOrWhiteSpace([string]$childId)) { continue }
                     if (-not $ids.ContainsKey([string]$childId)) { throw "Module enfant déclaré mais introuvable : '$childId' (maître : '$moduleId')." }
@@ -147,7 +147,7 @@ function Get-JatChildModuleDefinitions {
 
     return @(
         $Registry.Modules |
-            Where-Object { $_.Enabled -eq $true -and [string]$_.Role -eq 'Child' -and [string]$_['ParentId'] -ieq $ParentId } |
+            Where-Object { $_.Enabled -eq $true -and [string]$_['Role'] -eq 'Child' -and [string]$_['ParentId'] -ieq $ParentId } |
             Sort-Object -Property Priority, Id
     )
 }
