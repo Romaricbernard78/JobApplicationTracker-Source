@@ -108,7 +108,8 @@ The import workflow module currently owns:
 - source preparation for URL, copy/paste and HTML/TXT imports;
 - SingleFile/canonical URL precedence and JAT capture metadata stamping;
 - normalized application-record construction and exact/potential duplicate assessment;
-- HTML archive creation, move/copy behavior, enrichment preservation, collision checks and safe temporary-file deletion;
+- HTML archive creation, move/copy behavior, enrichment preservation, collision checks (including preserving the selected source when an identical archive already exists), archive-root path containment and safe temporary-file deletion;
+- strict TEST/PRODUCTION separation for SQLite databases, archive roots and export folders; the shared Downloads capture folder is temporary ingress only;
 - LinkedIn partner-destination preflight through Master.Extraction, followed by external-source lookup and analysis-context resolution (the old HTML parser remains only as a compatibility fallback);
 - LinkedIn description-content candidate comparison through Master.Association / Association.ExternalSource. The host supplies at most 100 archived HTML candidates (maximum 50 MB total); it does not compare descriptions. The master returns candidate evidence to Core, which still requires explicit user confirmation and preserves both archives;
 - modular Engine analysis and validated record merging, while preserving legacy fallback;
