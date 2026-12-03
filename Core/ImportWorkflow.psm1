@@ -972,19 +972,21 @@ function Resolve-JatImportPartnerEvidence {
             Invoke-JatImportOperation -Operations $Operations -Name 'GetExternalLinkedInContentCandidateInputs'
         )
 
+        $invokeEngineAnalysisOperation = $Operations['InvokeEngineAnalysis']
+        $getAnalysisModuleResultOperation = $Operations['GetAnalysisModuleResult']
+        if ($invokeEngineAnalysisOperation -isnot [scriptblock] -or
+            $getAnalysisModuleResultOperation -isnot [scriptblock]) {
+            throw 'LinkedIn partner preflight requires Engine analysis and module-result operations.'
+        }
+
         $preflightOperations = @{
             InvokeEngineAnalysis = {
                 param($Parameters)
-                Invoke-JatImportOperation -Operations $Operations -Name 'InvokeEngineAnalysis' -Arguments @{
-                    Parameters = $Parameters
-                }
+                & $invokeEngineAnalysisOperation -Parameters $Parameters
             }.GetNewClosure()
             GetAnalysisModuleResult = {
                 param($AnalysisResult, $ModuleId)
-                Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
-                    AnalysisResult = $AnalysisResult
-                    ModuleId = $ModuleId
-                }
+                & $getAnalysisModuleResultOperation -AnalysisResult $AnalysisResult -ModuleId $ModuleId
             }.GetNewClosure()
         }
 
