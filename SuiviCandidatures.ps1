@@ -5180,6 +5180,14 @@ function Get-JatAnalysisModuleResult {
 }
 
 function Start-Application {
+    param(
+        [Parameter()][scriptblock]$ReceiveChromeRequest,
+        [Parameter()][scriptblock]$SubmitEngineRequest
+    )
+
+    $script:ReceiveChromeRequest = $ReceiveChromeRequest
+    $script:SubmitEngineRequest = $SubmitEngineRequest
+
     # Restore the last explicitly selected environment from EnvProdHomol.json.
     # A missing/invalid config never silently falls back to production.
     Load-AppConfig
@@ -5310,16 +5318,23 @@ $script:Grid.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Wi
 
     Refresh-Grid
 
-    # The pipe listener runs on a background .NET thread. Requests are queued and
-    # consumed on the WPF dispatcher so all UI work stays on the UI thread.
-    [JobTrackerIpc]::Start($script:PipeName)
+    # Chrome communication is owned by Engine. The GUI only consumes
+    # requests through the callback supplied by Interface.GUI.
     $script:PipeTimer = New-Object Windows.Threading.DispatcherTimer
     $script:PipeTimer.Interval = [TimeSpan]::FromMilliseconds(300)
     $script:PipeTimer.Add_Tick({
-        $message = [JobTrackerIpc]::Dequeue()
-        if ([string]::IsNullOrWhiteSpace($message)) { return }
+        $message = $null
+        if ($script:ReceiveChromeRequest -is [scriptblock]) {
+            $message = & $script:ReceiveChromeRequest
+        }
+        if ($null -eq $message) { return }
         try {
-            $request = ConvertFrom-Json -InputObject $message -ErrorAction Stop
+            if ($message -is [string]) {
+                $request = ConvertFrom-Json -InputObject $message -ErrorAction Stop
+            }
+            else {
+                $request = $message
+            }
             switch ([string]$request.action) {
                 'activate' {
                     if ($script:Window.WindowState -eq [Windows.WindowState]::Minimized) {
@@ -5360,7 +5375,6 @@ $script:Grid.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Wi
         $null = $script:Window.ShowDialog()
     } finally {
         if ($script:PipeTimer) { $script:PipeTimer.Stop() }
-        [JobTrackerIpc]::Stop()
         Clear-TemporaryCaptureFiles
     }
 }
