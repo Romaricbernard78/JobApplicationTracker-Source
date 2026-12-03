@@ -91,6 +91,15 @@ Assert-JatChromeIntegration 'Application can inspect queued Chrome capture paths
     }
 }
 
+Assert-JatChromeIntegration 'Chrome ingress can be frozen before queued captures are inspected at shutdown' {
+    if ($pipeModule -notmatch 'public static void BeginShutdown\(\)' -or
+        $pipeModule -notmatch 'function Stop-JatChromeReception' -or
+        $pipeModule -notmatch 'Accepting = false' -or
+        $pipeModule -notmatch 'status\\":\\"shutting_down') {
+        throw 'Chrome communication does not provide a synchronized shutdown gate for new capture requests.'
+    }
+}
+
 Assert-JatChromeIntegration 'Native host forwards capture JSON to the application pipe and returns its acknowledgement' {
     if ($nativeHost -notmatch 'request\["action"\]\s*=\s*"capture"' -or
         $nativeHost -notmatch 'request\["path"\]\s*=\s*capturePath' -or
