@@ -43,6 +43,9 @@ if ($guiText -notmatch 'function New-JatMainWindow' -or $guiText -notmatch 'Xaml
 if ($guiText -notmatch 'function Connect-JatMainWindow' -or $guiText -notmatch 'Add_MouseDoubleClick' -or $guiText -notmatch 'AddHandler') {
     throw 'Interface.GUI does not own the main-window event wiring.'
 }
+if ($guiText -notmatch 'function New-JatDialog' -or $guiText -notmatch "'Import'" -or $guiText -notmatch "'ManualEntry'" -or $guiText -notmatch "'EditApplication'") {
+    throw 'Interface.GUI does not own the import, manual-entry and edit dialog layouts.'
+}
 
 $appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
 if ($appText -notmatch 'CreateMainWindow') {
