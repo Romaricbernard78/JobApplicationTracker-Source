@@ -22,6 +22,7 @@ function Start-JatService {
     $guiContext = @{
         ReceiveChromeRequest = $receiveChromeRequest
         SubmitEngineRequest = $submitEngineRequest
+        PipeName = [string]$Context['PipeName']
         ProjectRoot = [string]$Context['ProjectRoot']
     }
 
