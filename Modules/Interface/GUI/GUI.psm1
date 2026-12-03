@@ -1173,6 +1173,7 @@ function Start-JatService {
     $guiContext = @{
         ReceiveChromeRequest = $receiveChromeRequest
         GetPendingChromeCapturePaths = $Context['GetPendingChromeCapturePaths']
+        StopChromeReception = $Context['StopChromeReception']
         SubmitEngineRequest = $submitEngineRequest
         CreateMainWindow = $createMainWindow
         CreateDialog = $createDialog
