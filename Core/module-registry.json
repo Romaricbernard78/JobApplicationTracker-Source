@@ -1,10 +1,26 @@
 {
-  "SchemaVersion": 1,
+  "SchemaVersion": 2,
   "Modules": [
     {
+      "Id": "Master.Extraction",
+      "Name": "Extraction master",
+      "Type": "Master",
+      "Role": "Master",
+      "Path": "Modules/Master/Extraction/Extraction.psm1",
+      "Enabled": true,
+      "Priority": 10,
+      "Dependencies": [],
+      "ChildModules": [
+        "Extraction.LinkedIn",
+        "Extraction.GenericHtml"
+      ]
+    },
+    {
       "Id": "Extraction.LinkedIn",
-      "Name": "LinkedIn",
+      "Name": "LinkedIn extraction",
       "Type": "Extraction",
+      "Role": "Child",
+      "ParentId": "Master.Extraction",
       "Path": "Modules/Extraction/LinkedIn/LinkedIn.psm1",
       "Enabled": true,
       "Priority": 10,
@@ -12,17 +28,37 @@
     },
     {
       "Id": "Extraction.GenericHtml",
-      "Name": "GenericHtml",
+      "Name": "Generic HTML extraction",
       "Type": "Extraction",
+      "Role": "Child",
+      "ParentId": "Master.Extraction",
       "Path": "Modules/Extraction/GenericHtml/GenericHtml.psm1",
       "Enabled": true,
       "Priority": 90,
       "Dependencies": []
     },
     {
+      "Id": "Master.Association",
+      "Name": "Association master",
+      "Type": "Master",
+      "Role": "Master",
+      "Path": "Modules/Master/Association/Association.psm1",
+      "Enabled": true,
+      "Priority": 20,
+      "Dependencies": [
+        "Master.Extraction"
+      ],
+      "ChildModules": [
+        "Association.ExternalSource",
+        "Association.intervieweb"
+      ]
+    },
+    {
       "Id": "Association.ExternalSource",
-      "Name": "ExternalSource",
+      "Name": "External source association",
       "Type": "Association",
+      "Role": "Child",
+      "ParentId": "Master.Association",
       "Path": "Modules/Association/ExternalSource.psm1",
       "Enabled": true,
       "Priority": 50,
@@ -30,14 +66,36 @@
     },
     {
       "Id": "Association.intervieweb",
-      "Name": "Intervieweb",
+      "Name": "Intervieweb identification",
       "Type": "Association",
+      "Role": "Child",
+      "ParentId": "Master.Association",
       "Path": "Modules/Association/Intervieweb.psm1",
       "Enabled": true,
       "Priority": 40,
       "Dependencies": [
         "Association.ExternalSource"
       ]
+    },
+    {
+      "Id": "Communication.Chrome",
+      "Name": "Chrome communication",
+      "Type": "Communication",
+      "Role": "Service",
+      "Path": "Modules/Communication/Chrome/Chrome.psm1",
+      "Enabled": true,
+      "Priority": 10,
+      "Dependencies": []
+    },
+    {
+      "Id": "Interface.GUI",
+      "Name": "Graphical interface",
+      "Type": "Interface",
+      "Role": "Service",
+      "Path": "Modules/Interface/GUI/GUI.psm1",
+      "Enabled": true,
+      "Priority": 100,
+      "Dependencies": []
     }
   ]
 }
