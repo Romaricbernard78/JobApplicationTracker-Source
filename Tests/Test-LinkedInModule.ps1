@@ -7,6 +7,7 @@ $moduleManagerPath = Join-Path $projectRoot 'Core/ModuleManager.psm1'
 $enginePath = Join-Path $projectRoot 'Core/Engine.psm1'
 $modulePath = Join-Path $projectRoot 'Modules/Extraction/LinkedIn/LinkedIn.psm1'
 $contractsPath = Join-Path $projectRoot 'Core/Contracts.psm1'
+$analysisJobPath = Join-Path $projectRoot 'Core/AnalysisJob.psm1'
 
 $passed = 0
 $failed = 0
@@ -60,6 +61,10 @@ Write-JatTestResult `
     -Condition (Test-Path -LiteralPath $contractsPath -PathType Leaf)
 
 Write-JatTestResult `
+    -Name 'AnalysisJob.psm1 exists' `
+    -Condition (Test-Path -LiteralPath $analysisJobPath -PathType Leaf)
+
+Write-JatTestResult `
     -Name 'LinkedIn.psm1 exists' `
     -Condition (Test-Path -LiteralPath $modulePath -PathType Leaf)
 
@@ -76,6 +81,7 @@ if ($failed -gt 0) {
 try {
     Import-Module -Name $moduleManagerPath -Force -ErrorAction Stop
     Import-Module -Name $enginePath -Force -ErrorAction Stop
+    Import-Module -Name $analysisJobPath -Force -ErrorAction Stop
 
     Write-JatTestResult `
         -Name 'Kernel components loaded' `
@@ -157,42 +163,25 @@ Write-JatTestResult `
     -Condition ($html.Length -gt 0)
 
 # ------------------------------------------------------------
-# 4. Build the analysis plan
-# ------------------------------------------------------------
-
-$plan = [PSCustomObject]@{
-    RequiresLegacyFallback = $false
-    Modules = @(
-        [PSCustomObject]@{
-            Id = 'Extraction.LinkedIn'
-        }
-    )
-}
-
-Write-JatTestResult `
-    -Name 'Analysis plan contains LinkedIn module' `
-    -Condition ($plan.Modules.Count -eq 1 -and $plan.Modules[0].Id -eq 'Extraction.LinkedIn')
-
-# ------------------------------------------------------------
-# 5. Execute analysis in an isolated Runspace
+# 4. Execute the current schema 2 analysis pipeline
 # ------------------------------------------------------------
 
 $analysis = $null
 
 try {
-    $analysis = Invoke-JatIsolatedAnalysis `
-        -Plan $plan `
-        -Context $context `
+    $analysis = Invoke-JatAnalysisJob `
+        -Html $html `
+        -SourceUrl $sourceUrl `
         -ProjectRoot $projectRoot
 
     Write-JatTestResult `
-        -Name 'Isolated analysis completed' `
+        -Name 'Schema 2 analysis completed through Master.Extraction' `
         -Condition ($null -ne $analysis -and $analysis.Success -eq $true) `
         -Details $(if ($null -ne $analysis) { [string]$analysis.Error } else { 'No analysis result returned.' })
 }
 catch {
     Write-JatTestResult `
-        -Name 'Isolated analysis completed' `
+        -Name 'Schema 2 analysis completed through Master.Extraction' `
         -Condition $false `
         -Details $_.Exception.Message
 }
@@ -218,7 +207,7 @@ else {
 
         Write-JatTestResult `
             -Name 'Correct module identifier' `
-            -Condition ($result.ModuleId -eq 'Extraction.LinkedIn')
+            -Condition ($result.ModuleId -eq 'Master.Extraction')
 
         Write-JatTestResult `
             -Name 'Result follows JAT contract version 1' `
@@ -232,7 +221,7 @@ else {
             -Name 'Legacy fallback remains enabled during migration' `
             -Condition ($result.NeedsLegacyFallback -eq $true)
 
-        $data = $result.Data
+        $data = $result.Data.LinkedIn
 
         # ----------------------------------------------------
         # 7. Verify extracted LinkedIn information
@@ -301,7 +290,7 @@ else {
             Select-Object -First 1
 
         Write-JatTestResult `
-            -Name 'LinkedIn module did not leak into kernel session' `
+            -Name 'LinkedIn child module did not leak into kernel session' `
             -Condition ($null -eq $kernelModule)
     }
 }
