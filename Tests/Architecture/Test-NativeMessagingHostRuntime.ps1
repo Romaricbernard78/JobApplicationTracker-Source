@@ -34,7 +34,7 @@ $testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('JatNativeHostRuntime_'
 $downloadRoot = Join-Path $testRoot 'downloads/JobApplicationTracker'
 New-Item -ItemType Directory -Path $downloadRoot -Force | Out-Null
 $hostExe = Join-Path $testRoot 'NativeMessagingHost.exe'
-$serverProcess = $null
+$state = [PSCustomObject]@{ ServerProcess = $null }
 $hostConfig = Join-Path $testRoot 'host-config.json'
 $dummyApplication = Join-Path $testRoot 'SuiviCandidatures.ps1'
 $pwshPath = (Get-Process -Id $PID).Path
@@ -136,10 +136,10 @@ finally {
         [System.IO.File]::WriteAllText($serverScript, $serverContent)
 
         $serverArguments = '-NoLogo -NoProfile -File "{0}" "{1}" "{2}" "{3}"' -f $serverScript, $pipeName, $readyPath, $receivedPath
-        $serverProcess = Start-Process -FilePath $pwshPath -ArgumentList $serverArguments -WindowStyle Hidden -PassThru
+        $state.ServerProcess = Start-Process -FilePath $pwshPath -ArgumentList $serverArguments -WindowStyle Hidden -PassThru
         $readyDeadline = (Get-Date).AddSeconds(10)
         while (-not (Test-Path -LiteralPath $readyPath) -and (Get-Date) -lt $readyDeadline) {
-            if ($serverProcess.HasExited) { throw 'Named-pipe test server exited before becoming ready.' }
+            if ($state.ServerProcess.HasExited) { throw 'Named-pipe test server exited before becoming ready.' }
             Start-Sleep -Milliseconds 100
         }
         if (-not (Test-Path -LiteralPath $readyPath)) { throw 'Named-pipe test server did not become ready.' }
@@ -150,7 +150,7 @@ finally {
         ConvertTo-NativeMessagingInputFile -Path $capturePath -Action 'capture' -OutputPath $inputPath
 
         $hostProcess = Start-Process -FilePath $hostExe -WorkingDirectory $testRoot -RedirectStandardInput $inputPath -RedirectStandardOutput $outputPath -RedirectStandardError $errorPath -NoNewWindow -Wait -PassThru
-        if (-not $serverProcess.WaitForExit(10000)) {
+        if (-not $state.ServerProcess.WaitForExit(10000)) {
             throw 'Named-pipe test server did not exit after the Native Messaging request.'
         }
 
@@ -186,8 +186,8 @@ finally {
     }
 }
 finally {
-    if ($null -ne $serverProcess -and -not $serverProcess.HasExited) {
-        try { Stop-Process -Id $serverProcess.Id -Force -ErrorAction SilentlyContinue } catch { }
+    if ($null -ne $state.ServerProcess -and -not $state.ServerProcess.HasExited) {
+        try { Stop-Process -Id $state.ServerProcess.Id -Force -ErrorAction SilentlyContinue } catch { }
     }
 
     if (Test-Path -LiteralPath $testRoot) {
