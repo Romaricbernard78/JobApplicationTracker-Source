@@ -319,24 +319,82 @@ function Get-JatModulePlan {
     # Result
     # --------------------------------------------------
 
-    $requiresLegacyFallback = (
-        $orderedModules.Count -eq 0
-    )
+    $planModules = @($orderedModules.ToArray())
+    $selectedChildIds = @()
+    $masterChildMap = [ordered]@{}
+
+    # Schema 1 keeps the historical flat execution plan.
+    # Schema 2 exposes only masters to the Engine; child selection
+    # remains explicit metadata for the master's controlled dispatcher.
+    if ($Registry.SchemaVersion -eq 2) {
+
+        $masterDefinitions = @{}
+
+        foreach ($selectedModule in $orderedModules) {
+
+            $selectedRole = [string]$selectedModule.Role
+
+            if ($selectedRole -eq 'Child') {
+
+                $childId = [string]$selectedModule.Id
+                $parentId = [string]$selectedModule.ParentId
+
+                $parentDefinition = @(
+                    $registryModules | Where-Object {
+                        [string]$_.Id -ieq $parentId -and
+                        $_.Enabled -eq $true -and
+                        [string]$_.Role -eq 'Master'
+                    }
+                ) | Select-Object -First 1
+
+                if ($null -eq $parentDefinition) {
+                    throw "Master parent missing or disabled for selected child '$childId': '$parentId'."
+                }
+
+                $masterDefinitions[$parentId] = $parentDefinition
+                $selectedChildIds += $childId
+
+                if (-not $masterChildMap.Contains($parentId)) {
+                    $masterChildMap[$parentId] = [System.Collections.Generic.List[string]]::new()
+                }
+
+                $masterChildMap[$parentId].Add($childId)
+            }
+            elseif ($selectedRole -eq 'Master') {
+                $masterDefinitions[[string]$selectedModule.Id] = $selectedModule
+            }
+        }
+
+        $planModules = @(
+            $masterDefinitions.Values | Sort-Object -Property Priority, Id
+        )
+
+        $normalizedMasterChildMap = [ordered]@{}
+        foreach ($masterId in $masterChildMap.Keys) {
+            $normalizedMasterChildMap[$masterId] = @($masterChildMap[$masterId].ToArray())
+        }
+
+        $masterChildMap = $normalizedMasterChildMap
+    }
+
+    $requiresLegacyFallback = ($planModules.Count -eq 0)
 
     if ($requiresLegacyFallback) {
-        $reasons.Add(
-            'No specialized module identified: legacy engine recommended.'
-        )
+        $reasons.Add('No specialized master module identified: legacy engine recommended.')
     }
 
     return [PSCustomObject]@{
-        Modules = @($orderedModules.ToArray())
+        Modules = @($planModules)
 
         ModuleIds = @(
-            $orderedModules | ForEach-Object {
+            $planModules | ForEach-Object {
                 [string]$_.Id
             }
         )
+
+        SelectedChildIds = @($selectedChildIds)
+
+        MasterChildMap = $masterChildMap
 
         Reasons = @($reasons.ToArray())
 
@@ -345,9 +403,3 @@ function Get-JatModulePlan {
         Metadata = $Metadata
     }
 }
-
-
-Export-ModuleMember -Function @(
-    'Get-JatHtmlMetadata'
-    'Get-JatModulePlan'
-)
