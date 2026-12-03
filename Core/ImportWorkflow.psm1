@@ -429,8 +429,10 @@ function Invoke-JatImportAnalysis {
         Write-Host "[JAT DEBUG] Current source URL: $SourceUrl"
         Write-Host "[JAT DEBUG] Secondary capture available: $(-not [string]::IsNullOrWhiteSpace($ExternalHtml))"
 
+        Write-Host "[JAT DEBUG] Analysis operation registry type: $($Operations.GetType().FullName); entries: $($Operations.Count)"
         $analysisResult = Invoke-JatImportOperation -Operations $Operations -Name 'InvokeEngineAnalysis' -Arguments @{ Parameters = $analysisParameters }
 
+        Write-Host "[JAT DEBUG] Analysis operation registry after Engine: $($Operations.GetType().FullName); entries: $($Operations.Count)"
         Write-Host "`n[JAT DEBUG] External association decision:" -ForegroundColor Cyan
         $externalAssociationResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
             AnalysisResult = $analysisResult
@@ -542,7 +544,7 @@ function Invoke-JatImportAnalysis {
         }
     }
     catch {
-        Write-Warning "[JAT Analysis] Parallel analysis failed. Legacy import will continue. $($_.Exception.Message)"
+        Write-Warning "[JAT Analysis] Parallel analysis failed. Legacy import will continue. $($_.Exception.Message) $($_.InvocationInfo.PositionMessage)"
         return [PSCustomObject]@{
             AnalysisResult = $null
             Record = $Record
