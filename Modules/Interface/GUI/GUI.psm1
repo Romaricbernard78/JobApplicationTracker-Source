@@ -97,7 +97,7 @@ function New-JatMainWindow {
 function New-JatDialog {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][ValidateSet('Import','ManualEntry','EditApplication')][string]$DialogType
+        [Parameter(Mandatory)][ValidateSet('Import','ManualEntry','EditApplication','Status')][string]$DialogType
     )
 
     $xaml = switch ($DialogType) {
@@ -202,6 +202,20 @@ function New-JatDialog {
       <Button x:Name="ManualSaveButton" Content="Save application" Width="150" IsDefault="True"/>
     </StackPanel>
   </Grid>
+</Window>
+'@ }
+        'Status' { @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Change application status" Width="390" Height="220"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
+  <StackPanel Margin="16">
+    <TextBlock Text="New status" Margin="0,0,0,6"/>
+    <ComboBox x:Name="StatusCombo" Margin="0,0,0,10"/>
+    <TextBlock x:Name="RefusalLabel" Text="If rejected: who declined?" Margin="0,0,0,6"/>
+    <ComboBox x:Name="RefusalCombo" Margin="0,0,0,12"/>
+    <Button x:Name="StatusSaveButton" Content="Save" Width="110" HorizontalAlignment="Right"/>
+  </StackPanel>
 </Window>
 '@ }
         'EditApplication' { @'
