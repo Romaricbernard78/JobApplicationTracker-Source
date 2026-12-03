@@ -63,7 +63,7 @@ try {
                 Path = 'Modules/Interface/GUI/GUI.psm1'
                 Enabled = $true
                 Priority = 100
-                Dependencies = @()
+                Dependencies = @('Communication.Chrome')
             }
         )
     }
