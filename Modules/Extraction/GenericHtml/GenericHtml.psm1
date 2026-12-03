@@ -374,6 +374,21 @@ function Get-JatGenericLocation {
             )) {
                 $value = $address[$field]
 
+                if ($value -is [System.Collections.IDictionary]) {
+                    if ($value.Contains('name')) {
+                        $value = $value['name']
+                    }
+                    elseif ($value.Contains('value')) {
+                        $value = $value['value']
+                    }
+                    elseif ($value.Contains('@value')) {
+                        $value = $value['@value']
+                    }
+                    else {
+                        $value = $null
+                    }
+                }
+
                 if ($null -ne $value -and
                     -not [string]::IsNullOrWhiteSpace([string]$value)) {
                     $parts.Add([string]$value)
