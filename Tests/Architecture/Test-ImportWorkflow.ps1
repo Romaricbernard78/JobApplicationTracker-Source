@@ -37,8 +37,7 @@ function New-TestImportOperations {
         GetSourceFromUrl = {
             param($Url)
             if ($Url -match 'linkedin\.com') { 'LinkedIn' }
-            elseif ($Url -match 'intervieweb\.it') { 'Employer website' }
-            else { 'Employer website' }
+            elseif ($Url -match 'intervieweb\.it') { 'Employer website' }else { 'Employer website' }
         }
         GetJobPostingFromHtml = {
             param($Html, $Url, $Source)
