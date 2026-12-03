@@ -98,7 +98,10 @@ Assert-JatPlannerTest -Name 'Le plan schema 2 expose les maîtres et non les enf
     if (@($script:Plan.Modules).Count -ne 2) { throw "2 maîtres attendus, $(@($script:Plan.Modules).Count) reçus." }
     if (@($script:Plan.ModuleIds) -notcontains 'Master.Extraction') { throw 'Master.Extraction absent du plan.' }
     if (@($script:Plan.ModuleIds) -notcontains 'Master.Association') { throw 'Master.Association absent du plan.' }
-    if (@($script:Plan.ModuleIds) -contains 'Extraction.LinkedIn') { throw 'Un enfant est directement exposé à l’Engine.' }
+    $plannedIds = @($script:Plan.ModuleIds)
+    if ($plannedIds -contains 'Extraction.LinkedIn') {
+        throw "Un enfant est directement exposé à l'Engine."
+    }
 }
 
 Assert-JatPlannerTest -Name 'Le plan conserve la liste des enfants sélectionnés par maître' -Test {
