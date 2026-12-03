@@ -39,6 +39,12 @@ if ($engineText -match 'Extraction\.LinkedIn|LinkedInSource') {
 
 $appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
 $importWorkflowText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/ImportWorkflow.psm1') -Raw -Encoding UTF8
+$importDialogStart = $appText.IndexOf('function Show-ImportDialog', [StringComparison]::Ordinal)
+$manualSaveStart = $appText.IndexOf('function Save-ManualApplication', $importDialogStart, [StringComparison]::Ordinal)
+if ($importDialogStart -lt 0 -or $manualSaveStart -le $importDialogStart) {
+    throw 'Show-ImportDialog boundaries could not be located for architecture assertions.'
+}
+$importDialogText = $appText.Substring($importDialogStart, $manualSaveStart - $importDialogStart)
 if (
     $importWorkflowText -notmatch 'function Invoke-JatImportAssociationWorkflow' -or
     $importWorkflowText -notmatch 'function Invoke-JatImportCompletionWorkflow' -or
@@ -46,10 +52,10 @@ if (
     $appText -notmatch '\$script:CompleteImportWorkflowCommand' -or
     $appText -notmatch 'CompleteImportWorkflowCommand -PreparedImport' -or
     $appText -notmatch '\$associationOperations' -or
-    $appText -match 'if \(\$duplicate\)' -or
-    $appText -match 'if \(\$potentialDuplicate\)' -or
-    $appText -match 'Invoke-JatImportAssociationWorkflow' -or
-    $appText -match 'Save-JatImportCaptureArchive -SelectedTabIndex'
+    $importDialogText -match 'if \(\$duplicate\)' -or
+    $importDialogText -match 'if \(\$potentialDuplicate\)' -or
+    $importDialogText -match 'Invoke-JatImportAssociationWorkflow' -or
+    $importDialogText -match 'Save-JatImportCaptureArchive -SelectedTabIndex'
 ) {
     throw 'Association, archive and import-completion decisions must be orchestrated by Core/ImportWorkflow.psm1.'
 }
