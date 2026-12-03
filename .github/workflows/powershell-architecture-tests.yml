@@ -54,6 +54,10 @@ jobs:
       - name: Test Chrome extension Native Messaging integration contract
         shell: pwsh
         run: ./Tests/Architecture/Test-ChromeExtensionIntegration.ps1
+      - name: Test compiled Native Messaging Host runtime
+        shell: pwsh
+        run: ./Tests/Architecture/Test-NativeMessagingHostRuntime.ps1
+
 
       - name: Test import preparation workflow
         shell: pwsh
