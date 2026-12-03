@@ -423,6 +423,93 @@ function Show-JatManualEntryDialog {
     $null = $dialog.ShowDialog()
 }
 
+
+function Show-JatEditApplicationDialog {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Windows.Window]$Owner,
+        [Parameter(Mandatory)][object]$Application,
+        [Parameter(Mandatory)][scriptblock]$OnSave
+    )
+
+    $dialog = New-JatDialog -DialogType 'EditApplication'
+    $dialog.Owner = $Owner
+    $dialog.FindName('EditJobTitle').Text = [string]$Application.JobTitle
+    $dialog.FindName('EditCompany').Text = [string]$Application.Company
+    $dialog.FindName('EditLocation').Text = [string]$Application.Location
+    $dialog.FindName('EditReference').Text = [string]$Application.Reference
+    $dialog.FindName('EditPublishedDate').Text = [string]$Application.PublishedDateDisplay
+    $dialog.FindName('EditSource').Text = [string]$Application.Source
+    $dialog.FindName('EditHtmlPath').Text = [string]$Application.HtmlFilePath
+
+    $candidateDate = [datetime]::Today
+    if (-not [string]::IsNullOrWhiteSpace([string]$Application.CandidateDate)) {
+        $parsedDate = [datetime]::MinValue
+        if ([datetime]::TryParse([string]$Application.CandidateDate, [ref]$parsedDate)) {
+            $candidateDate = $parsedDate.Date
+        }
+    }
+    $dialog.FindName('EditCandidateDate').SelectedDate = $candidateDate
+
+    $dialog.FindName('EditCancelButton').Add_Click({
+        $dialog.DialogResult = $false
+        $dialog.Close()
+    }.GetNewClosure())
+
+    $dialog.FindName('EditSaveButton').Add_Click({
+        try {
+            $datePicker = $dialog.FindName('EditCandidateDate')
+            $formData = [PSCustomObject]@{
+                Id = [int]$Application.Id
+                Company = $dialog.FindName('EditCompany').Text.Trim()
+                JobTitle = $dialog.FindName('EditJobTitle').Text.Trim()
+                Location = $dialog.FindName('EditLocation').Text.Trim()
+                Reference = $dialog.FindName('EditReference').Text.Trim()
+                PublishedDate = $dialog.FindName('EditPublishedDate').Text.Trim()
+                CandidateDate = if ($datePicker.SelectedDate) {
+                    ([datetime]$datePicker.SelectedDate).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+                } else { '' }
+                Source = $dialog.FindName('EditSource').Text.Trim()
+                AllowPotentialDuplicate = $false
+            }
+            $result = & $OnSave $formData
+            if ($result.Status -eq 'RequiresConfirmation') {
+                $answer = [System.Windows.MessageBox]::Show(
+                    [string]$result.Message,
+                    'Possible duplicate',
+                    'YesNo',
+                    'Warning'
+                )
+                if ($answer -ne [System.Windows.MessageBoxResult]::Yes) { return }
+                $formData.AllowPotentialDuplicate = $true
+                $result = & $OnSave $formData
+            }
+            if ($result.Status -eq 'Duplicate') {
+                [System.Windows.MessageBox]::Show(
+                    [string]$result.Message,
+                    'Duplicate application',
+                    'OK',
+                    'Warning'
+                ) | Out-Null
+                return
+            }
+            if ($result.Status -eq 'Saved') {
+                $dialog.DialogResult = $true
+                $dialog.Close()
+            }
+        } catch {
+            [System.Windows.MessageBox]::Show(
+                $_.Exception.Message,
+                'Update failed',
+                'OK',
+                'Warning'
+            ) | Out-Null
+        }
+    }.GetNewClosure())
+
+    $null = $dialog.ShowDialog()
+}
+
 function Start-JatService {
     [CmdletBinding()]
     param([Parameter()][hashtable]$Context = @{})
@@ -456,6 +543,7 @@ function Start-JatService {
     $connectMainWindowCommand = Get-Command -Name 'Connect-JatMainWindow' -CommandType Function -ErrorAction Stop
     $showStatusDialogCommand = Get-Command -Name 'Show-JatStatusDialog' -CommandType Function -ErrorAction Stop
     $showManualEntryDialogCommand = Get-Command -Name 'Show-JatManualEntryDialog' -CommandType Function -ErrorAction Stop
+    $showEditApplicationDialogCommand = Get-Command -Name 'Show-JatEditApplicationDialog' -CommandType Function -ErrorAction Stop
     $connectMainWindow = {
         param([System.Windows.Window]$Window, [hashtable]$Handlers)
         & $connectMainWindowCommand -Window $Window -Handlers $Handlers
@@ -471,6 +559,11 @@ function Start-JatService {
         & $showManualEntryDialogCommand -Owner $Owner -SavedPagesPath $SavedPagesPath -OnSave $OnSave
     }.GetNewClosure()
 
+    $showEditApplicationDialog = {
+        param([System.Windows.Window]$Owner, [object]$Application, [scriptblock]$OnSave)
+        & $showEditApplicationDialogCommand -Owner $Owner -Application $Application -OnSave $OnSave
+    }.GetNewClosure()
+
     $guiContext = @{
         ReceiveChromeRequest = $receiveChromeRequest
         SubmitEngineRequest = $submitEngineRequest
@@ -479,6 +572,7 @@ function Start-JatService {
         ConnectMainWindow = $connectMainWindow
         ShowStatusDialog = $showStatusDialog
         ShowManualEntryDialog = $showManualEntryDialog
+        ShowEditApplicationDialog = $showEditApplicationDialog
         PipeName = [string]$Context['PipeName']
         ProjectRoot = [string]$Context['ProjectRoot']
     }
@@ -635,5 +729,6 @@ Export-ModuleMember -Function @(
     'New-JatDialog',
     'Connect-JatMainWindow',
     'Show-JatStatusDialog',
-    'Show-JatManualEntryDialog'
+    'Show-JatManualEntryDialog',
+    'Show-JatEditApplicationDialog'
 )
