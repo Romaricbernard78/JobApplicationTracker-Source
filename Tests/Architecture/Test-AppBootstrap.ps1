@@ -242,6 +242,15 @@ if (
 ) {
     throw 'Chrome capture queue must remain paused while any GUI modal dialog is open, including nested confirmation dialogs.'
 }
+$messageBoxStart = $guiText.IndexOf('function Show-JatMessageBox', [StringComparison]::Ordinal)
+$messageBoxEnd = $guiText.IndexOf('function ', $messageBoxStart + 10, [StringComparison]::Ordinal)
+if ($messageBoxStart -lt 0 -or $messageBoxEnd -le $messageBoxStart) {
+    throw 'GUI message box presenter could not be located.'
+}
+$messageBoxText = $guiText.Substring($messageBoxStart, $messageBoxEnd - $messageBoxStart)
+if (-not $messageBoxText.Contains('Enter-JatGuiModalScope') -or -not $messageBoxText.Contains('Exit-JatGuiModalScope')) {
+    throw 'Message boxes must participate in the GUI modal-depth gate so Chrome captures remain queued.'
+}
 if (
     $guiText -notmatch 'if \(-not \(& \$CanProcess\)\) \{ return \}' -or
     $appText -notmatch '\$canProcessChromeRequest\s*=\s*\{\s*return \(-not \$script:ImportDialogActive\)' -or
