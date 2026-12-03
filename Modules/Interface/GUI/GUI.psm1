@@ -408,6 +408,7 @@ function Connect-JatMainWindow {
         param([ValidateSet('PRODUCTION','TEST')][string]$Environment)
         $badge = $Window.FindName('EnvironmentBadge')
         $badgeText = $Window.FindName('EnvironmentBadgeText')
+        $badgeText.FontSize = 18
         $switchButton = $controls['SwitchDatabaseButton']
         $deleteTestButton = $controls['DeleteSelectedTestButton']
         $header = $Window.FindName('HeaderBorder')
