@@ -40,6 +40,15 @@ if ($engineText -match 'Extraction\.LinkedIn|LinkedInSource') {
 $appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
 $importWorkflowText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/ImportWorkflow.psm1') -Raw -Encoding UTF8
 if (
+    $importWorkflowText -notmatch 'function Save-JatImportCaptureArchive' -or
+    $appText -notmatch "Save-JatImportCaptureArchive" -or
+    $appText -notmatch '\$script:SaveImportCaptureArchiveCommand' -or
+    $appText -notmatch '\$getArchivePath = \{' -or
+    $appText -notmatch 'SaveImportCaptureArchiveCommand -SelectedTabIndex'
+) {
+    throw 'Import archive creation, move, copy and collision handling must be delegated to Core/ImportWorkflow.psm1.'
+}
+if (
     $importWorkflowText -notmatch 'function Invoke-JatImportPreparation' -or
     $importWorkflowText -notmatch 'function Add-JatImportCaptureMetadata' -or
     $appText -notmatch 'Core/ImportWorkflow\.psm1' -or
