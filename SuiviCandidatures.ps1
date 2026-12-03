@@ -9,7 +9,7 @@ function Show-AppMessage {
     }
 
     switch ($Arguments.Count) {
-        1 { return Show-AppMessage -Arguments @([string]$Arguments[0]) }
+        1 { return [System.Windows.MessageBox]::Show([string]$Arguments[0]) }
         2 { return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1]) }
         3 {
             $buttons = [System.Windows.MessageBoxButton][Enum]::Parse([System.Windows.MessageBoxButton], [string]$Arguments[2])
@@ -29,6 +29,7 @@ function Show-AppMessage {
         default { throw "Unsupported MessageBox argument count: $($Arguments.Count)." }
     }
 }
+
 
 <#
 .SYNOPSIS
@@ -200,7 +201,7 @@ function Save-AppConfig {
 
 function Load-AppConfig {
     if (-not (Test-Path -LiteralPath $script:ConfigPath -PathType Leaf)) {
-        $choice = [System.Windows.MessageBox]::Show(
+        $choice = Show-AppMessage -Arguments @(
             "Le fichier de configuration est absent :`n$($script:ConfigPath)`n`nOui : démarrer en PRODUCTION`nNon : démarrer en TEST`nAnnuler : quitter sans ouvrir de base.",
             'Initialisation de la configuration', 'YesNoCancel', 'Warning'
         )
@@ -339,7 +340,7 @@ function Switch-DatabaseEnvironment {
     if ($previousEnvironment -eq 'PRODUCTION') {
         $targetEnvironment = 'TEST'
         $targetPath = $script:TestDbPath
-        $confirmation = [System.Windows.MessageBox]::Show(
+        $confirmation = Show-AppMessage -Arguments @(
             "Basculer vers la base de TEST ?`n`nLes ajouts, modifications et suppressions concerneront uniquement la base de test.",
             'Confirmation - mode TEST', 'YesNo', 'Warning'
         )
@@ -347,10 +348,10 @@ function Switch-DatabaseEnvironment {
         $targetEnvironment = 'PRODUCTION'
         $targetPath = $script:ProductionDbPath
         if (-not (Test-Path -LiteralPath $targetPath -PathType Leaf)) {
-            [System.Windows.MessageBox]::Show("La base de production est introuvable :`n$targetPath`n`nBasculement annulé.", 'Production indisponible', 'OK', 'Error') | Out-Null
+            Show-AppMessage -Arguments @("La base de production est introuvable :`n$targetPath`n`nBasculement annulé.", 'Production indisponible', 'OK', 'Error') | Out-Null
             return
         }
-        $confirmation = [System.Windows.MessageBox]::Show(
+        $confirmation = Show-AppMessage -Arguments @(
             "Revenir à la base de PRODUCTION ?`n`nToutes les prochaines opérations modifieront les candidatures réelles.",
             'Confirmation - mode PRODUCTION', 'YesNo', 'Warning'
         )
@@ -375,7 +376,7 @@ function Switch-DatabaseEnvironment {
         $script:DatabaseEnvironment = $previousEnvironment
         $script:SavedPostingsPath = $previousArchivePath
         Update-EnvironmentVisuals
-        [System.Windows.MessageBox]::Show("Impossible de basculer de base. L'environnement précédent est conservé et config.json n'a pas été modifié :`n$($_.Exception.Message)", 'Database switch failed', 'OK', 'Error') | Out-Null
+        Show-AppMessage -Arguments @("Impossible de basculer de base. L'environnement précédent est conservé et config.json n'a pas été modifié :`n$($_.Exception.Message)", 'Database switch failed', 'OK', 'Error') | Out-Null
     }
 }
 
@@ -2894,7 +2895,7 @@ function Remove-SelectedTestApplication {
     # Hard safety boundary: this action is available only against the dedicated TEST database.
     if ($script:DatabaseEnvironment -ne 'TEST' -or
         [System.IO.Path]::GetFullPath($script:DbPath) -ne [System.IO.Path]::GetFullPath($script:TestDbPath)) {
-        [System.Windows.MessageBox]::Show(
+        Show-AppMessage -Arguments @(
             'Deletion is available only in TEST mode. No data has been changed.',
             'TEST mode required', 'OK', 'Warning'
         ) | Out-Null
@@ -2903,14 +2904,14 @@ function Remove-SelectedTestApplication {
 
     $selected = $script:Grid.SelectedItem
     if (-not $selected) {
-        [System.Windows.MessageBox]::Show('Select a test row to delete.', 'No row selected', 'OK', 'Information') | Out-Null
+        Show-AppMessage -Arguments @('Select a test row to delete.', 'No row selected', 'OK', 'Information') | Out-Null
         return
     }
 
     $id = [int]$selected.Id
     $title = [string]$selected.JobTitle
     $company = [string]$selected.Company
-    $confirmation = [System.Windows.MessageBox]::Show(
+    $confirmation = Show-AppMessage -Arguments @(
         "Delete this row from the TEST database?`n`n$title`n$company`n`nOnly the TEST database row and its linked-source records will be deleted. Archived HTML files will be kept.",
         'Confirm TEST deletion', 'YesNo', 'Warning'
     )
@@ -2926,13 +2927,13 @@ DELETE FROM Applications WHERE Id = @id;
 COMMIT;
 '@ -Parameters @{ id = $id } | Out-Null
         Refresh-Grid
-        [System.Windows.MessageBox]::Show(
+        Show-AppMessage -Arguments @(
             'The selected row has been deleted from the TEST database. Archived HTML files were preserved.',
             'TEST row deleted', 'OK', 'Information'
         ) | Out-Null
     } catch {
         try { Invoke-DbQuery -Query 'ROLLBACK;' | Out-Null } catch { }
-        [System.Windows.MessageBox]::Show(
+        Show-AppMessage -Arguments @(
             "The TEST row could not be deleted:`n$($_.Exception.Message)",
             'Deletion failed', 'OK', 'Error'
         ) | Out-Null
@@ -3491,7 +3492,7 @@ function Show-ImportDialog {
 
             if ($extractionWarning -or [string]::IsNullOrWhiteSpace($title) -or [string]::IsNullOrWhiteSpace($source) -or $source -eq 'Company website') {
                 $warningText = if ($extractionWarning) { $extractionWarning } else { 'Some key announcement information could not be identified (job title or source). Please check the preview and captured page.' }
-                $answer = [System.Windows.MessageBox]::Show(
+                $answer = Show-AppMessage -Arguments @(
                     "Extraction warning:`n$warningText`n`nDo you want to continue importing this capture?",
                     'Extraction warning', 'YesNo', 'Warning'
                 )
@@ -3541,7 +3542,7 @@ function Show-ImportDialog {
                         Remove-Item -LiteralPath $candidatePath -Force
                     }
                 }
-                [System.Windows.MessageBox]::Show(
+                Show-AppMessage -Arguments @(
                     'This application already exists. Import cancelled. The new capture file has been deleted when applicable.',
                     'Duplicate application', 'OK', 'Information'
                 ) | Out-Null
@@ -3560,7 +3561,7 @@ function Show-ImportDialog {
 			}
 
 			if ($potentialDuplicate) {
-				$answer = [System.Windows.MessageBox]::Show(
+				$answer = Show-AppMessage -Arguments @(
 					"A record with the same job title and source already exists (ID $($potentialDuplicate.Id)), but some identifying fields are incomplete. Do you want to enrich this existing application instead of creating a new one?",
 					'Possible duplicate', 'YesNo', 'Warning'
 				)
@@ -4052,12 +4053,12 @@ $linkedinResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult
             if ($isFranceTravailPartner) {
                 Save-FranceTravailPartnerEvidence -Evidence $ftPartnerEvidence -FranceTravailUrl $url -ArchivedHtmlPath $htmlFilePath -Application $existingHellowork
                 if ($existingHellowork) {
-                    [System.Windows.MessageBox]::Show(
+                    Show-AppMessage -Arguments @(
                         "France Travail publication linked to the existing Hellowork application (ID $($existingHellowork.Id)). No second application was created.",
                         'Publication linked', 'OK', 'Information'
                     ) | Out-Null
                 } else {
-                    [System.Windows.MessageBox]::Show(
+                    Show-AppMessage -Arguments @(
                         'France Travail capture archived as a pending Hellowork association. No application was created. When the matching Hellowork capture is imported, the association will be completed automatically.',
                         'Association pending', 'OK', 'Information'
                     ) | Out-Null
@@ -4238,7 +4239,7 @@ $contentAssociationConfirmed = [bool](& $script:ShowGuiLinkedInAssociationConfir
 						-LinkedInData $linkedinData `
 						-LinkedInUrlFallback ([string]$linkedInExternalEvidence.LinkedInUrl)
 
-					[System.Windows.MessageBox]::Show(
+					Show-AppMessage -Arguments @(
 						"LinkedIn evidence successfully associated with existing application ID $existingApplicationId.`n`nBoth HTML archives have been preserved.",
 						'Association completed',
 						'OK',
@@ -4251,7 +4252,7 @@ $contentAssociationConfirmed = [bool](& $script:ShowGuiLinkedInAssociationConfir
 						"[JAT Association] LinkedIn content association failed: $($_.Exception.Message)"
 					)
 
-					[System.Windows.MessageBox]::Show(
+					Show-AppMessage -Arguments @(
 						"The LinkedIn evidence was archived, but its association could not be completed.`n`n$($_.Exception.Message)",
 						'Association failed',
 						'OK',
@@ -4261,7 +4262,7 @@ $contentAssociationConfirmed = [bool](& $script:ShowGuiLinkedInAssociationConfir
 			}
 			elseif ($null -ne $contentCandidate -and $isValidContentCandidate) {
 
-				[System.Windows.MessageBox]::Show(
+				Show-AppMessage -Arguments @(
 					'The LinkedIn evidence has been archived as pending. The existing application has not been modified.',
 					'Association declined',
 					'OK',
@@ -4270,7 +4271,7 @@ $contentAssociationConfirmed = [bool](& $script:ShowGuiLinkedInAssociationConfir
 			}
 			elseif ($existingExternalApplication) {
 
-				[System.Windows.MessageBox]::Show(
+				Show-AppMessage -Arguments @(
 					"LinkedIn publication linked to the existing external application (ID $($existingExternalApplication.Id)). No second application was created; both HTML archives are retained.",
 					'Publication linked',
 					'OK',
@@ -4279,7 +4280,7 @@ $contentAssociationConfirmed = [bool](& $script:ShowGuiLinkedInAssociationConfir
 			}
 			else {
 
-				[System.Windows.MessageBox]::Show(
+				Show-AppMessage -Arguments @(
 					'LinkedIn capture archived as a pending external association. No application was created.',
 					'Association pending',
 					'OK',
@@ -4295,7 +4296,7 @@ $contentAssociationConfirmed = [bool](& $script:ShowGuiLinkedInAssociationConfir
                     -ApplicationId $enrichmentApplicationId `
                     -Data $record
 
-                [System.Windows.MessageBox]::Show(
+                Show-AppMessage -Arguments @(
                     "Existing application ID $enrichmentApplicationId successfully enriched.`n`nExisting information and the original HTML archive have been preserved. No new application was created.",
                     'Application enriched',
                     'OK',
@@ -4386,7 +4387,7 @@ If you accept:
 If you decline, the application and LinkedIn evidence will remain separate.
 "@
 
-                $answer = [System.Windows.MessageBox]::Show(
+                $answer = Show-AppMessage -Arguments @(
                     $confirmationMessage,
                     'Confirm LinkedIn association',
                     'YesNo',
@@ -4403,7 +4404,7 @@ If you decline, the application and LinkedIn evidence will remain separate.
                             -LinkedInUrlFallback ([string]$contentCandidate.SecondaryUrl)
 
                         if ($associationResult.Success) {
-                            [System.Windows.MessageBox]::Show(
+                            Show-AppMessage -Arguments @(
                                 "LinkedIn evidence successfully associated with application ID $newApplicationId.",
                                 'Association completed',
                                 'OK',
@@ -4416,7 +4417,7 @@ If you decline, the application and LinkedIn evidence will remain separate.
                             "[JAT Association] LinkedIn content association failed: $($_.Exception.Message)"
                         )
 
-                        [System.Windows.MessageBox]::Show(
+                        Show-AppMessage -Arguments @(
                             "The application was created, but the LinkedIn association could not be completed.`n`n$($_.Exception.Message)",
                             'Association failed',
                             'OK',
@@ -4437,7 +4438,7 @@ If you decline, the application and LinkedIn evidence will remain separate.
                 -HelloworkUrl $url
 
             if ($linkedCount -gt 0) {
-                [System.Windows.MessageBox]::Show(
+                Show-AppMessage -Arguments @(
                     "$linkedCount pending France Travail publication(s) linked to this Hellowork application.",
                     'Publications linked',
                     'OK',
@@ -4452,7 +4453,7 @@ If you decline, the application and LinkedIn evidence will remain separate.
             $dialog.DialogResult = $true
             $dialog.Close()
         } catch {
-            [System.Windows.MessageBox]::Show($_.Exception.Message, 'Import failed', 'OK', 'Warning') | Out-Null
+            Show-AppMessage -Arguments @($_.Exception.Message, 'Import failed', 'OK', 'Warning') | Out-Null
         }
     }.GetNewClosure()
     & $script:ConnectGuiImportSave -Button $saveButton -OnSave $saveImportAction
@@ -4597,7 +4598,7 @@ function Save-EditedApplication {
 function Show-EditApplicationDialog {
     $selected = $script:Grid.SelectedItem
     if (-not $selected) {
-        [System.Windows.MessageBox]::Show('Select an application to edit.', 'No application selected', 'OK', 'Information') | Out-Null
+        Show-AppMessage -Arguments @('Select an application to edit.', 'No application selected', 'OK', 'Information') | Out-Null
         return
     }
 
@@ -4635,16 +4636,16 @@ function Export-ToExcel {
             @{Name='CandidateDate';Expression={ ConvertTo-FrenchDisplayDate ([string]$_.CandidateDate) }},
             Source, Status, RefusalBy, ImportMethod
         $exportRows | Export-Excel -Path $path -WorksheetName 'Applications' -AutoSize -AutoFilter -FreezeTopRow -BoldTopRow -TableName 'Applications'
-        [System.Windows.MessageBox]::Show("Export completed:`n$path", 'Excel export', 'OK', 'Information') | Out-Null
+        Show-AppMessage -Arguments @("Export completed:`n$path", 'Excel export', 'OK', 'Information') | Out-Null
     } catch {
-        [System.Windows.MessageBox]::Show($_.Exception.Message, 'Excel export', 'OK', 'Warning') | Out-Null
+        Show-AppMessage -Arguments @($_.Exception.Message, 'Excel export', 'OK', 'Warning') | Out-Null
     }
 }
 
 function Show-StatusDialog {
     $selected = $script:Grid.SelectedItem
     if (-not $selected) {
-        [System.Windows.MessageBox]::Show('Select an application in the table first.', 'Change status', 'OK', 'Information') | Out-Null
+        Show-AppMessage -Arguments @('Select an application in the table first.', 'Change status', 'OK', 'Information') | Out-Null
         return
     }
 
@@ -4884,7 +4885,7 @@ function Start-Application {
                 }
             }
         } catch {
-            [System.Windows.MessageBox]::Show($_.Exception.Message, 'Chrome capture request', 'OK', 'Warning') | Out-Null
+            Show-AppMessage -Arguments @($_.Exception.Message, 'Chrome capture request', 'OK', 'Warning') | Out-Null
         }
     })
     $script:PipeTimer.Start()
@@ -4935,7 +4936,7 @@ try {
         if ([string]::IsNullOrWhiteSpace($message)) {
             $message = (@($engineResult.Diagnostics) -join [Environment]::NewLine)
         }
-        [System.Windows.MessageBox]::Show($message, 'Job Tracker startup failed', 'OK', 'Error') | Out-Null
+        Show-AppMessage -Arguments @($message, 'Job Tracker startup failed', 'OK', 'Error') | Out-Null
     }
 } finally {
     if ($script:OwnsInstanceMutex -and $script:InstanceMutex) {
