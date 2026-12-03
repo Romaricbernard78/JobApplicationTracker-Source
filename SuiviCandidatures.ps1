@@ -4937,39 +4937,17 @@ function Show-StatusDialog {
     }
 
     $statuses = @('To review','Applied','Awaiting response','Interview','Rejected','Accepted')
-    $statusWindow = New-Object Windows.Window
+    $statusWindow = & $script:CreateDialog -DialogType 'Status'
     $statusWindow.Title = "Change status - $($selected.Company)"
-    $statusWindow.Width = 390
-    $statusWindow.Height = 220
-    $statusWindow.WindowStartupLocation = 'CenterOwner'
     $statusWindow.Owner = $script:Window
-
-    $panel = New-Object Windows.Controls.StackPanel
-    $panel.Margin = '16'
-    $label = New-Object Windows.Controls.TextBlock
-    $label.Text = 'New status'
-    $label.Margin = '0,0,0,6'
-    $combo = New-Object Windows.Controls.ComboBox
-    $combo.ItemsSource = $statuses
+    $combo = $statusWindow.FindName('StatusCombo')
+    $reasonLabel = $statusWindow.FindName('RefusalLabel')
+    $reason = $statusWindow.FindName('RefusalCombo')
+    $button = $statusWindow.FindName('StatusSaveButton')
+    $combo.ItemsSource = @('To review','Applied','Awaiting response','Interview','Rejected','Accepted')
     $combo.SelectedItem = $selected.Status
-    $combo.Margin = '0,0,0,10'
-    $reasonLabel = New-Object Windows.Controls.TextBlock
-    $reasonLabel.Text = 'If rejected: who declined?'
-    $reasonLabel.Margin = '0,0,0,6'
-    $reason = New-Object Windows.Controls.ComboBox
     $reason.ItemsSource = @('Recruiter','Candidate')
     $reason.SelectedItem = $selected.RefusalBy
-    $reason.Margin = '0,0,0,12'
-    $button = New-Object Windows.Controls.Button
-    $button.Content = 'Save'
-    $button.Width = 110
-    $button.HorizontalAlignment = 'Right'
-    $panel.Children.Add($label) | Out-Null
-    $panel.Children.Add($combo) | Out-Null
-    $panel.Children.Add($reasonLabel) | Out-Null
-    $panel.Children.Add($reason) | Out-Null
-    $panel.Children.Add($button) | Out-Null
-    $statusWindow.Content = $panel
 
     $combo.Add_SelectionChanged({
         $reason.IsEnabled = ($combo.SelectedItem -eq 'Rejected')
