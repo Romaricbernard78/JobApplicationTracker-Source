@@ -381,6 +381,412 @@ function Invoke-JatImportPreparation {
     }
 }
 
+function ConvertTo-JatImportCityKey {
+    [CmdletBinding()]
+    param([AllowNull()][string]$City)
+
+    if ([string]::IsNullOrWhiteSpace($City)) {
+        return ''
+    }
+
+    $normalized = $City.Trim().ToLowerInvariant().Normalize([System.Text.NormalizationForm]::FormD)
+    return [regex]::Replace($normalized, '\p{Mn}', '')
+}
+
+function Invoke-JatImportAssociationWorkflow {
+    [CmdletBinding()]
+    param(
+        [Parameter()][switch]$IsFranceTravailPartner,
+        [Parameter()][AllowNull()][object]$FranceTravailEvidence,
+        [Parameter()][AllowNull()][object]$ExistingHellowork,
+        [Parameter()][AllowNull()][object]$LinkedInExternalEvidence,
+        [Parameter()][AllowNull()][object]$ExistingExternalApplication,
+        [Parameter()][object[]]$LinkedInContentCandidates = @(),
+        [Parameter()][AllowNull()][object]$PendingLinkedInEvidence,
+        [Parameter()][AllowNull()][object]$AnalysisResult,
+        [Parameter()][switch]$IsLinkedInExternalPartner,
+        [Parameter()][int]$EnrichmentApplicationId = 0,
+        [Parameter(Mandatory)][object]$Record,
+        [Parameter()][AllowEmptyString()][string]$Source = '',
+        [Parameter()][AllowEmptyString()][string]$Url = '',
+        [Parameter()][AllowEmptyString()][string]$ArchivedHtmlPath = '',
+        [Parameter()][AllowNull()][object]$Owner,
+        [Parameter(Mandatory)][hashtable]$Operations
+    )
+
+    $applicationId = 0
+    $associationStatus = 'None'
+
+    if ($IsFranceTravailPartner) {
+        Invoke-JatImportOperation -Operations $Operations -Name 'SaveFranceTravailPartnerEvidence' -Arguments @{
+            Evidence = $FranceTravailEvidence
+            FranceTravailUrl = $Url
+            ArchivedHtmlPath = $ArchivedHtmlPath
+            Application = $ExistingHellowork
+        } | Out-Null
+
+        if ($ExistingHellowork) {
+            Invoke-JatImportOperation -Operations $Operations -Name 'ShowMessage' -Arguments @{
+                Arguments = @(
+                    "France Travail publication linked to the existing Hellowork application (ID $($ExistingHellowork.Id)). No second application was created.",
+                    'Publication linked', 'OK', 'Information'
+                )
+            } | Out-Null
+            $associationStatus = 'FranceTravailLinked'
+        }
+        else {
+            Invoke-JatImportOperation -Operations $Operations -Name 'ShowMessage' -Arguments @{
+                Arguments = @(
+                    'France Travail capture archived as a pending Hellowork association. No application was created. When the matching Hellowork capture is imported, the association will be completed automatically.',
+                    'Association pending', 'OK', 'Information'
+                )
+            } | Out-Null
+            $associationStatus = 'FranceTravailPending'
+        }
+
+        return [PSCustomObject]@{
+            ApplicationId = 0
+            AssociationStatus = $associationStatus
+            ApplicationSaved = $false
+        }
+    }
+
+    if ($IsLinkedInExternalPartner) {
+        $contentCandidate = $null
+        $linkedinData = $null
+        $contentAssociationConfirmed = $false
+        $linkedinResult = $null
+        $externalAssociationResult = $null
+        $associationDecision = ''
+
+        if ($null -ne $AnalysisResult) {
+            $linkedinResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
+                AnalysisResult = $AnalysisResult
+                ModuleId = 'Extraction.LinkedIn'
+            }
+            $externalAssociationResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
+                AnalysisResult = $AnalysisResult
+                ModuleId = 'Association.ExternalSource'
+            }
+            if ($null -ne $externalAssociationResult) {
+                $associationDecision = [string]$externalAssociationResult.Data.Decision
+            }
+        }
+
+        if (
+            $associationDecision -eq 'ExplicitExternalMatch' -and
+            $null -ne $ExistingExternalApplication -and
+            [int]$ExistingExternalApplication.Id -gt 0
+        ) {
+            $contentCandidate = [PSCustomObject]@{
+                ApplicationId = [int]$ExistingExternalApplication.Id
+                Company = [string]$ExistingExternalApplication.Company
+                JobTitle = [string]$ExistingExternalApplication.JobTitle
+                Location = [string]$ExistingExternalApplication.Location
+                CommonPassages = @()
+            }
+        }
+        elseif (
+            $associationDecision -eq 'ContentMatchCandidate' -and
+            @($LinkedInContentCandidates).Count -eq 1
+        ) {
+            $contentCandidate = @($LinkedInContentCandidates)[0]
+        }
+
+        $isValidContentCandidate = (
+            $null -ne $contentCandidate -and
+            [int]$contentCandidate.ApplicationId -gt 0 -and
+            $null -ne $linkedinResult -and
+            $null -ne $externalAssociationResult
+        )
+
+        if ($isValidContentCandidate) {
+            $linkedinData = $linkedinResult.Data
+            $companyName = [string]$linkedinData.Company
+            $jobTitle = [string]$linkedinData.JobTitle
+            $externalCompany = [string]$contentCandidate.Company
+            $externalJobTitle = [string]$contentCandidate.JobTitle
+
+            if ($associationDecision -eq 'ExplicitExternalMatch') {
+                $associationEvidenceDescription = 'Exact external URL match confirmed.'
+            }
+            else {
+                $passageCount = @($contentCandidate.CommonPassages).Count
+                $associationEvidenceDescription = "Common passages found: $passageCount"
+            }
+
+            $existingApplicationId = [int]$contentCandidate.ApplicationId
+            $linkedInLocation = [string]$linkedinData.Location
+            $externalLocation = [string]$contentCandidate.Location
+            $linkedInCity = ($linkedInLocation -split ',')[0].Trim()
+            $externalCity = ($externalLocation -split ',')[0].Trim()
+            $normalizedLinkedInCity = ConvertTo-JatImportCityKey -City $linkedInCity
+            $normalizedExternalCity = ConvertTo-JatImportCityKey -City $externalCity
+
+            if (-not $normalizedLinkedInCity -or -not $normalizedExternalCity) {
+                $locationCoherence = 'Unknown - location unavailable'
+            }
+            elseif ($normalizedLinkedInCity -eq $normalizedExternalCity) {
+                $locationCoherence = 'Consistent'
+            }
+            else {
+                $locationCoherence = 'Different locations'
+            }
+
+            $externalSource = $externalAssociationResult.Data.ExternalSource
+            $externalSourceName = if ($null -ne $externalSource) { [string]$externalSource.Source } else { '' }
+            $externalSourceUrl = if ($null -ne $externalSource) { [string]$externalSource.SourceUrl } else { '' }
+
+            $confirmationParameters = @{
+                Owner = $Owner
+                ExistingCompany = $externalCompany
+                ExistingTitle = $externalJobTitle
+                ExistingId = [string]$existingApplicationId
+                ExistingLocation = $externalLocation
+                LinkedInCompany = $companyName
+                LinkedInTitle = $jobTitle
+                LinkedInLocation = $linkedInLocation
+                ExternalSourceName = $externalSourceName
+                ExternalSourceUrl = $externalSourceUrl
+                LocationCoherence = $locationCoherence
+                EvidenceDescription = $associationEvidenceDescription
+            }
+            $contentAssociationConfirmed = [bool](Invoke-JatImportOperation -Operations $Operations -Name 'ShowLinkedInAssociationConfirmation' -Arguments @{
+                Parameters = $confirmationParameters
+            })
+        }
+
+        Invoke-JatImportOperation -Operations $Operations -Name 'SaveLinkedInExternalEvidence' -Arguments @{
+            Evidence = $LinkedInExternalEvidence
+            ArchivedHtmlPath = $ArchivedHtmlPath
+            Application = $null
+        } | Out-Null
+
+        if ($contentAssociationConfirmed) {
+            try {
+                $announcementLinkId = [int](Invoke-JatImportOperation -Operations $Operations -Name 'FindSavedLinkedInEvidenceId' -Arguments @{
+                    PartnerUrlKey = [string]$LinkedInExternalEvidence.PartnerUrlKey
+                })
+                if ($announcementLinkId -le 0) {
+                    throw 'The LinkedIn evidence was saved, but its database ID could not be retrieved.'
+                }
+
+                Invoke-JatImportOperation -Operations $Operations -Name 'ConfirmLinkedInContentAssociation' -Arguments @{
+                    ApplicationId = $existingApplicationId
+                    AnnouncementLinkId = $announcementLinkId
+                    LinkedInData = $linkedinData
+                    LinkedInUrlFallback = [string]$LinkedInExternalEvidence.LinkedInUrl
+                } | Out-Null
+
+                Invoke-JatImportOperation -Operations $Operations -Name 'ShowMessage' -Arguments @{
+                    Arguments = @(
+                        "LinkedIn evidence successfully associated with existing application ID $existingApplicationId.`n`nBoth HTML archives have been preserved.",
+                        'Association completed', 'OK', 'Information'
+                    )
+                } | Out-Null
+                $associationStatus = 'LinkedInAssociated'
+            }
+            catch {
+                Invoke-JatImportOperation -Operations $Operations -Name 'ShowMessage' -Arguments @{
+                    Arguments = @(
+                        "The LinkedIn evidence was archived, but its association could not be completed.`n`n$($_.Exception.Message)",
+                        'Association failed', 'OK', 'Warning'
+                    )
+                } | Out-Null
+                $associationStatus = 'LinkedInAssociationFailed'
+            }
+        }
+        elseif ($null -ne $contentCandidate -and $isValidContentCandidate) {
+            Invoke-JatImportOperation -Operations $Operations -Name 'ShowMessage' -Arguments @{
+                Arguments = @(
+                    'The LinkedIn evidence has been archived as pending. The existing application has not been modified.',
+                    'Association declined', 'OK', 'Information'
+                )
+            } | Out-Null
+            $associationStatus = 'LinkedInDeclined'
+        }
+        elseif ($ExistingExternalApplication) {
+            Invoke-JatImportOperation -Operations $Operations -Name 'ShowMessage' -Arguments @{
+                Arguments = @(
+                    "LinkedIn publication linked to the existing external application (ID $($ExistingExternalApplication.Id)). No second application was created; both HTML archives are retained.",
+                    'Publication linked', 'OK', 'Information'
+                )
+            } | Out-Null
+            $associationStatus = 'LinkedInExistingExternal'
+        }
+        else {
+            Invoke-JatImportOperation -Operations $Operations -Name 'ShowMessage' -Arguments @{
+                Arguments = @(
+                    'LinkedIn capture archived as a pending external association. No application was created.',
+                    'Association pending', 'OK', 'Information'
+                )
+            } | Out-Null
+            $associationStatus = 'LinkedInPending'
+        }
+
+        return [PSCustomObject]@{
+            ApplicationId = 0
+            AssociationStatus = $associationStatus
+            ApplicationSaved = $false
+        }
+    }
+
+    if ($EnrichmentApplicationId -gt 0) {
+        Invoke-JatImportOperation -Operations $Operations -Name 'UpdateExistingApplication' -Arguments @{
+            ApplicationId = $EnrichmentApplicationId
+            Data = $Record
+        } | Out-Null
+
+        Invoke-JatImportOperation -Operations $Operations -Name 'ShowMessage' -Arguments @{
+            Arguments = @(
+                "Existing application ID $EnrichmentApplicationId successfully enriched.`n`nExisting information and the original HTML archive have been preserved. No new application was created.",
+                'Application enriched', 'OK', 'Information'
+            )
+        } | Out-Null
+
+        return [PSCustomObject]@{
+            ApplicationId = $EnrichmentApplicationId
+            AssociationStatus = 'Enriched'
+            ApplicationSaved = $true
+        }
+    }
+
+    $applicationId = [int](Invoke-JatImportOperation -Operations $Operations -Name 'AddApplication' -Arguments @{ Data = $Record })
+    if ($applicationId -gt 0) {
+        if ($null -ne $AnalysisResult) {
+            $linkedinResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
+                AnalysisResult = $AnalysisResult
+                ModuleId = 'Extraction.LinkedIn'
+            }
+            $externalAssociationResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
+                AnalysisResult = $AnalysisResult
+                ModuleId = 'Association.ExternalSource'
+            }
+
+            $associationDecision = ''
+            if ($null -ne $externalAssociationResult) {
+                $associationDecision = [string]$externalAssociationResult.Data.Decision
+            }
+
+            $contentCandidate = $null
+            if ($associationDecision -eq 'ExplicitExternalMatch' -and $null -ne $PendingLinkedInEvidence) {
+                $contentCandidate = [PSCustomObject]@{
+                    AnnouncementLinkId = [int]$PendingLinkedInEvidence.Id
+                    ApplicationId = $null
+                    SecondaryUrl = [string]$PendingLinkedInEvidence.SecondaryUrl
+                    CommonPassages = @()
+                }
+            }
+            elseif ($associationDecision -eq 'ContentMatchCandidate' -and @($LinkedInContentCandidates).Count -eq 1) {
+                $contentCandidate = @($LinkedInContentCandidates)[0]
+            }
+
+            $isValidContentCandidate = (
+                $null -ne $linkedinResult -and
+                $null -ne $externalAssociationResult -and
+                $null -ne $contentCandidate -and
+                [int]$contentCandidate.AnnouncementLinkId -gt 0 -and
+                $null -eq $contentCandidate.ApplicationId
+            )
+
+            if ($isValidContentCandidate) {
+                $linkedinData = $linkedinResult.Data
+                $companyName = [string]$linkedinData.Company
+                $jobTitle = [string]$linkedinData.JobTitle
+
+                if ($associationDecision -eq 'ExplicitExternalMatch') {
+                    $associationEvidenceDescription = 'Exact external URL match confirmed.'
+                }
+                else {
+                    $passageCount = @($contentCandidate.CommonPassages).Count
+                    $associationEvidenceDescription = "Common passages found: $passageCount"
+                }
+
+                $confirmationMessage = @"
+A LinkedIn publication appears to describe the same job announcement as the external page you are importing.
+
+LinkedIn company: $companyName
+LinkedIn job title: $jobTitle
+Evidence: $associationEvidenceDescription
+
+Do you want to associate this LinkedIn evidence with the new application (ID $applicationId)?
+
+If you accept:
+- Empty Company, Location and LinkedInUrl fields will be completed.
+- The LinkedIn evidence will be linked to this application.
+- Both HTML archives will be preserved.
+
+If you decline, the application and LinkedIn evidence will remain separate.
+"@
+
+                $confirmed = [bool](Invoke-JatImportOperation -Operations $Operations -Name 'ConfirmYesNo' -Arguments @{
+                    Arguments = @(
+                        $confirmationMessage,
+                        'Confirm LinkedIn association',
+                        'YesNo',
+                        'Question'
+                    )
+                })
+
+                if ($confirmed) {
+                    try {
+                        $associationResult = Invoke-JatImportOperation -Operations $Operations -Name 'ConfirmLinkedInContentAssociation' -Arguments @{
+                            ApplicationId = $applicationId
+                            AnnouncementLinkId = [int]$contentCandidate.AnnouncementLinkId
+                            LinkedInData = $linkedinData
+                            LinkedInUrlFallback = [string]$contentCandidate.SecondaryUrl
+                        }
+
+                        if ($associationResult.Success) {
+                            Invoke-JatImportOperation -Operations $Operations -Name 'ShowMessage' -Arguments @{
+                                Arguments = @(
+                                    "LinkedIn evidence successfully associated with application ID $applicationId.",
+                                    'Association completed', 'OK', 'Information'
+                                )
+                            } | Out-Null
+                            $associationStatus = 'LinkedInAssociated'
+                        }
+                    }
+                    catch {
+                        Invoke-JatImportOperation -Operations $Operations -Name 'ShowMessage' -Arguments @{
+                            Arguments = @(
+                                "The application was created, but the LinkedIn association could not be completed.`n`n$($_.Exception.Message)",
+                                'Association failed', 'OK', 'Warning'
+                            )
+                        } | Out-Null
+                        $associationStatus = 'LinkedInAssociationFailed'
+                    }
+                }
+                else {
+                    $associationStatus = 'LinkedInDeclined'
+                }
+            }
+        }
+
+        if ($Source -eq 'Hellowork' -and $Url) {
+            $linkedCount = [int](Invoke-JatImportOperation -Operations $Operations -Name 'LinkPendingFranceTravailEvidence' -Arguments @{
+                ApplicationId = $applicationId
+                HelloworkUrl = $Url
+            })
+
+            if ($linkedCount -gt 0) {
+                Invoke-JatImportOperation -Operations $Operations -Name 'ShowMessage' -Arguments @{
+                    Arguments = @(
+                        "$linkedCount pending France Travail publication(s) linked to this Hellowork application.",
+                        'Publications linked', 'OK', 'Information'
+                    )
+                } | Out-Null
+            }
+        }
+    }
+
+    return [PSCustomObject]@{
+        ApplicationId = $applicationId
+        AssociationStatus = $associationStatus
+        ApplicationSaved = ($applicationId -gt 0)
+    }
+}
+
 function Invoke-JatImportAnalysis {
     [CmdletBinding()]
     param(
@@ -701,6 +1107,7 @@ Export-ModuleMember -Function @(
     'Get-JatImportDuplicateAssessment',
     'Resolve-JatImportAnalysisContext',
     'Invoke-JatImportAnalysis',
+    'Invoke-JatImportAssociationWorkflow',
     'Save-JatImportCaptureArchive',
     'Add-JatImportCaptureMetadata',
     'ConvertTo-JatImportHttpUrl'
