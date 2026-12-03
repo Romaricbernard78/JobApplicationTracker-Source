@@ -148,7 +148,7 @@ if (
     $importWorkflowText -notmatch 'function Resolve-JatImportAnalysisContext' -or
     $importWorkflowText -notmatch 'Resolve-JatImportAnalysisContext -Source \(\[string\]\$PreparedImport.Source\)' -or
     $appText -notmatch '\$analysisContextOperations' -or
-    $appText -notmatch '\$script:CompleteImportWorkflowCommand'
+    $appText -notmatch '\$script:SaveImportWorkflowCommand'
 ) {
     throw 'External-source and LinkedIn analysis-context resolution must be delegated to Core/ImportWorkflow.psm1.'
 }
@@ -157,7 +157,7 @@ if (
     $importWorkflowText -notmatch 'function Get-JatImportDuplicateAssessment' -or
     $importWorkflowText -notmatch 'Get-JatImportDuplicateAssessment -Record \$Record' -or
     $appText -notmatch '\$script:CreateImportRecordCommand' -or
-    $appText -notmatch '\$script:CompleteImportWorkflowCommand'
+    $appText -notmatch '\$script:SaveImportWorkflowCommand'
 ) {
     throw 'Import record construction and duplicate assessment must be delegated to Core/ImportWorkflow.psm1.'
 }
@@ -166,7 +166,7 @@ if (
     $importWorkflowText -notmatch 'Save-JatImportCaptureArchive -SelectedTabIndex \$SelectedTabIndex' -or
     $appText -notmatch '\$getArchivePath = \{' -or
     $appText -notmatch 'GetArchivePath = \$getArchivePath' -or
-    $appText -notmatch '\$script:CompleteImportWorkflowCommand'
+    $appText -notmatch '\$script:SaveImportWorkflowCommand'
 ) {
     throw 'Import archive creation, move, copy and collision handling must be delegated to Core/ImportWorkflow.psm1.'
 }
