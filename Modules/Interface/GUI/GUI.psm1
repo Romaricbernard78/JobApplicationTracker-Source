@@ -894,6 +894,23 @@ function Connect-JatImportSaveButton {
     $Button.Add_Click($handler)
 }
 
+
+function Show-JatModalDialog {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Windows.Window]$Window,
+        [Parameter()][scriptblock]$OnOpening,
+        [Parameter()][scriptblock]$OnClosed
+    )
+
+    try {
+        if ($OnOpening -is [scriptblock]) { & $OnOpening }
+        return $Window.ShowDialog()
+    } finally {
+        if ($OnClosed -is [scriptblock]) { & $OnClosed }
+    }
+}
+
 function Start-JatService {
     [CmdletBinding()]
     param([Parameter()][hashtable]$Context = @{})
@@ -936,6 +953,7 @@ function Start-JatService {
     $connectImportBrowseCommand = Get-Command -Name 'Connect-JatImportBrowseButton' -CommandType Function -ErrorAction Stop
     $connectCancelButtonCommand = Get-Command -Name 'Connect-JatDialogCancelButton' -CommandType Function -ErrorAction Stop
     $connectImportSaveCommand = Get-Command -Name 'Connect-JatImportSaveButton' -CommandType Function -ErrorAction Stop
+    $showModalDialogCommand = Get-Command -Name 'Show-JatModalDialog' -CommandType Function -ErrorAction Stop
     $connectMainWindow = {
         param([System.Windows.Window]$Window, [hashtable]$Handlers)
         & $connectMainWindowCommand -Window $Window -Handlers $Handlers
@@ -991,6 +1009,10 @@ function Start-JatService {
         param($Button, $OnSave)
         & $connectImportSaveCommand -Button $Button -OnSave $OnSave
     }.GetNewClosure()
+    $showModalDialog = {
+        param($Window, $OnOpening, $OnClosed)
+        & $showModalDialogCommand -Window $Window -OnOpening $OnOpening -OnClosed $OnClosed
+    }.GetNewClosure()
 
     $guiContext = @{
         ReceiveChromeRequest = $receiveChromeRequest
@@ -1009,6 +1031,7 @@ function Start-JatService {
         ConnectImportBrowse = $connectImportBrowse
         ConnectCancelButton = $connectCancelButton
         ConnectImportSave = $connectImportSave
+        ShowModalDialog = $showModalDialog
         PipeName = [string]$Context['PipeName']
         ProjectRoot = [string]$Context['ProjectRoot']
     }
@@ -1174,5 +1197,6 @@ Export-ModuleMember -Function @(
     'Connect-JatImportTextPreview',
     'Connect-JatImportBrowseButton',
     'Connect-JatDialogCancelButton',
-    'Connect-JatImportSaveButton'
+    'Connect-JatImportSaveButton',
+    'Show-JatModalDialog'
 )
