@@ -568,7 +568,7 @@ try {
     }
 
     Assert-JatImportWorkflow 'Modular analysis forwards primary and secondary capture context to Engine' {
-        $originalRecord = [PSCustomObject]@{ Company = ''; JobTitle = 'Systems Administrator' }
+        $originalRecord = [PSCustomObject]@{ Company = ''; JobTitle = 'Systems Administrator'; Source = 'Employer website' }
         $analysisResult = [PSCustomObject]@{
             Success = $true
             RequiresLegacyFallback = $false
@@ -599,9 +599,10 @@ try {
         if ($captureState.Parameters.Html -ne '<html>primary</html>' -or
             $captureState.Parameters.ExternalHtml -ne '<html>secondary</html>' -or
             $captureState.Parameters.ExternalSourceUrl -ne 'https://careers.example.com/jobs/123' -or
+            $captureState.Parameters.AdditionalContext.Source -ne 'Employer website' -or
             $result.Record.Company -ne 'Merged company' -or
             $null -eq $result.AnalysisResult) {
-            throw 'Modular analysis context or validated record merge was not preserved.'
+            throw 'Modular analysis context, source label or validated record merge was not preserved.'
         }
     }
 
