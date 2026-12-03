@@ -50,6 +50,9 @@ if ($guiText -notmatch 'RefreshRows = \$refreshRows' -or $appText -notmatch '\$s
 if ($guiText -notmatch 'SetEnvironment = \$setEnvironment' -or $appText -notmatch '\$script:SetGuiEnvironment') {
     throw 'Environment-specific window presentation is not delegated to Interface.GUI.'
 }
+if ($guiText -notmatch 'function Show-JatEditApplicationDialog' -or $guiText -notmatch 'ShowEditApplicationDialog = \$showEditApplicationDialog' -or $appText -notmatch 'function Save-EditedApplication' -or $appText -notmatch '\$script:ShowGuiEditApplicationDialog') {
+    throw 'Edit-application dialog presentation is not delegated to Interface.GUI or update logic is not isolated in the application host.'
+}
 if ($guiText -notmatch 'function Show-JatManualEntryDialog' -or $guiText -notmatch 'ShowManualEntryDialog = \$showManualEntryDialog' -or $appText -notmatch 'function Save-ManualApplication' -or $appText -notmatch '\$script:ShowGuiManualEntryDialog') {
     throw 'Manual-entry dialog presentation is not delegated to Interface.GUI or business saving is not isolated in the application host.'
 }
