@@ -40,6 +40,14 @@ if ($engineText -match 'Extraction\.LinkedIn|LinkedInSource') {
 $appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
 $importWorkflowText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/ImportWorkflow.psm1') -Raw -Encoding UTF8
 if (
+    $importWorkflowText -notmatch 'function Invoke-JatImportAssociationWorkflow' -or
+    $appText -notmatch "Invoke-JatImportAssociationWorkflow" -or
+    $appText -notmatch '\$script:InvokeImportAssociationCommand' -or
+    $appText -notmatch '\$associationOperations'
+) {
+    throw 'Association decisions and import persistence must be delegated to Core/ImportWorkflow.psm1.'
+}
+if (
     $importWorkflowText -notmatch 'function Invoke-JatImportAnalysis' -or
     $appText -notmatch "Invoke-JatImportAnalysis" -or
     $appText -notmatch '\$script:InvokeImportAnalysisCommand' -or
