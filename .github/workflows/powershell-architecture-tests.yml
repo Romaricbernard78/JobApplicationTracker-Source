@@ -26,3 +26,7 @@ jobs:
       - name: Test module planning
         shell: pwsh
         run: ./Tests/Architecture/Test-ModulePlanner.ps1
+
+      - name: Test module contracts
+        shell: pwsh
+        run: ./Tests/Architecture/Test-Contracts.ps1
