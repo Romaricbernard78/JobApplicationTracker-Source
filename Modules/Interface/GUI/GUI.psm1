@@ -404,9 +404,52 @@ function Connect-JatMainWindow {
         $controls['RejectedText'].Text = [string](@($safeRows | Where-Object { $_.Status -eq 'Rejected' }).Count)
     }.GetNewClosure()
 
+    $setEnvironment = {
+        param([ValidateSet('PRODUCTION','TEST')][string]$Environment)
+        $badge = $Window.FindName('EnvironmentBadge')
+        $badgeText = $Window.FindName('EnvironmentBadgeText')
+        $switchButton = $controls['SwitchDatabaseButton']
+        $deleteTestButton = $controls['DeleteSelectedTestButton']
+        $header = $Window.FindName('HeaderBorder')
+        $root = $Window.FindName('RootDockPanel')
+        $contentGrid = $Window.FindName('MainContentGrid')
+        $converter = [Windows.Media.BrushConverter]::new()
+
+        if ($Environment -eq 'TEST') {
+            $deleteTestButton.Visibility = [System.Windows.Visibility]::Visible
+            $Window.Title = '[HOMOL] Job Application Tracker'
+            $background = $converter.ConvertFromString('#FFF1E4')
+            $Window.Background = $background
+            $root.Background = $background
+            $contentGrid.Background = $background
+            $header.Background = $converter.ConvertFromString('#A84300')
+            $badgeText.Text = 'HOMOL'
+            $badge.Background = $converter.ConvertFromString('#FFD08A')
+            $badgeText.Foreground = $converter.ConvertFromString('#542000')
+            $switchButton.Content = 'Goback PROD'
+            $switchButton.Background = $converter.ConvertFromString('#FFE0B8')
+            $switchButton.Foreground = $converter.ConvertFromString('#542000')
+        } else {
+            $deleteTestButton.Visibility = [System.Windows.Visibility]::Collapsed
+            $Window.Title = 'Job Application Tracker'
+            $background = $converter.ConvertFromString('#F3F5F8')
+            $Window.Background = $background
+            $root.Background = $background
+            $contentGrid.Background = $background
+            $header.Background = $converter.ConvertFromString('#202B3C')
+            $badgeText.Text = 'PROD'
+            $badge.Background = $converter.ConvertFromString('#D7F5E5')
+            $badgeText.Foreground = $converter.ConvertFromString('#14532D')
+            $switchButton.Content = 'Switch HOMOL'
+            $switchButton.Background = $converter.ConvertFromString('#FFFFFF')
+            $switchButton.Foreground = $converter.ConvertFromString('#202B3C')
+        }
+    }.GetNewClosure()
+
     return [PSCustomObject]@{
         Grid = $grid
         RefreshRows = $refreshRows
+        SetEnvironment = $setEnvironment
     }
 }
 
