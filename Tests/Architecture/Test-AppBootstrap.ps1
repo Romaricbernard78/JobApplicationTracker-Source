@@ -7,6 +7,7 @@ $projectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
 $files = @(
     (Join-Path $projectRoot 'Core/AnalysisJob.psm1'),
+    (Join-Path $projectRoot 'Core/ImportWorkflow.psm1'),
     (Join-Path $projectRoot 'Core/Engine.psm1'),
     (Join-Path $projectRoot 'Modules/Interface/GUI/GUI.psm1'),
     (Join-Path $projectRoot 'SuiviCandidatures.ps1')
@@ -37,6 +38,18 @@ if ($engineText -match 'Extraction\.LinkedIn|LinkedInSource') {
 }
 
 $appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
+$importWorkflowText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/ImportWorkflow.psm1') -Raw -Encoding UTF8
+if (
+    $importWorkflowText -notmatch 'function Invoke-JatImportPreparation' -or
+    $importWorkflowText -notmatch 'function Add-JatImportCaptureMetadata' -or
+    $appText -notmatch 'Core/ImportWorkflow\.psm1' -or
+    $appText -notmatch '\$script:PrepareImportCommand' -or
+    $appText -notmatch 'Invoke-JatImportPreparation' -or
+    $appText -notmatch 'AddImportCaptureMetadataCommand' -or
+    $appText -match 'jat-capture-source'
+) {
+    throw 'Import source preparation and capture metadata stamping must be owned by Core/ImportWorkflow.psm1.'
+}
 $guiText = Get-Content -LiteralPath (Join-Path $projectRoot 'Modules/Interface/GUI/GUI.psm1') -Raw -Encoding UTF8
 if ($guiText -notmatch 'function New-JatMainWindow' -or $guiText -notmatch 'XamlReader') {
     throw 'Interface.GUI does not own the main WPF window layout and creation.'
