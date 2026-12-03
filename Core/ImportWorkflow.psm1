@@ -346,8 +346,7 @@ function New-JatImportFilePreview {
             Url = $url
             Source = $source
         }
-    }
-    else {
+    }else {
         $source = ''
         if (-not [string]::IsNullOrWhiteSpace($FileUrl)) {
             $source = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetSourceFromUrl' -Arguments @{ Url = $FileUrl.Trim() })
@@ -465,8 +464,7 @@ function Invoke-JatImportPreparation {
             $source = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetSourceFromUrl' -Arguments @{ Url = $url })
         }
         $method = 'Copy/paste'
-    }
-    else {
+    }else {
         $selectedPath = [string]$FormData.FilePath
         if (-not (Test-Path -LiteralPath $selectedPath -PathType Leaf)) {
             throw 'Select an HTML or TXT file.'
@@ -515,8 +513,7 @@ function Invoke-JatImportPreparation {
             $clicPostuler = [bool]$job.Clic_postuler
             $extractionWarning = [string]$job.ExtractionWarning
             $source = [string]$job.Source
-        }
-        else {
+        }else {
             $description = $raw
             $title = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetJobTitleFromText' -Arguments @{ Text = $raw })
             $company = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetCompanyFromText' -Arguments @{ Text = $raw })
@@ -643,8 +640,7 @@ function Invoke-JatImportAssociationWorkflow {
                 )
             } | Out-Null
             $associationStatus = 'FranceTravailLinked'
-        }
-        else {
+        }else {
             Invoke-JatImportOperation -Operations $Operations -Name 'ShowMessage' -Arguments @{
                 Arguments = @(
                     'France Travail capture archived as a pending Hellowork association. No application was created. When the matching Hellowork capture is imported, the association will be completed automatically.',
@@ -747,8 +743,7 @@ function Invoke-JatImportAssociationWorkflow {
 
             if ($associationDecision -eq 'ExplicitExternalMatch') {
                 $associationEvidenceDescription = 'Exact external URL match confirmed.'
-            }
-            else {
+            }else {
                 $passageCount = @($contentCandidate.CommonPassages).Count
                 $associationEvidenceDescription = "Common passages found: $passageCount"
             }
@@ -766,8 +761,7 @@ function Invoke-JatImportAssociationWorkflow {
             }
             elseif ($normalizedLinkedInCity -eq $normalizedExternalCity) {
                 $locationCoherence = 'Consistent'
-            }
-            else {
+            }else {
                 $locationCoherence = 'Different locations'
             }
 
@@ -857,8 +851,7 @@ function Invoke-JatImportAssociationWorkflow {
                 )
             } | Out-Null
             $associationStatus = 'LinkedInExistingExternal'
-        }
-        else {
+        }else {
             Invoke-JatImportOperation -Operations $Operations -Name 'ShowMessage' -Arguments @{
                 Arguments = @(
                     'LinkedIn capture archived as a pending external association. No application was created.',
@@ -940,8 +933,7 @@ function Invoke-JatImportAssociationWorkflow {
 
                 if ($associationDecision -eq 'ExplicitExternalMatch') {
                     $associationEvidenceDescription = 'Exact external URL match confirmed.'
-                }
-                else {
+                }else {
                     $passageCount = @($contentCandidate.CommonPassages).Count
                     $associationEvidenceDescription = "Common passages found: $passageCount"
                 }
@@ -1000,8 +992,7 @@ If you decline, the application and LinkedIn evidence will remain separate.
                         } | Out-Null
                         $associationStatus = 'LinkedInAssociationFailed'
                     }
-                }
-                else {
+                }else {
                     $associationStatus = 'LinkedInDeclined'
                 }
             }
@@ -1125,8 +1116,7 @@ function Resolve-JatImportPartnerEvidence {
                 LinkedInUrl = if ([string]::IsNullOrWhiteSpace([string]$preflightLinkedInData.LinkedInUrl)) { $LinkedInUrl } else { [string]$preflightLinkedInData.LinkedInUrl }
                 PartnerHost = [string]$preflightLinkedInData.PartnerHost
             }
-        }
-        else {
+        }else {
             # Compatibility fallback until the modular extraction child has full parity.
             $linkedInExternalHtml = ''
             if ($SelectedTabIndex -eq 2 -and $Extension -in @('.html', '.htm')) {
@@ -1194,8 +1184,7 @@ function Invoke-JatImportSaveWorkflow {
     ) {
         $warningText = if (-not [string]::IsNullOrWhiteSpace($extractionWarning)) {
             $extractionWarning
-        }
-        else {
+        }else {
             'Some key announcement information could not be identified (job title or source). Please check the preview and captured page.'
         }
 
@@ -1468,8 +1457,7 @@ function Invoke-JatImportAnalysis {
         if ([string]::IsNullOrWhiteSpace($ExternalHtml) -and $null -ne $PreflightAnalysisResult) {
             $analysisResult = $PreflightAnalysisResult
             Write-Verbose '[JAT Analysis] Reusing the LinkedIn preflight result because no secondary capture was found.'
-        }
-        else {
+        }else {
             $analysisResult = Invoke-JatImportOperation -Operations $Operations -Name 'InvokeEngineAnalysis' -Arguments @{ Parameters = $analysisParameters }
         }
         Write-Host "`n[JAT DEBUG] External association decision:" -ForegroundColor Cyan
@@ -1479,8 +1467,7 @@ function Invoke-JatImportAnalysis {
         }
         if ($null -ne $externalAssociationResult) {
             $externalAssociationResult.Data | ConvertTo-Json -Depth 20 | Write-Host
-        }
-        else {
+        }else {
             Write-Host 'No external association result.'
         }
 
@@ -1496,16 +1483,14 @@ function Invoke-JatImportAnalysis {
         Write-Host "`n[JAT DEBUG] Complete LinkedIn data:" -ForegroundColor Cyan
         if ($null -ne $linkedinResult) {
             $linkedinResult.Data | ConvertTo-Json -Depth 20 | Write-Host
-        }
-        else {
+        }else {
             Write-Host 'No LinkedIn extraction result.'
         }
 
         Write-Host "`n[JAT DEBUG] External association data:" -ForegroundColor Cyan
         if ($null -ne $externalAssociationResult) {
             $externalAssociationResult.Data | ConvertTo-Json -Depth 20 | Write-Host
-        }
-        else {
+        }else {
             Write-Host 'No external association result.'
         }
 
@@ -1529,8 +1514,7 @@ function Invoke-JatImportAnalysis {
                 Write-Host '[JAT DEBUG] Exception details:'
                 $analysisErrorException | Format-List * -Force | Out-String | Write-Host
             }
-        }
-        else {
+        }else {
             Write-Host 'No error object returned.'
         }
 
@@ -1565,8 +1549,7 @@ function Invoke-JatImportAnalysis {
                     if ($mergeResult.Applied) {
                         Write-Host '[JAT MERGE] Modular data applied.' -ForegroundColor Green
                         Write-Host "[JAT MERGE] Updated fields: $($mergeResult.UpdatedFields -join ', ')"
-                    }
-                    else {
+                    }else {
                         Write-Host '[JAT MERGE] No modular data applied.'
                     }
 
@@ -1663,8 +1646,7 @@ function Resolve-JatImportAnalysisContext {
                     $analysisExternalUrl = [string]$pendingLinkedIn[0].SecondaryUrl
                     Write-Host '[JAT DEBUG] Pending LinkedIn archive found.'
                     Write-Host "[JAT DEBUG] LinkedIn source URL: $analysisExternalUrl"
-                }
-                else {
+                }else {
                     Write-Warning "[JAT Analysis] Pending LinkedIn archive was not found: $pendingEvidencePath"
                 }
             }
@@ -1714,12 +1696,10 @@ function Resolve-JatImportAnalysisContext {
                         }
 
                         Write-Host ("[JAT DEBUG] Unique external content candidate loaded. Application ID: {0}" -f $candidate.ApplicationId)
-                    }
-                    else {
+                    }else {
                         Write-Warning "[JAT Analysis] External application archive not found: $candidatePath"
                     }
-                }
-                else {
+                }else {
                     Write-Warning '[JAT Analysis] Multiple external content candidates found. No secondary capture loaded.'
                 }
             }
