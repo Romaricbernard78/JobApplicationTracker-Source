@@ -108,6 +108,11 @@ public static class JatChromePipeTransport
         return Messages.TryDequeue(out message) ? message : null;
     }
 
+    public static string[] Snapshot()
+    {
+        return Messages.ToArray();
+    }
+
     public static string Send(string pipeName, string message, int timeoutMilliseconds)
     {
         using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.None))
@@ -205,6 +210,35 @@ function Receive-JatChromeRequest {
     return $request
 }
 
+function Get-JatChromePendingCapturePaths {
+    [CmdletBinding()]
+    param()
+
+    if (-not ('JatChromePipeTransport' -as [type])) {
+        return @()
+    }
+
+    $paths = [System.Collections.Generic.List[string]]::new()
+    foreach ($rawMessage in [JatChromePipeTransport]::Snapshot()) {
+        if ([string]::IsNullOrWhiteSpace($rawMessage)) { continue }
+
+        $request = ConvertFrom-Json -InputObject $rawMessage -AsHashtable -ErrorAction Stop
+        if ($request -isnot [System.Collections.IDictionary]) {
+            throw 'A queued Chrome message is not a JSON object; pending captures cannot be safely identified.'
+        }
+
+        if ([string]$request['action'] -ne 'capture') { continue }
+        $capturePath = [string]$request['path']
+        if ([string]::IsNullOrWhiteSpace($capturePath)) {
+            throw 'A queued Chrome capture has no file path; temporary-file cleanup was cancelled for safety.'
+        }
+
+        $paths.Add([System.IO.Path]::GetFullPath($capturePath))
+    }
+
+    return @($paths.ToArray())
+}
+
 function Send-JatChromeRequest {
     [CmdletBinding()]
     param(
@@ -243,5 +277,6 @@ Export-ModuleMember -Function @(
     'Stop-JatService',
     'Get-JatChromePipeName',
     'Receive-JatChromeRequest',
+    'Get-JatChromePendingCapturePaths',
     'Send-JatChromeRequest'
 )
