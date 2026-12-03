@@ -4045,15 +4045,21 @@ function Start-Application {
 
         # Freeze the ingress queue before taking its snapshot for cleanup.
         # This prevents a capture arriving between the snapshot and file deletion.
+        $chromeIngressFrozen = $false
         if ($script:StopChromeReception -is [scriptblock]) {
             try {
                 & $script:StopChromeReception
+                $chromeIngressFrozen = $true
             } catch {
                 [System.Diagnostics.Debug]::WriteLine("JobApplicationTracker Chrome shutdown warning: $($_.Exception.Message)")
             }
         }
 
-        Clear-TemporaryCaptureFiles
+        if ($chromeIngressFrozen) {
+            Clear-TemporaryCaptureFiles
+        } else {
+            [System.Diagnostics.Debug]::WriteLine('JobApplicationTracker skipped temporary-file cleanup because Chrome ingress could not be frozen safely.')
+        }
     }
 }
 
