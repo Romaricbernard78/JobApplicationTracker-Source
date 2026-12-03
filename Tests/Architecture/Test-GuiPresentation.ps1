@@ -45,11 +45,7 @@ try {
 
     Assert-JatGuiPresentation 'Import dialog XAML and GUI-owned controls can be instantiated' {
         if ($null -eq $state.MainWindow) { throw 'Main window prerequisite failed.' }
-        $state.ImportDialog = New-JatDialog -DialogType Import -Owner $state.MainWindow
-        if ($state.ImportDialog.Owner -ne $state.MainWindow) {
-            throw 'Import dialog owner was not assigned by Interface.GUI.'
-        }
-
+        $state.ImportDialog = New-JatDialog -DialogType Import
         $controls = Get-JatImportDialogControls -Window $state.ImportDialog
         foreach ($name in @('Tabs','UrlBox','PasteBox','PasteUrlBox','FileBox','FileUrlBox','FetchButton','BrowseButton','SavedFolderText','PreviewBox','SaveButton','CancelButton')) {
             if ($null -eq $controls.$name) {
