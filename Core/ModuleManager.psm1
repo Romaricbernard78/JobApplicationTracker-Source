@@ -76,6 +76,10 @@ function Get-JatModuleRegistry {
                     throw "Le maître '$moduleId' doit dépendre d'un autre maître, pas de '$dependencyId'."
                 }
 
+                if ($moduleRole -eq 'Service' -and $dependencyRole -ne 'Service') {
+                    throw "Le service '$moduleId' doit dépendre d'un autre service, pas de '$dependencyId'."
+                }
+
                 if ($moduleRole -eq 'Child') {
                     if ($dependencyRole -eq 'Service') {
                         throw "Le module enfant '$moduleId' ne peut pas dépendre du service '$dependencyId'."
