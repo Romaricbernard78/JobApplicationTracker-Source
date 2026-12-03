@@ -269,13 +269,15 @@ function New-JatModuleCallResponse {
         [Parameter(Mandatory)]
         [string]$TargetModuleId,
         [Parameter()]
-        [ValidateSet('Success', 'Partial', 'Failed', 'Rejected')]
+        [ValidateSet('Success', 'Partial', 'Failed', 'Skipped', 'Rejected')]
         [string]$Status = 'Success',
         [Parameter()]
         [AllowNull()]
         [object]$Data = $null,
         [Parameter()]
-        [string[]]$Diagnostics = @()
+        [string[]]$Diagnostics = @(),
+        [Parameter()]
+        [bool]$NeedsLegacyFallback = $false
     )
 
     $response = [PSCustomObject]@{
@@ -285,6 +287,7 @@ function New-JatModuleCallResponse {
         Status = $Status
         Data = ConvertTo-JatPlainData -InputObject $Data
         Diagnostics = @($Diagnostics)
+        NeedsLegacyFallback = $NeedsLegacyFallback
         CompletedAt = [DateTimeOffset]::Now.ToString('o')
     }
 
@@ -321,7 +324,7 @@ function Test-JatModuleCallResponse {
     if ($Response.ContractVersion -ne 1) { return $false }
     if ([string]::IsNullOrWhiteSpace([string]$Response.RequestId)) { return $false }
     if ([string]::IsNullOrWhiteSpace([string]$Response.TargetModuleId)) { return $false }
-    if ($Response.Status -notin @('Success', 'Partial', 'Failed', 'Rejected')) { return $false }
+    if ($Response.Status -notin @('Success', 'Partial', 'Failed', 'Skipped', 'Rejected')) { return $false }
 
     $parsedGuid = [Guid]::Empty
     if (-not [Guid]::TryParse([string]$Response.RequestId, [ref]$parsedGuid)) {
