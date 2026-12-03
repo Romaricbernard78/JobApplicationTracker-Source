@@ -824,6 +824,57 @@ If you decline, the application and LinkedIn evidence will remain separate.
     }
 }
 
+function Invoke-JatImportPreflightExtraction {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Html,
+        [Parameter()][AllowEmptyString()][string]$SourceUrl = '',
+        [Parameter(Mandatory)][string]$ProjectRoot,
+        [Parameter(Mandatory)][hashtable]$Operations
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Html)) {
+        return [PSCustomObject]@{
+            AnalysisResult = $null
+            LinkedInData = $null
+        }
+    }
+
+    $analysisJobPath = Join-Path $ProjectRoot 'Core/AnalysisJob.psm1'
+    if (-not (Test-Path -LiteralPath $analysisJobPath -PathType Leaf)) {
+        Write-Warning "[JAT Preflight] AnalysisJob.psm1 not found: $analysisJobPath"
+        return [PSCustomObject]@{
+            AnalysisResult = $null
+            LinkedInData = $null
+        }
+    }
+
+    try {
+        $parameters = @{
+            Html = $Html
+            SourceUrl = $SourceUrl
+            ProjectRoot = $ProjectRoot
+        }
+        $analysisResult = Invoke-JatImportOperation -Operations $Operations -Name 'InvokeEngineAnalysis' -Arguments @{ Parameters = $parameters }
+        $linkedinResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
+            AnalysisResult = $analysisResult
+            ModuleId = 'Extraction.LinkedIn'
+        }
+
+        return [PSCustomObject]@{
+            AnalysisResult = $analysisResult
+            LinkedInData = if ($null -ne $linkedinResult) { $linkedinResult.Data } else { $null }
+        }
+    }
+    catch {
+        Write-Warning "[JAT Preflight] LinkedIn extraction through Master.Extraction failed: $($_.Exception.Message)"
+        return [PSCustomObject]@{
+            AnalysisResult = $null
+            LinkedInData = $null
+        }
+    }
+}
+
 function Invoke-JatImportAnalysis {
     [CmdletBinding()]
     param(
@@ -833,6 +884,7 @@ function Invoke-JatImportAnalysis {
         [Parameter()][AllowEmptyString()][string]$ExternalHtml = '',
         [Parameter()][AllowEmptyString()][string]$ExternalSourcePath = '',
         [Parameter()][AllowEmptyString()][string]$ExternalSourceUrl = '',
+        [Parameter()][AllowNull()][object]$PreflightAnalysisResult,
         [Parameter(Mandatory)][string]$ProjectRoot,
         [Parameter(Mandatory)][object]$Record,
         [Parameter(Mandatory)][hashtable]$Operations
@@ -872,7 +924,13 @@ function Invoke-JatImportAnalysis {
         Write-Host "[JAT DEBUG] Current source URL: $SourceUrl"
         Write-Host "[JAT DEBUG] Secondary capture available: $(-not [string]::IsNullOrWhiteSpace($ExternalHtml))"
 
-        $analysisResult = Invoke-JatImportOperation -Operations $Operations -Name 'InvokeEngineAnalysis' -Arguments @{ Parameters = $analysisParameters }
+        if ([string]::IsNullOrWhiteSpace($ExternalHtml) -and $null -ne $PreflightAnalysisResult) {
+            $analysisResult = $PreflightAnalysisResult
+            Write-Verbose '[JAT Analysis] Reusing the LinkedIn preflight result because no secondary capture was found.'
+        }
+        else {
+            $analysisResult = Invoke-JatImportOperation -Operations $Operations -Name 'InvokeEngineAnalysis' -Arguments @{ Parameters = $analysisParameters }
+        }
         Write-Host "`n[JAT DEBUG] External association decision:" -ForegroundColor Cyan
         $externalAssociationResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
             AnalysisResult = $analysisResult
@@ -1150,6 +1208,7 @@ Export-ModuleMember -Function @(
     'New-JatImportApplicationRecord',
     'Get-JatImportDuplicateAssessment',
     'Resolve-JatImportAnalysisContext',
+    'Invoke-JatImportPreflightExtraction',
     'Invoke-JatImportAnalysis',
     'Invoke-JatImportAssociationWorkflow',
     'Remove-JatTemporaryCaptureFile',
