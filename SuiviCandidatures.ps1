@@ -3492,8 +3492,7 @@ function Show-ImportDialog {
 				)
 
 				if ($answer -ne [System.Windows.MessageBoxResult]::Yes) {
-					$dialog.DialogResult = $false
-					$dialog.Close()
+					& $script:CloseGuiDialog -Window $dialog -DialogResult $false
 					return
 				}
 
