@@ -4670,114 +4670,90 @@ If you decline, the application and LinkedIn evidence will remain separate.
     Refresh-Grid
 }
 
+
+function Save-ManualApplication {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$FormData)
+
+    $title = [string]$FormData.JobTitle
+    $source = [string]$FormData.Source
+    if ([string]::IsNullOrWhiteSpace($title)) { throw 'Job title is required.' }
+    if ([string]::IsNullOrWhiteSpace([string]$FormData.CandidateDate)) { throw 'Candidate date is required.' }
+    if ([string]::IsNullOrWhiteSpace($source)) { throw 'Source is required.' }
+
+    $sourcePath = [string]$FormData.HtmlFilePath
+    if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) { throw 'Select the HTML file for this job posting.' }
+    $extension = [System.IO.Path]::GetExtension($sourcePath).ToLowerInvariant()
+    if ($extension -notin @('.htm', '.html')) { throw 'The selected file must have an .htm or .html extension.' }
+
+    $record = [PSCustomObject]@{
+        Company = [string]$FormData.Company
+        JobTitle = $title
+        Location = [string]$FormData.Location
+        Reference = [string]$FormData.Reference
+        PublishedDate = ConvertTo-StorageDate -DateText ([string]$FormData.PublishedDate) -AllowEmpty -FieldLabel 'Published date'
+        CandidateDate = [string]$FormData.CandidateDate
+        Source = $source
+        Status = 'To review'
+        RefusalBy = ''
+        ImportMethod = 'Manual'
+        HtmlFilePath = ''
+    }
+
+    $duplicate = Find-ApplicationDuplicate -Data $record
+    if ($duplicate) {
+        $candidatePath = [System.IO.Path]::GetFullPath($sourcePath)
+        $archiveRoot = [System.IO.Path]::GetFullPath($script:SavedPostingsPath).TrimEnd('\') + '\'
+        if (-not $candidatePath.StartsWith($archiveRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            Remove-Item -LiteralPath $candidatePath -Force
+        }
+        return [PSCustomObject]@{
+            Status = 'Duplicate'
+            Message = 'This application already exists. Manual entry cancelled. The selected new HTML file has been deleted.'
+        }
+    }
+
+    $potentialDuplicate = Find-PotentialApplicationDuplicate -Data $record
+    if ($potentialDuplicate -and -not [bool]$FormData.AllowPotentialDuplicate) {
+        return [PSCustomObject]@{
+            Status = 'RequiresConfirmation'
+            Message = "A record with the same job title and source already exists (ID $($potentialDuplicate.Id)), but some identifying fields are incomplete. Save this entry anyway?"
+        }
+    }
+
+    # Move the original capture unchanged into the application's archive.
+    $sourcePath = [System.IO.Path]::GetFullPath($sourcePath)
+    $archivePath = Get-ArchivedPostingPath -Source $source -Company $record.Company -FileName ([System.IO.Path]::GetFileName($sourcePath))
+    if ([string]::Equals($sourcePath, [System.IO.Path]::GetFullPath($archivePath), [StringComparison]::OrdinalIgnoreCase)) {
+        $htmlFilePath = $archivePath
+    } elseif (Test-Path -LiteralPath $archivePath -PathType Leaf) {
+        $sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash
+        $archiveHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
+        if ($sourceHash -ne $archiveHash) {
+            throw "An archive file with the same name already exists but has different content: $archivePath. The source file was not moved. Rename or archive the existing file manually, then retry."
+        }
+        Remove-Item -LiteralPath $sourcePath -Force
+        $htmlFilePath = $archivePath
+    } else {
+        [System.IO.File]::Move($sourcePath, $archivePath)
+        $htmlFilePath = $archivePath
+    }
+
+    $record.HtmlFilePath = $htmlFilePath
+    Add-Application -Data $record
+    return [PSCustomObject]@{ Status = 'Saved'; Message = '' }
+}
+
 function Show-ManualEntryDialog {
-    $dialog = & $script:CreateDialog -DialogType 'ManualEntry'
-    
-    $dialog.Owner = $script:Window
+    if ($script:ShowGuiManualEntryDialog -isnot [scriptblock]) {
+        throw 'Interface.GUI did not provide the manual-entry dialog presenter.'
+    }
 
-    $jobTitleBox = $dialog.FindName('ManualJobTitle')
-    $companyBox = $dialog.FindName('ManualCompany')
-    $locationBox = $dialog.FindName('ManualLocation')
-    $referenceBox = $dialog.FindName('ManualReference')
-    $publishedDateBox = $dialog.FindName('ManualPublishedDate')
-    $candidateDatePicker = $dialog.FindName('ManualCandidateDate')
-    $sourceBox = $dialog.FindName('ManualSource')
-    $htmlPathBox = $dialog.FindName('ManualHtmlPath')
-
-    $candidateDatePicker.SelectedDate = (Get-Date).Date
-
-    $dialog.FindName('ManualBrowseButton').Add_Click({
-        $picker = New-Object Microsoft.Win32.OpenFileDialog
-        $picker.Title = 'Select the saved job posting HTML page'
-        $picker.Filter = 'HTML pages (*.htm;*.html)|*.htm;*.html|All files (*.*)|*.*'
-        $picker.CheckFileExists = $true
-        if (Test-Path -LiteralPath $script:SavedPagesPath -PathType Container) {
-            $picker.InitialDirectory = $script:SavedPagesPath
-        }
-        if ($picker.ShowDialog($dialog)) { $htmlPathBox.Text = $picker.FileName }
-    })
-
-    $dialog.FindName('ManualCancelButton').Add_Click({ $dialog.DialogResult = $false; $dialog.Close() })
-    $dialog.FindName('ManualSaveButton').Add_Click({
-        try {
-            $title = $jobTitleBox.Text.Trim()
-            $source = $sourceBox.Text.Trim()
-            if ([string]::IsNullOrWhiteSpace($title)) { throw 'Job title is required.' }
-            if (-not $candidateDatePicker.SelectedDate) { throw 'Candidate date is required.' }
-            if ([string]::IsNullOrWhiteSpace($source)) { throw 'Source is required.' }
-
-            $sourcePath = $htmlPathBox.Text.Trim()
-            if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) { throw 'Select the HTML file for this job posting.' }
-            $extension = [System.IO.Path]::GetExtension($sourcePath).ToLowerInvariant()
-            if ($extension -notin @('.htm', '.html')) { throw 'The selected file must have an .htm or .html extension.' }
-
-            $record = [pscustomobject]@{
-                Company = $companyBox.Text.Trim()
-                JobTitle = $title
-                Location = $locationBox.Text.Trim()
-                Reference = $referenceBox.Text.Trim()
-                PublishedDate = ConvertTo-StorageDate -DateText $publishedDateBox.Text.Trim() -AllowEmpty -FieldLabel 'Published date'
-                CandidateDate = ([datetime]$candidateDatePicker.SelectedDate).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
-                Source = $source
-                Status = 'To review'
-                RefusalBy = ''
-                ImportMethod = 'Manual'
-                HtmlFilePath = ''
-            }
-
-            $duplicate = Find-ApplicationDuplicate -Data $record
-            if ($duplicate) {
-                $candidatePath = [System.IO.Path]::GetFullPath($sourcePath)
-                $archiveRoot = [System.IO.Path]::GetFullPath($script:SavedPostingsPath).TrimEnd('\') + '\'
-                if (-not $candidatePath.StartsWith($archiveRoot, [StringComparison]::OrdinalIgnoreCase)) {
-                    Remove-Item -LiteralPath $candidatePath -Force
-                }
-                [System.Windows.MessageBox]::Show(
-                    'This application already exists. Manual entry cancelled. The selected new HTML file has been deleted.',
-                    'Duplicate application', 'OK', 'Information'
-                ) | Out-Null
-                $dialog.DialogResult = $false
-                $dialog.Close()
-                return
-            }
-
-            $potentialDuplicate = Find-PotentialApplicationDuplicate -Data $record
-            if ($potentialDuplicate) {
-                $answer = [System.Windows.MessageBox]::Show(
-                    "A record with the same job title and source already exists (ID $($potentialDuplicate.Id)), but some identifying fields are incomplete. Save this entry anyway?",
-                    'Possible duplicate', 'YesNo', 'Warning'
-                )
-                if ($answer -ne [System.Windows.MessageBoxResult]::Yes) { return }
-            }
-
-            # Move the original capture unchanged into the application's archive.
-            $sourcePath = [System.IO.Path]::GetFullPath($sourcePath)
-            $archivePath = Get-ArchivedPostingPath -Source $source -Company $record.Company -FileName ([System.IO.Path]::GetFileName($sourcePath)) #$archivePath = Get-ArchivedPostingPath -Source $source -FileName ([System.IO.Path]::GetFileName($sourcePath))
-            if ([string]::Equals($sourcePath, [System.IO.Path]::GetFullPath($archivePath), [StringComparison]::OrdinalIgnoreCase)) {
-                $htmlFilePath = $archivePath
-            } elseif (Test-Path -LiteralPath $archivePath -PathType Leaf) {
-                $sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash
-                $archiveHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
-                if ($sourceHash -ne $archiveHash) {
-                    throw "An archive file with the same name already exists but has different content: $archivePath. The source file was not moved. Rename or archive the existing file manually, then retry."
-                }
-                Remove-Item -LiteralPath $sourcePath -Force
-                $htmlFilePath = $archivePath
-            } else {
-                [System.IO.File]::Move($sourcePath, $archivePath)
-                $htmlFilePath = $archivePath
-            }
-
-            $record.HtmlFilePath = $htmlFilePath
-            Add-Application -Data $record
-            $dialog.DialogResult = $true
-            $dialog.Close()
-        } catch {
-            [System.Windows.MessageBox]::Show($_.Exception.Message, 'Manual entry failed', 'OK', 'Warning') | Out-Null
-        }
-    })
-
-    $null = $dialog.ShowDialog()
+    $onSave = {
+        param($formData)
+        Save-ManualApplication -FormData $formData
+    }.GetNewClosure()
+    $null = & $script:ShowGuiManualEntryDialog -Owner $script:Window -SavedPagesPath $script:SavedPagesPath -OnSave $onSave
     Refresh-Grid
 }
 
@@ -4976,7 +4952,8 @@ function Start-Application {
         [Parameter()][scriptblock]$CreateMainWindow,
         [Parameter()][scriptblock]$CreateDialog,
         [Parameter()][scriptblock]$ConnectMainWindow,
-        [Parameter()][scriptblock]$ShowStatusDialog
+        [Parameter()][scriptblock]$ShowStatusDialog,
+        [Parameter()][scriptblock]$ShowManualEntryDialog
     )
 
     if ($CreateMainWindow -isnot [scriptblock]) {
@@ -4989,6 +4966,8 @@ function Start-Application {
     $script:CreateDialog = $CreateDialog
     if ($ShowStatusDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide a status dialog presenter.' }
     $script:ShowGuiStatusDialog = $ShowStatusDialog
+    if ($ShowManualEntryDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide a manual-entry dialog presenter.' }
+    $script:ShowGuiManualEntryDialog = $ShowManualEntryDialog
 
     # Restore the last explicitly selected environment from EnvProdHomol.json.
     # A missing/invalid config never silently falls back to production.
@@ -5111,7 +5090,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog
     }.GetNewClosure()
 
     RequestHandler = {
