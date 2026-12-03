@@ -4136,21 +4136,13 @@ function Show-ImportDialog {
 						
 Write-Host "`n[JAT DEBUG] External association decision:" -ForegroundColor Cyan
 
-$debugExternalResult = $jatAnalysisResult.Results |
-    Where-Object { $_.ModuleId -eq 'Association.ExternalSource' } |
-    Select-Object -First 1
+$debugExternalResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Association.ExternalSource'
 
 if ($null -ne $debugExternalResult) {
     $debugExternalResult.Data | ConvertTo-Json -Depth 20 | Write-Host
 }else {    Write-Host "No external association result." }
-
-						$linkedinResult = $jatAnalysisResult.Results |
-							Where-Object { $_.ModuleId -eq 'Extraction.LinkedIn' } |
-							Select-Object -First 1
-
-						$externalAssociationResult = $jatAnalysisResult.Results |
-							Where-Object { $_.ModuleId -eq 'Association.ExternalSource' } |
-							Select-Object -First 1
+$linkedinResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Extraction.LinkedIn'
+                        $externalAssociationResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Association.ExternalSource'
 
 						Write-Host "`n[JAT DEBUG] Complete LinkedIn data:" -ForegroundColor Cyan
 
@@ -4286,17 +4278,11 @@ if ($null -ne $debugExternalResult) {
 				
 				$jatAnalysisResult | Format-List * -Force
 				$jatAnalysisResult.Results.GetType().FullName
-				$jatAnalysisResult.Results.Values | Select-Object ModuleId, Status
+				$jatAnalysisResult.Results | Select-Object ModuleId, Status
 				
 				if ($null -ne $jatAnalysisResult) {
-
-					$linkedinResult = $jatAnalysisResult.Results |
-						Where-Object { $_['ModuleId'] -eq 'Extraction.LinkedIn' } |
-						Select-Object -First 1
-
-					$externalAssociationResult = $jatAnalysisResult.Results |
-						Where-Object { $_['ModuleId'] -eq 'Association.ExternalSource' } |
-						Select-Object -First 1
+$linkedinResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Extraction.LinkedIn'
+                    $externalAssociationResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Association.ExternalSource'
 
 					$associationDecision = ''
 
@@ -4720,14 +4706,8 @@ $contentAssociationConfirmed = [bool]$associationDialog.ShowDialog()
         # --------------------------------------------------
 
                 if ($null -ne $jatAnalysisResult) {
-
-            $linkedinResult = $jatAnalysisResult.Results |
-                Where-Object { $_['ModuleId'] -eq 'Extraction.LinkedIn' } |
-                Select-Object -First 1
-
-            $externalAssociationResult = $jatAnalysisResult.Results |
-                Where-Object { $_['ModuleId'] -eq 'Association.ExternalSource' } |
-                Select-Object -First 1
+$linkedinResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Extraction.LinkedIn'
+            $externalAssociationResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Association.ExternalSource'
 
             $associationDecision = ''
 
@@ -5244,6 +5224,58 @@ function Show-ApplicationDetails {
 
     $pagePath = [string]$row.HtmlFilePath
     Open-ArchivedHtml -Path $pagePath -SourceLabel ([string]$selected.Source)
+}
+
+function Get-JatAnalysisObjectValue {
+    param([Parameter()][AllowNull()][object]$Object,[Parameter(Mandatory)][string]$Name)
+    if ($null -eq $Object) { return $null }
+    if ($Object -is [System.Collections.IDictionary]) {
+        if ($Object.Contains($Name)) { return $Object[$Name] }
+        return $null
+    }
+    $property = $Object.PSObject.Properties[$Name]
+    if ($null -ne $property) { return $property.Value }
+    return $null
+}
+
+function Get-JatAnalysisModuleResult {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$AnalysisResult,[Parameter(Mandatory)][string]$ModuleId)
+
+    $results = @($AnalysisResult.Results)
+    $directResult = @($results | Where-Object { [string]$_.ModuleId -ieq $ModuleId } | Select-Object -First 1)
+    if ($directResult.Count -gt 0) { return $directResult[0] }
+
+    $masterId = ''
+    $dataKey = ''
+    switch ($ModuleId) {
+        'Extraction.LinkedIn' { $masterId = 'Master.Extraction'; $dataKey = 'LinkedIn' }
+        'Extraction.GenericHtml' { $masterId = 'Master.Extraction'; $dataKey = 'ExtractedData' }
+        'Association.ExternalSource' { $masterId = 'Master.Association'; $dataKey = 'ExternalAssociation' }
+        'Association.intervieweb' { $masterId = 'Master.Association'; $dataKey = 'Intervieweb' }
+        default { return $null }
+    }
+
+    $masterResult = @($results | Where-Object { [string]$_.ModuleId -ieq $masterId } | Select-Object -First 1)
+    if ($masterResult.Count -eq 0) { return $null }
+
+    $masterData = Get-JatAnalysisObjectValue -Object $masterResult[0] -Name 'Data'
+    $childData = Get-JatAnalysisObjectValue -Object $masterData -Name $dataKey
+    if ($ModuleId -eq 'Extraction.LinkedIn' -and $null -eq $childData) {
+        $captureSource = [string](Get-JatAnalysisObjectValue -Object $masterData -Name 'CaptureSource')
+        if ($captureSource -ieq 'linkedin') {
+            $childData = Get-JatAnalysisObjectValue -Object $masterData -Name 'ExtractedData'
+        }
+    }
+    if ($null -eq $childData) { return $null }
+
+    return [PSCustomObject]@{
+        ModuleId = $ModuleId
+        Status = [string](Get-JatAnalysisObjectValue -Object $masterResult[0] -Name 'Status')
+        Data = $childData
+        NeedsLegacyFallback = [bool](Get-JatAnalysisObjectValue -Object $masterResult[0] -Name 'NeedsLegacyFallback')
+        Diagnostics = @(Get-JatAnalysisObjectValue -Object $masterResult[0] -Name 'Diagnostics')
+    }
 }
 
 function Start-Application {
