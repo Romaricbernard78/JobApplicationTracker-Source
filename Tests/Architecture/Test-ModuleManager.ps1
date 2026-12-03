@@ -36,6 +36,28 @@ function Assert-JatTest {
     }
 }
 
+function Assert-JatThrows {
+    param(
+        [Parameter(Mandatory)][scriptblock]$Test,
+        [Parameter()][string]$ExpectedMessage
+    )
+
+    $caught = $false
+    try {
+        & $Test
+    }
+    catch {
+        $caught = $true
+        if (-not [string]::IsNullOrWhiteSpace($ExpectedMessage) -and $_.Exception.Message -notlike "*$ExpectedMessage*") {
+            throw "Exception inattendue : $($_.Exception.Message)"
+        }
+    }
+
+    if (-not $caught) {
+        throw 'Une exception était attendue, mais aucune n''a été levée.'
+    }
+}
+
 function New-JatTemporaryRegistry {
     param([Parameter(Mandatory)][object]$Registry)
     $path = Join-Path ([System.IO.Path]::GetTempPath()) ("jat-registry-" + [guid]::NewGuid().ToString('N') + ".json")
@@ -137,8 +159,9 @@ try {
         $unsafePath = New-JatTemporaryRegistry -Registry $unsafeRegistry
         try {
             $loaded = Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $unsafePath
-            Resolve-JatModulePath -ModuleId 'Master.Unsafe' -ProjectRoot $ProjectRoot -Registry $loaded | Out-Null
-            throw 'Le chemin sortant a été accepté.'
+            Assert-JatThrows -ExpectedMessage 'remontée de répertoire interdite' -Test {
+                Resolve-JatModulePath -ModuleId 'Master.Unsafe' -ProjectRoot $ProjectRoot -Registry $loaded | Out-Null
+            }
         }
         finally {
             Remove-Item -LiteralPath $unsafePath -Force -ErrorAction SilentlyContinue
@@ -167,8 +190,9 @@ $invalidParentRegistry = @{
 $invalidParentPath = New-JatTemporaryRegistry -Registry $invalidParentRegistry
 try {
     Assert-JatTest -Name 'Un enfant dont le maître est absent est refusé' -Test {
-        Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $invalidParentPath | Out-Null
-        throw 'Le registre avec maître absent a été accepté.'
+        Assert-JatThrows -ExpectedMessage 'Module parent introuvable' -Test {
+            Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $invalidParentPath | Out-Null
+        }
     }
 }
 finally {
@@ -213,8 +237,9 @@ $invalidChildListRegistry = @{
 $invalidChildListPath = New-JatTemporaryRegistry -Registry $invalidChildListRegistry
 try {
     Assert-JatTest -Name 'Une liste ChildModules incohérente est refusée' -Test {
-        Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $invalidChildListPath | Out-Null
-        throw 'La relation maître/enfant incohérente a été acceptée.'
+        Assert-JatThrows -ExpectedMessage 'Relation maître/enfant incohérente' -Test {
+            Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $invalidChildListPath | Out-Null
+        }
     }
 }
 finally {
@@ -249,8 +274,9 @@ $undeclaredChildRegistry = @{
 $undeclaredChildPath = New-JatTemporaryRegistry -Registry $undeclaredChildRegistry
 try {
     Assert-JatTest -Name 'Un enfant doit aussi être déclaré dans ChildModules de son maître' -Test {
-        Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $undeclaredChildPath | Out-Null
-        throw 'Un enfant absent de la liste ChildModules a été accepté.'
+        Assert-JatThrows -ExpectedMessage 'n''est pas déclaré dans ChildModules' -Test {
+            Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $undeclaredChildPath | Out-Null
+        }
     }
 }
 finally {
