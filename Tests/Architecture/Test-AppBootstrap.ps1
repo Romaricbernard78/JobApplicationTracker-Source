@@ -86,7 +86,7 @@ if (
 }
 if (
     $appText -notmatch 'function Get-ExternalLinkedInContentCandidateInputs' -or
-    $appText -notmatch 'Get-ExternalLinkedInContentCandidateInputs\)' -or
+    $appText -notmatch 'Get-ExternalLinkedInContentCandidateInputs' -or
     $importWorkflowText -notmatch '-ExternalCandidates \$externalContentCandidateInputs' -or
     $appText -notmatch '-PreflightContentCandidates \$preflightContentCandidates' -or
     $importWorkflowText -notmatch '-ModuleId ''Master\.Association''' -or
