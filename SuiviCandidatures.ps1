@@ -65,8 +65,7 @@ $script:SaveImportCaptureArchiveCommand = $script:ImportWorkflowModule.ExportedC
 $script:CreateImportRecordCommand = $script:ImportWorkflowModule.ExportedCommands['New-JatImportApplicationRecord']
 $script:AssessImportDuplicatesCommand = $script:ImportWorkflowModule.ExportedCommands['Get-JatImportDuplicateAssessment']
 $script:ResolveImportAnalysisContextCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportAnalysisContext']
-$script:AddImportCaptureMetadataCommand = $script:ImportWorkflowModule.ExportedCommands['Add-JatImportCaptureMetadata']
-if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand -or $null -eq $script:AddImportCaptureMetadataCommand) {
+if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand) {
     throw 'ImportWorkflow entry points are not available.'
 }
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
