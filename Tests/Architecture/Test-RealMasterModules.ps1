@@ -229,6 +229,37 @@ try {
         }
     }
 
+    $contactRhUrl = 'https://bouygues-telecom.contactrh.com/jobs/12/44574408/fr_FR'
+    $contactRhHtml = $linkedinHtml.Replace('https://inrecruitingfr.intervieweb.it/reel/jobs/44574408/fr', $contactRhUrl)
+    $contactRhContext = @{
+        Html = $contactRhHtml
+        SourcePath = 'Annonces_test/linkedin/bouygues-linkedin.htm'
+        SourceUrl = 'https://www.linkedin.com/jobs/view/4490746598/'
+        Metadata = $metadata
+        ExternalSource = @{
+            Html = $externalHtml
+            SourcePath = 'Annonces_test/company_website/bouygues-contactrh.htm'
+            SourceUrl = $contactRhUrl
+            Source = 'Bouygues Telecom'
+            Metadata = @{}
+        }
+    }
+    $contactRhAnalysis = & $invokeCommand -Plan $plan -Context $contactRhContext -ProjectRoot $tempRoot
+
+    Assert-JatMasterTest -Name 'A ContactRH URL match is not penalized by an unrelated Intervieweb child skip' -Test {
+        if (-not $contactRhAnalysis.Success) { throw ('ContactRH analysis failed: ' + $contactRhAnalysis.Error) }
+        $association = @($contactRhAnalysis.Results | Where-Object { $_.ModuleId -eq 'Master.Association' })[0]
+        if ($null -eq $association -or $association.Data.ExternalAssociation.Decision -ne 'ExplicitExternalMatch') {
+            throw 'The ContactRH exact URL match was not retained.'
+        }
+        if ($association.Data.Intervieweb.Decision -ne 'NotIntervieweb') {
+            throw 'The non-Intervieweb platform was not identified as an expected skip.'
+        }
+        if ($association.NeedsLegacyFallback) {
+            throw 'An expected non-Intervieweb skip incorrectly forced association fallback.'
+        }
+    }
+
     Assert-JatMasterTest -Name 'Legacy fallback remains active during extraction migration' -Test {
         if (-not $analysis.RequiresLegacyFallback) {
             throw 'The existing extraction child migration fallback was not propagated.'
