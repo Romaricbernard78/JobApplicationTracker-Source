@@ -13,6 +13,7 @@ $script:GuiStartCalled = $false
 $script:ChromeWasRunningInGui = $false
 $script:ReceivedChromeRequest = $null
 $script:EngineRequestReceived = $null
+$script:EngineSendAcknowledgement = $null
 $engine = $null
 
 function Assert-JatServiceTest {
@@ -78,8 +79,8 @@ try {
             $script:GuiStartCalled = $true
             $script:ChromeWasRunningInGui = [JatChromePipeTransport]::IsRunning
 
-            $payload = ConvertTo-Json -InputObject @{ action = "capture"; path = "C:\JAT\capture.htm" } -Compress
-            $acknowledgement = [JatChromePipeTransport]::Send($GuiContext.PipeName, $payload, 3000)
+            $sendCommand = $engine.ExportedCommands["Send-JatEngineChromeMessage"]
+            $script:EngineSendAcknowledgement = & $sendCommand -Message @{ action = "capture"; path = "C:\JAT\capture.htm" } -ProjectRoot $tempRoot
             $script:ReceivedChromeRequest = & $GuiContext.ReceiveChromeRequest
             $script:EngineRequestReceived = & $GuiContext.SubmitEngineRequest -Request @{
                 Action = "AnalyzeCapture"
@@ -120,6 +121,12 @@ try {
         }
     }
 
+    Assert-JatServiceTest -Name "Engine sends Chrome requests through the communication service" -Test {
+        if ($script:EngineSendAcknowledgement -notmatch "queued") {
+            throw "Engine did not receive a queued acknowledgement from the Chrome service."
+        }
+    }
+
     Assert-JatServiceTest -Name "Chrome request is received through the Engine-provided GUI callback" -Test {
         if ($null -eq $script:ReceivedChromeRequest -or $script:ReceivedChromeRequest.action -ne "capture") {
             throw "The GUI did not receive the Chrome capture request."
@@ -147,24 +154,7 @@ try {
         }
     }
 
-    $chromeModulePath = Join-Path $tempRoot "Modules/Communication/Chrome/Chrome.psm1"
-    $chromeModule = Import-Module -Name $chromeModulePath -Force -PassThru
-    $chromeStartCommand = $chromeModule.ExportedCommands["Start-JatService"]
-    & $chromeStartCommand -Context @{} | Out-Null
-    $sendEngineMessageCommand = $engine.ExportedCommands["Send-JatEngineChromeMessage"]
-    $engineSendAcknowledgement = & $sendEngineMessageCommand -Message @{ action = "activate" } -ProjectRoot $tempRoot
-    $engineSentRawMessage = [JatChromePipeTransport]::Dequeue()
-    $engineSentMessage = ConvertFrom-Json -InputObject $engineSentRawMessage -ErrorAction Stop
-    [JatChromePipeTransport]::Stop()
 
-    Assert-JatServiceTest -Name "A secondary application instance sends activation through Engine" -Test {
-        if ($engineSendAcknowledgement -notmatch "queued") {
-            throw "Engine did not receive a queued acknowledgement from the Chrome service."
-        }
-        if ($engineSentMessage.action -ne "activate") {
-            throw "Engine did not forward the activation request to the Chrome pipe."
-        }
-    }
 }
 finally {
     if ($null -ne $engine) {
