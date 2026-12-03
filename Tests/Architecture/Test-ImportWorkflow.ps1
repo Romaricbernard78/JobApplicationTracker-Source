@@ -183,6 +183,27 @@ try {
         }
     }
 
+    Assert-JatImportWorkflow 'Archive collision with identical content reuses archive and preserves selected source' {
+        $sourcePath = Join-Path $tempRoot 'identical-collision.htm'
+        $collisionDirectory = Join-Path $archiveRoot 'IdenticalCollision'
+        New-Item -ItemType Directory -Path $collisionDirectory -Force | Out-Null
+        $collisionPath = Join-Path $collisionDirectory 'identical-collision.htm'
+        $identicalContent = '<html>same archive content</html>'
+        [System.IO.File]::WriteAllText($sourcePath, $identicalContent)
+        [System.IO.File]::WriteAllText($collisionPath, $identicalContent)
+        $collisionResolver = {
+            param($Source, $Company, $FileName)
+            return $collisionPath
+        }.GetNewClosure()
+        $archivedPath = Save-JatImportCaptureArchive -SelectedTabIndex 2 -Source 'IdenticalCollision' -Company 'Example' -HtmlFilePath $sourcePath -GetArchivePath $collisionResolver
+        if ($archivedPath -ne $collisionPath -or
+            -not (Test-Path -LiteralPath $sourcePath) -or
+            [System.IO.File]::ReadAllText($sourcePath) -ne $identicalContent -or
+            [System.IO.File]::ReadAllText($collisionPath) -ne $identicalContent) {
+            throw 'An identical archive collision did not preserve the selected source and existing archive.'
+        }
+    }
+
     Assert-JatImportWorkflow 'Archive collision with different content preserves the source file' {
         $sourcePath = Join-Path $tempRoot 'collision.htm'
         [System.IO.File]::WriteAllText($sourcePath, '<html>source</html>')
