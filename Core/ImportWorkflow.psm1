@@ -429,10 +429,7 @@ function Invoke-JatImportAnalysis {
         Write-Host "[JAT DEBUG] Current source URL: $SourceUrl"
         Write-Host "[JAT DEBUG] Secondary capture available: $(-not [string]::IsNullOrWhiteSpace($ExternalHtml))"
 
-        Write-Host "[JAT DEBUG] Analysis operation registry type: $($Operations.GetType().FullName); entries: $($Operations.Count)"
         $analysisResult = Invoke-JatImportOperation -Operations $Operations -Name 'InvokeEngineAnalysis' -Arguments @{ Parameters = $analysisParameters }
-
-        Write-Host "[JAT DEBUG] Analysis operation registry after Engine: $($Operations.GetType().FullName); entries: $($Operations.Count)"
         Write-Host "`n[JAT DEBUG] External association decision:" -ForegroundColor Cyan
         $externalAssociationResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
             AnalysisResult = $analysisResult
@@ -449,7 +446,7 @@ function Invoke-JatImportAnalysis {
             AnalysisResult = $analysisResult
             ModuleId = 'Extraction.LinkedIn'
         }
-        $externalAssociationResult = Invoke-JatImportOperation -Operations -Name 'GetAnalysisModuleResult' -Arguments @{
+        $externalAssociationResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
             AnalysisResult = $analysisResult
             ModuleId = 'Association.ExternalSource'
         }
