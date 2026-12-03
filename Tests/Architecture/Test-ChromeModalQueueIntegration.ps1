@@ -27,6 +27,7 @@ $mainWindow = $null
 $modalWindow = $null
 $modalCloseTimer = $null
 $completionTimer = $null
+$timeoutTimer = $null
 
 try {
     $state.Queue.Enqueue([PSCustomObject]@{
