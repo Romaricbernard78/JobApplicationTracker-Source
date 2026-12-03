@@ -136,13 +136,14 @@ if (
 }
 
 if (
-    $appText -notmatch 'function Remove-TemporaryCaptureFile' -or
-    $appText -notmatch '\$candidatePath\.StartsWith\(\$captureRoot' -or
-    $appText -notmatch '\$candidatePath\.StartsWith\(\$archiveRoot' -or
-    $appText -notmatch 'Remove-TemporaryCaptureFile -Path \$htmlFilePath' -or
-    $appText -notmatch 'Remove-TemporaryCaptureFile -Path \$sourcePath'
+    $importWorkflowText -notmatch 'function Remove-JatTemporaryCaptureFile' -or
+    $importWorkflowText -notmatch '\$candidatePath\.StartsWith\(\$captureRootPath' -or
+    $importWorkflowText -notmatch '\$candidatePath\.StartsWith\(\$archiveRootPath' -or
+    $appText -notmatch '\$script:RemoveTemporaryCaptureFileCommand' -or
+    $appText -notmatch '-CaptureRoot \$script:SavedPagesPath' -or
+    $appText -notmatch '-ArchiveRoot \$script:SavedPostingsPath'
 ) {
-    throw 'Duplicate handling must only remove temporary HTML files located inside the dedicated capture folder.'
+    throw 'Temporary capture deletion must be delegated to Core and restricted to the dedicated capture folder.'
 }
 
 if (
