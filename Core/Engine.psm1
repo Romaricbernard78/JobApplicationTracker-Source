@@ -738,6 +738,13 @@ function Start-JatEngine {
                     }.GetNewClosure()
                     $engineContext['GetPendingChromeCapturePaths'] = $getPendingChromeCapturePaths
                 }
+                $stopReceptionCommand = $serviceModule.ExportedCommands['Stop-JatChromeReception']
+                if ($null -ne $stopReceptionCommand) {
+                    $stopChromeReception = {
+                        & $stopReceptionCommand
+                    }.GetNewClosure()
+                    $engineContext['StopChromeReception'] = $stopChromeReception
+                }
             }
 
             if ($serviceId -eq 'Interface.GUI') {
