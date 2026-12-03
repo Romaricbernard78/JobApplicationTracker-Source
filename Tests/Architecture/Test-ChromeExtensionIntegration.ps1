@@ -63,7 +63,7 @@ Assert-JatChromeIntegration 'Native host validates the capture action and HTML f
     if ($nativeHost -notmatch 'GetString\(requestData,\s*"action"\)\s*!=\s*"capture"') {
         throw 'Native host does not enforce the capture action.'
     }
-    if ($nativeHost -notmatch 'extension\s*!=\s*".htm"\s*&&\s*extension\s*!=\s*".html"') {
+    if ($nativeHost -notmatch 'extension\s*!=\s*"[.]htm"\s*&&\s*extension\s*!=\s*"[.]html"') {
         throw 'Native host does not restrict accepted files to HTML.'
     }
 }
@@ -73,7 +73,7 @@ Assert-JatChromeIntegration 'Native host and application derive the same Named P
         $nativeHost -notmatch 'WindowsIdentity::GetCurrent\(\)\.User\.Value') {
         throw 'Native host does not derive its pipe name from the current Windows SID.'
     }
-    if ($pipeModule -notmatch "return 'JobApplicationTracker_' \+ \(\$sid -replace '\[\^A-Za-z0-9\]', '_'\)") {
+    if (-not $pipeModule.Contains("return 'JobApplicationTracker_' + (`$sid -replace '[^A-Za-z0-9]', '_')")) {
         throw 'PowerShell communication module pipe-name algorithm changed.'
     }
 }
