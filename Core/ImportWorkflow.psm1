@@ -155,6 +155,58 @@ function Get-JatImportDuplicateAssessment {
     }
 }
 
+function Resolve-JatImportArchiveDestinationPath {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ArchiveRoot,
+        [Parameter(Mandatory)][string]$SourceFolder,
+        [Parameter(Mandatory)][string]$CompanyFolder,
+        [Parameter(Mandatory)][string]$FileName
+    )
+
+    foreach ($segment in @($SourceFolder, $CompanyFolder, $FileName)) {
+        if ([string]::IsNullOrWhiteSpace($segment) -or
+            [System.IO.Path]::IsPathRooted($segment) -or
+            $segment -in @('.', '..') -or
+            $segment.Contains('/') -or
+            $segment.Contains('\') -or
+            $segment.IndexOfAny([System.IO.Path]::GetInvalidFileNameChars()) -ge 0) {
+            throw 'Archive path segments must be non-empty, relative single names without invalid filename characters.'
+        }
+    }
+
+    if ([System.IO.Path]::GetFileName($FileName) -cne $FileName) {
+        throw 'Archive filename must be a single filename, not a path.'
+    }
+
+    $rootPath = [System.IO.Path]::GetFullPath($ArchiveRoot)
+    $rootPrefix = $rootPath
+    if (-not $rootPrefix.EndsWith([string][System.IO.Path]::DirectorySeparatorChar)) {
+        $rootPrefix += [System.IO.Path]::DirectorySeparatorChar
+    }
+
+    $directoryPath = [System.IO.Path]::GetFullPath(
+        [System.IO.Path]::Combine($rootPath, $SourceFolder, $CompanyFolder)
+    )
+    if (-not $directoryPath.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Resolved archive directory would escape the selected environment archive root.'
+    }
+
+    $directoryPrefix = $directoryPath
+    if (-not $directoryPrefix.EndsWith([string][System.IO.Path]::DirectorySeparatorChar)) {
+        $directoryPrefix += [System.IO.Path]::DirectorySeparatorChar
+    }
+
+    $destinationPath = [System.IO.Path]::GetFullPath(
+        [System.IO.Path]::Combine($directoryPath, $FileName)
+    )
+    if (-not $destinationPath.StartsWith($directoryPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Resolved archive filename would escape its company archive directory.'
+    }
+
+    return $destinationPath
+}
+
 function Save-JatImportCaptureArchive {
     [CmdletBinding()]
     param(
@@ -1265,6 +1317,7 @@ Export-ModuleMember -Function @(
     'Invoke-JatImportAnalysis',
     'Invoke-JatImportAssociationWorkflow',
     'Remove-JatTemporaryCaptureFile',
+    'Resolve-JatImportArchiveDestinationPath',
     'Save-JatImportCaptureArchive',
     'Add-JatImportCaptureMetadata',
     'ConvertTo-JatImportHttpUrl'
