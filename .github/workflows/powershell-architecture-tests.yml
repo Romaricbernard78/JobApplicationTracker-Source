@@ -59,6 +59,10 @@ jobs:
         shell: pwsh
         run: ./Tests/Architecture/Test-ImportWorkflow.ps1
 
+      - name: Smoke-test WPF presentation
+        shell: pwsh
+        run: ./Tests/Architecture/Test-GuiPresentation.ps1
+
       - name: Parse application bootstrap
         shell: pwsh
         run: ./Tests/Architecture/Test-AppBootstrap.ps1
