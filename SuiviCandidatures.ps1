@@ -61,8 +61,9 @@ if ($null -eq $script:StartEngineCommand -or $null -eq $script:SendChromeMessage
 }
 $script:ImportWorkflowModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/ImportWorkflow.psm1') -Force -PassThru -ErrorAction Stop
 $script:PrepareImportCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportPreparation']
-if ($null -eq $script:PrepareImportCommand) {
-    throw 'ImportWorkflow preparation entry point is not available.'
+$script:AddImportCaptureMetadataCommand = $script:ImportWorkflowModule.ExportedCommands['Add-JatImportCaptureMetadata']
+if ($null -eq $script:PrepareImportCommand -or $null -eq $script:AddImportCaptureMetadataCommand) {
+    throw 'ImportWorkflow entry points are not available.'
 }
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
 $script:InvokeAnalysisJobCommand = $script:AnalysisJobModule.ExportedCommands['Invoke-JatAnalysisJob']
@@ -3781,56 +3782,10 @@ function Show-ImportDialog {
                         # --------------------------------------------------
 
                         if (-not [string]::IsNullOrWhiteSpace($analysisExternalHtml)) {
-
-                            $externalMetadataToAdd = ''
-
-                            $externalIsLinkedIn = (
-                                $analysisExternalUrl -match '(?i)^https?://(?:[a-z0-9-]+\.)?linkedin\.com/'
-                            )
-
-                            $externalIsIntervieweb = (
-                                $analysisExternalUrl -match '(?i)^https?://[a-z0-9-]+\.intervieweb\.it/'
-                            )
-
-                            if ($externalIsLinkedIn) {
-
-                                if ($analysisExternalHtml -notmatch '(?i)<meta\b[^>]*\bname=["'']jat-capture-source["'']') {
-                                    $externalMetadataToAdd += '<meta name="jat-capture-source" content="linkedin">' + [Environment]::NewLine
-                                }
-
-                                if ($analysisExternalHtml -notmatch '(?i)<meta\b[^>]*\bname=["'']jat-extraction-hint["'']') {
-                                    $externalMetadataToAdd += '<meta name="jat-extraction-hint" content="linkedin">' + [Environment]::NewLine
-                                }
+                            if ($script:AddImportCaptureMetadataCommand -isnot [System.Management.Automation.CommandInfo]) {
+                                throw 'ImportWorkflow metadata helper is not available.'
                             }
-
-                            if ($externalIsIntervieweb) {
-
-                                if ($analysisExternalHtml -notmatch '(?i)<meta\b[^>]*\bname=["'']jat-association-hint["'']') {
-                                    $externalMetadataToAdd += '<meta name="jat-association-hint" content="external-source">' + [Environment]::NewLine
-                                }
-
-                                if ($analysisExternalHtml -notmatch '(?i)<meta\b[^>]*\bname=["'']jat-partner-source["'']') {
-                                    $externalMetadataToAdd += '<meta name="jat-partner-source" content="intervieweb">' + [Environment]::NewLine
-                                }
-                            }
-
-                            if ($externalMetadataToAdd) {
-
-                                if ($analysisExternalHtml -match '(?i)</head\s*>') {
-                                    $analysisExternalHtml = [regex]::Replace(
-                                        $analysisExternalHtml,
-                                        '(?i)</head\s*>',
-                                        [System.Text.RegularExpressions.MatchEvaluator]{
-                                            param($match)
-                                            $externalMetadataToAdd + $match.Value
-                                        },
-                                        1
-                                    )
-                                }
-                                else {
-                                    $analysisExternalHtml = $externalMetadataToAdd + $analysisExternalHtml
-                                }
-                            }
+                            $analysisExternalHtml = & $script:AddImportCaptureMetadataCommand -Html $analysisExternalHtml -Source '' -Url $analysisExternalUrl
                         }
 
                         # --------------------------------------------------
