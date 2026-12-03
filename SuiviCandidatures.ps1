@@ -5219,8 +5219,8 @@ function Start-Application {
     if ($null -eq $script:Window) {
         throw 'Interface.GUI failed to create the main WPF window.'
     }
-        $script:Grid = $script:Window.FindName('ApplicationsGrid')
-$script:Grid.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Windows.RoutedEventHandler]{
+    $script:Grid = $script:Window.FindName('ApplicationsGrid')
+    $script:Grid.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Windows.RoutedEventHandler]{
         param($sender, $eventArgs)
         $sourceButton = $eventArgs.OriginalSource
         if (-not ($sourceButton -is [System.Windows.Controls.Button])) { return }
