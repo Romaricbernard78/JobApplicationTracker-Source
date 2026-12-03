@@ -180,7 +180,9 @@ $script:TestDbPath = Join-Path $script:AppRoot 'Database\candidatures_test.db'
 
 $script:DbPath = $script:ProductionDbPath
 $script:DatabaseEnvironment = 'PRODUCTION'
-$script:ExportPath = Join-Path $script:AppRoot 'Exports'
+$script:ProductionExportPath = Join-Path $script:AppRoot 'Exports\Production'
+$script:TestExportPath = Join-Path $script:AppRoot 'Exports\Test'
+$script:ExportPath = $script:ProductionExportPath
 $script:ProductionSavedPostingsPath = Join-Path $script:AppRoot 'Annonces'
 $script:TestSavedPostingsPath = Join-Path $script:AppRoot 'Annonces_test'
 $script:SavedPostingsPath = $script:ProductionSavedPostingsPath
@@ -250,9 +252,11 @@ function Load-AppConfig {
         }
         $script:DbPath = $script:ProductionDbPath
         $script:SavedPostingsPath = $script:ProductionSavedPostingsPath
+        $script:ExportPath = $script:ProductionExportPath
     } else {
         $script:DbPath = $script:TestDbPath
         $script:SavedPostingsPath = $script:TestSavedPostingsPath
+        $script:ExportPath = $script:TestExportPath
     }
     $script:DatabaseEnvironment = $environment
 }
