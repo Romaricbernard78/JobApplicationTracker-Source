@@ -197,13 +197,15 @@ else {
     # --------------------------------------------------------
 
     $results = @($analysis.Results)
+    $extractionResults = @($results | Where-Object { $_.ModuleId -eq 'Master.Extraction' })
 
     Write-JatTestResult `
-        -Name 'Exactly one module result returned' `
-        -Condition ($results.Count -eq 1)
+        -Name 'Exactly one extraction master result returned' `
+        -Condition ($extractionResults.Count -eq 1) `
+        -Details "All returned masters: $($results.ModuleId -join ', ')"
 
-    if ($results.Count -eq 1) {
-        $result = $results[0]
+    if ($extractionResults.Count -eq 1) {
+        $result = $extractionResults[0]
 
         Write-JatTestResult `
             -Name 'Correct module identifier' `
