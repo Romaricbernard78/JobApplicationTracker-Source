@@ -67,6 +67,10 @@ jobs:
         shell: pwsh
         run: pwsh -STA -NoProfile -File ./Tests/Architecture/Test-GuiPresentation.ps1
 
+      - name: Test Chrome capture queue pause and resume across WPF modal dialogs
+        shell: pwsh
+        run: pwsh -STA -NoProfile -File ./Tests/Architecture/Test-ChromeModalQueueIntegration.ps1
+
       - name: Parse application bootstrap
         shell: pwsh
         run: ./Tests/Architecture/Test-AppBootstrap.ps1
