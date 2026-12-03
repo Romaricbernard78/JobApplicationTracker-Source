@@ -12,6 +12,9 @@ on:
   pull_request:
     paths:
       - 'Core/**'
+      - 'Modules/Communication/Chrome/**'
+      - 'ChromeExtension/**'
+      - 'Docs/Architecture/**'
       - 'Tests/Architecture/**'
       - '.github/workflows/powershell-architecture-tests.yml'
 
