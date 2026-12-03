@@ -196,7 +196,8 @@ if (
     $importWorkflowText -notmatch '\$candidatePath\.StartsWith\(\$archiveRootPath' -or
     $appText -notmatch '\$script:RemoveTemporaryCaptureFileCommand' -or
     $appText -notmatch '-CaptureRoot \$script:SavedPagesPath' -or
-    $appText -notmatch '-ArchiveRoot \$script:SavedPostingsPath'
+    $appText -notmatch '-ArchiveRoot \$script:SavedPostingsPath' -or
+    $appText -notmatch 'GetExtension\(\$_.Name\) -in @\(''.htm'', ''.html''\)'
 ) {
     throw 'Temporary capture deletion must be delegated to Core and restricted to the dedicated capture folder.'
 }
