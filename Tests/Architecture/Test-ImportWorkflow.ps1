@@ -377,7 +377,7 @@ try {
         $result = Invoke-JatImportPreflightExtraction -Html '<html>LinkedIn capture</html>' -SourceUrl 'https://www.linkedin.com/jobs/view/123' -ProjectRoot $sourceRoot -Operations $operations
         if ($result.LinkedInData.PartnerUrlKey -ne 'careers.example.com/jobs/123' -or
             $state.Parameters.Html -ne '<html>LinkedIn capture</html>' -or
-            $state.Parameters.ExternalHtml) {
+            $state.Parameters.ContainsKey('ExternalHtml')) {
             throw 'LinkedIn partner URL was not obtained through the Engine extraction preflight.'
         }
     }
