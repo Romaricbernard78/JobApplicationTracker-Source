@@ -1168,6 +1168,116 @@ function Resolve-JatImportPartnerEvidence {
     }
 }
 
+function Invoke-JatImportCompletionWorkflow {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$PreparedImport,
+        [Parameter(Mandatory)][object]$Record,
+        [Parameter(Mandatory)][object]$PartnerEvidence,
+        [Parameter(Mandatory)][ValidateRange(0, 2)][int]$SelectedTabIndex,
+        [Parameter()][AllowEmptyString()][string]$ImportedHtml = '',
+        [Parameter()][AllowEmptyString()][string]$JatHtml = '',
+        [Parameter(Mandatory)][string]$ProjectRoot,
+        [Parameter(Mandatory)][string]$CaptureRoot,
+        [Parameter(Mandatory)][string]$ArchiveRoot,
+        [Parameter()][AllowNull()][object]$Owner,
+        [Parameter(Mandatory)][hashtable]$Operations
+    )
+
+    $duplicateAssessment = Get-JatImportDuplicateAssessment -Record $Record -IsFranceTravailPartner:([bool]$PartnerEvidence.IsFranceTravailPartner) -IsLinkedInExternalPartner:([bool]$PartnerEvidence.IsLinkedInExternalPartner) -Operations $Operations.DuplicateAssessment
+    $duplicate = $duplicateAssessment.Duplicate
+    $potentialDuplicate = $duplicateAssessment.PotentialDuplicate
+
+    if ($null -ne $duplicate) {
+        if ($SelectedTabIndex -eq 2 -and -not [string]::IsNullOrWhiteSpace([string]$PreparedImport.HtmlFilePath)) {
+            Remove-JatTemporaryCaptureFile -Path ([string]$PreparedImport.HtmlFilePath) -CaptureRoot $CaptureRoot -ArchiveRoot $ArchiveRoot | Out-Null
+        }
+
+        Invoke-JatImportOperation -Operations $Operations.UI -Name 'ShowMessage' -Arguments @{
+            Arguments = @(
+                'This application already exists. Import cancelled. A temporary capture from the dedicated download folder was removed when applicable.',
+                'Duplicate application', 'OK', 'Information'
+            )
+        } | Out-Null
+        Invoke-JatImportOperation -Operations $Operations.UI -Name 'CloseDialog' -Arguments @{ DialogResult = $false } | Out-Null
+
+        return [PSCustomObject]@{
+            Status = 'Duplicate'
+            Record = $Record
+            Association = $null
+            ArchivedHtmlPath = ''
+            EnrichmentApplicationId = 0
+        }
+    }
+
+    $enrichmentApplicationId = 0
+    if ($null -ne $potentialDuplicate) {
+        $confirmed = Invoke-JatImportOperation -Operations $Operations.UI -Name 'ConfirmYesNo' -Arguments @{
+            Arguments = @(
+                "A record with the same job title and source already exists (ID $($potentialDuplicate.Id)), but some identifying fields are incomplete. Do you want to enrich this existing application instead of creating a new one?",
+                'Possible duplicate', 'YesNo', 'Warning'
+            )
+        }
+
+        if (-not [bool]$confirmed) {
+            Invoke-JatImportOperation -Operations $Operations.UI -Name 'CloseDialog' -Arguments @{ DialogResult = $false } | Out-Null
+            return [PSCustomObject]@{
+                Status = 'Cancelled'
+                Record = $Record
+                Association = $null
+                ArchivedHtmlPath = ''
+                EnrichmentApplicationId = 0
+            }
+        }
+
+        $enrichmentApplicationId = [int]$potentialDuplicate.Id
+    }
+
+    $existingArchivePath = ''
+    if ($enrichmentApplicationId -gt 0 -and $null -ne $potentialDuplicate) {
+        $existingArchivePath = [string]$potentialDuplicate.HtmlFilePath
+    }
+
+    $archiveOperations = $Operations.Archive
+    $getArchivePath = $archiveOperations['GetArchivePath']
+    if ($getArchivePath -isnot [scriptblock]) {
+        throw 'Import archive path resolution operation is not available.'
+    }
+
+    $archivedHtmlPath = Save-JatImportCaptureArchive -SelectedTabIndex $SelectedTabIndex -Source ([string]$PreparedImport.Source) -Company ([string]$Record.Company) -HtmlContent $ImportedHtml -HtmlFilePath ([string]$PreparedImport.HtmlFilePath) -IsEnrichment:($enrichmentApplicationId -gt 0) -ExistingArchivePath $existingArchivePath -GetArchivePath $getArchivePath
+    $Record.HtmlFilePath = $archivedHtmlPath
+
+    $analysisResult = $null
+    $pendingLinkedInEvidence = $null
+    $linkedInContentCandidates = @()
+    if (-not [string]::IsNullOrWhiteSpace($JatHtml)) {
+        try {
+            $analysisContext = Resolve-JatImportAnalysisContext -Source ([string]$PreparedImport.Source) -SourceUrl ([string]$PreparedImport.Url) -Html $JatHtml -IsFranceTravailPartner:([bool]$PartnerEvidence.IsFranceTravailPartner) -IsLinkedInExternalPartner:([bool]$PartnerEvidence.IsLinkedInExternalPartner) -ExistingExternalApplication $PartnerEvidence.ExistingExternalApplication -LinkedInExternalEvidence $PartnerEvidence.LinkedInExternalEvidence -PendingLinkedInEvidence $null -PreflightContentCandidates @($PartnerEvidence.PreflightContentCandidates) -Operations $Operations.AnalysisContext
+            $linkedInContentCandidates = @($analysisContext.LinkedInContentCandidates)
+            $pendingLinkedInEvidence = $analysisContext.PendingLinkedInEvidence
+
+            $analysisOutput = Invoke-JatImportAnalysis -Html $JatHtml -SourcePath $archivedHtmlPath -SourceUrl ([string]$PreparedImport.Url) -ExternalHtml ([string]$analysisContext.AnalysisExternalHtml) -ExternalSourcePath ([string]$analysisContext.AnalysisExternalPath) -ExternalSourceUrl ([string]$analysisContext.AnalysisExternalUrl) -PreflightAnalysisResult $PartnerEvidence.PreflightAnalysisResult -ProjectRoot $ProjectRoot -Record $Record -Operations $Operations.Analysis
+            $analysisResult = $analysisOutput.AnalysisResult
+            $Record = $analysisOutput.Record
+        }
+        catch {
+            Write-Warning "[JAT Analysis] Parallel analysis failed. Legacy import will continue. $($_.Exception.Message)"
+        }
+    }
+
+    $associationOutput = Invoke-JatImportAssociationWorkflow -IsFranceTravailPartner:([bool]$PartnerEvidence.IsFranceTravailPartner) -FranceTravailEvidence $PartnerEvidence.FranceTravailEvidence -ExistingHellowork $PartnerEvidence.ExistingHellowork -LinkedInExternalEvidence $PartnerEvidence.LinkedInExternalEvidence -ExistingExternalApplication $PartnerEvidence.ExistingExternalApplication -LinkedInContentCandidates $linkedInContentCandidates -PendingLinkedInEvidence $pendingLinkedInEvidence -AnalysisResult $analysisResult -IsLinkedInExternalPartner:([bool]$PartnerEvidence.IsLinkedInExternalPartner) -EnrichmentApplicationId $enrichmentApplicationId -Record $Record -Source ([string]$PreparedImport.Source) -Url ([string]$PreparedImport.Url) -ArchivedHtmlPath $archivedHtmlPath -Owner $Owner -Operations $Operations.Association
+
+    Invoke-JatImportOperation -Operations $Operations.UI -Name 'CloseDialog' -Arguments @{ DialogResult = $true } | Out-Null
+
+    return [PSCustomObject]@{
+        Status = 'Completed'
+        Record = $Record
+        Association = $associationOutput
+        ArchivedHtmlPath = $archivedHtmlPath
+        EnrichmentApplicationId = $enrichmentApplicationId
+    }
+}
+
 function Invoke-JatImportPreflightExtraction {
     [CmdletBinding()]
     param(
@@ -1575,6 +1685,7 @@ Export-ModuleMember -Function @(
     'Get-JatImportDuplicateAssessment',
     'Resolve-JatImportAnalysisContext',
     'Resolve-JatImportPartnerEvidence',
+    'Invoke-JatImportCompletionWorkflow',
     'Invoke-JatImportPreflightExtraction',
     'Invoke-JatImportAnalysis',
     'Invoke-JatImportAssociationWorkflow',
