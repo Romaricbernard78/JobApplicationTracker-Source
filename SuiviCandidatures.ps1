@@ -297,51 +297,10 @@ function Invoke-DbQuery {
 }
 
 function Update-EnvironmentVisuals {
-    if (-not $script:Window) { return }
-    $badge = $script:Window.FindName('EnvironmentBadge')
-    $badgeText = $script:Window.FindName('EnvironmentBadgeText')
-    $switchButton = $script:Window.FindName('SwitchDatabaseButton')
-    $deleteTestButton = $script:Window.FindName('DeleteSelectedTestButton')
-    $header = $script:Window.FindName('HeaderBorder')
-    $root = $script:Window.FindName('RootDockPanel')
-    $contentGrid = $script:Window.FindName('MainContentGrid')
-	
-	$badgeText.FontSize = 18
-    if ($script:DatabaseEnvironment -eq 'TEST') {
-        if ($deleteTestButton) { $deleteTestButton.Visibility = [System.Windows.Visibility]::Visible }
-        $script:Window.Title = '[HOMOL] Job Application Tracker'
-        $script:Window.Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#FFF1E4')
-        if ($root) { $root.Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#FFF1E4') }
-        if ($contentGrid) { $contentGrid.Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#FFF1E4') }
-        if ($header) { $header.Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#A84300') }
-        if ($badge) {
-            if ($badgeText) { $badgeText.Text = 'HOMOL' }
-            $badge.Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#FFD08A')
-            if ($badgeText) { $badgeText.Foreground = [Windows.Media.BrushConverter]::new().ConvertFromString('#542000') }
-        }
-        if ($switchButton) {
-            $switchButton.Content = 'Goback PROD'
-            $switchButton.Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#FFE0B8')
-            $switchButton.Foreground = [Windows.Media.BrushConverter]::new().ConvertFromString('#542000')
-        }
-    } else {
-        if ($deleteTestButton) { $deleteTestButton.Visibility = [System.Windows.Visibility]::Collapsed }
-        $script:Window.Title = 'Job Application Tracker'
-        $script:Window.Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#F3F5F8')
-        if ($root) { $root.Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#F3F5F8') }
-        if ($contentGrid) { $contentGrid.Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#F3F5F8') }
-        if ($header) { $header.Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#202B3C') }
-        if ($badge) {
-            if ($badgeText) { $badgeText.Text = 'PROD' }
-            $badge.Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#D7F5E5')
-            if ($badgeText) { $badgeText.Foreground = [Windows.Media.BrushConverter]::new().ConvertFromString('#14532D') }
-        }
-        if ($switchButton) {
-            $switchButton.Content = 'Switch HOMOL'
-            $switchButton.Background = [Windows.Media.BrushConverter]::new().ConvertFromString('#FFFFFF')
-            $switchButton.Foreground = [Windows.Media.BrushConverter]::new().ConvertFromString('#202B3C')
-        }
+    if ($script:SetGuiEnvironment -isnot [scriptblock]) {
+        throw 'Interface.GUI did not provide the environment presentation operation.'
     }
+    & $script:SetGuiEnvironment -Environment $script:DatabaseEnvironment
 }
 
 function Switch-DatabaseEnvironment {
@@ -5092,6 +5051,7 @@ function Start-Application {
     }
     $script:Grid = $windowBindings.Grid
     $script:RefreshGuiRows = $windowBindings.RefreshRows
+    $script:SetGuiEnvironment = $windowBindings.SetEnvironment
 
     Update-EnvironmentVisuals
 
