@@ -10,6 +10,7 @@ on:
       - 'ChromeExtension/**'
       - 'Docs/Architecture/**'
       - 'Tests/Architecture/**'
+      - 'Tests/*.ps1'
       - '.github/workflows/powershell-architecture-tests.yml'
   pull_request:
     paths:
