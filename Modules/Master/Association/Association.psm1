@@ -93,11 +93,12 @@ function Invoke-JatModule {
         else {
             $externalAssociation = $externalResponse.Data
             foreach ($diagnostic in @($externalResponse.Diagnostics)) { $diagnostics.Add([string]$diagnostic) }
-            if ($externalResponse.Status -in @('Failed', 'Rejected') -or $externalResponse.NeedsLegacyFallback) { $needsFallback = $true }
+            if ($externalResponse.Status -in @('Failed', 'Rejected', 'Skipped') -or $externalResponse.NeedsLegacyFallback) { $needsFallback = $true }
         }
     }
     elseif ($availableChildIds -contains 'Association.ExternalSource') {
         $diagnostics.Add('External association was selected but LinkedIn data or the external capture is missing.')
+        $needsFallback = $true
     }
 
     if ($availableChildIds -contains 'Association.intervieweb' -and $null -ne $externalSource) {
@@ -111,7 +112,7 @@ function Invoke-JatModule {
         else {
             $interviewebResult = $interviewebResponse.Data
             foreach ($diagnostic in @($interviewebResponse.Diagnostics)) { $diagnostics.Add([string]$diagnostic) }
-            if ($interviewebResponse.Status -in @('Failed', 'Rejected') -or $interviewebResponse.NeedsLegacyFallback) { $needsFallback = $true }
+            if ($interviewebResponse.Status -in @('Failed', 'Rejected', 'Skipped') -or $interviewebResponse.NeedsLegacyFallback) { $needsFallback = $true }
         }
     }
 
