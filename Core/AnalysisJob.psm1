@@ -82,7 +82,6 @@ function Invoke-JatAnalysisJob {
 
         Import-Module `
             -Name $modulePath `
-            -Force `
             -ErrorAction Stop
     }
 
