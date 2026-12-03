@@ -344,6 +344,77 @@ try {
         }
     }
 
+    Assert-JatImportWorkflow 'Modular analysis forwards primary and secondary capture context to Engine' {
+        $originalRecord = [PSCustomObject]@{ Company = ''; JobTitle = 'Systems Administrator' }
+        $analysisResult = [PSCustomObject]@{
+            Success = $true
+            RequiresLegacyFallback = $false
+            Error = $null
+            Diagnostics = @()
+            Results = @()
+        }
+        $script:CapturedAnalysisParameters = $null
+        $operations = @{
+            InvokeEngineAnalysis = {
+                param($Parameters)
+                $script:CapturedAnalysisParameters = $Parameters
+                $analysisResult
+            }.GetNewClosure()
+            GetAnalysisModuleResult = { param($AnalysisResult, $ModuleId) $null }
+            InvokeRecordMerge = {
+                param($Record, $AnalysisResult)
+                [PSCustomObject]@{
+                    Record = [PSCustomObject]@{ Company = 'Merged company'; JobTitle = $Record.JobTitle }
+                    Applied = $true
+                    UpdatedFields = @('Company')
+                    IgnoredFields = @()
+                    Diagnostics = @()
+                }
+            }
+        }
+        $result = Invoke-JatImportAnalysis -Html '<html>primary</html>' -SourcePath 'C:\captures\primary.html' -SourceUrl 'https://linkedin.com/jobs/view/123' -ExternalHtml '<html>secondary</html>' -ExternalSourcePath 'C:\archives\secondary.html' -ExternalSourceUrl 'https://careers.example.com/jobs/123' -ProjectRoot $sourceRoot -Record $originalRecord -Operations $operations
+        if ($script:CapturedAnalysisParameters.Html -ne '<html>primary</html>' -or
+            $script:CapturedAnalysisParameters.ExternalHtml -ne '<html>secondary</html>' -or
+            $script:CapturedAnalysisParameters.ExternalSourceUrl -ne 'https://careers.example.com/jobs/123' -or
+            $result.Record.Company -ne 'Merged company' -or
+            $null -eq $result.AnalysisResult) {
+            throw 'Modular analysis context or validated record merge was not preserved.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Legacy fallback keeps the original record and skips modular merge' {
+        $originalRecord = [PSCustomObject]@{ Company = 'Legacy company'; JobTitle = 'Systems Administrator' }
+        $analysisResult = [PSCustomObject]@{
+            Success = $false
+            RequiresLegacyFallback = $true
+            Error = 'Legacy fallback requested'
+            Diagnostics = @('fallback')
+            Results = @()
+        }
+        $operations = @{
+            InvokeEngineAnalysis = { param($Parameters) $analysisResult }
+            GetAnalysisModuleResult = { param($AnalysisResult, $ModuleId) $null }
+            InvokeRecordMerge = { param($Record, $AnalysisResult) throw 'Merge must not run when legacy fallback is required.' }
+        }
+        $result = Invoke-JatImportAnalysis -Html '<html>primary</html>' -ProjectRoot $sourceRoot -Record $originalRecord -Operations $operations
+        if ($result.Record.Company -ne 'Legacy company' -or $null -eq $result.AnalysisResult -or -not $result.AnalysisResult.RequiresLegacyFallback) {
+            throw 'Legacy fallback did not preserve the original import record.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Analysis engine exception is contained and leaves legacy record authoritative' {
+        $originalRecord = [PSCustomObject]@{ Company = 'Legacy company'; JobTitle = 'Systems Administrator' }
+        $operations = @{
+            InvokeEngineAnalysis = { param($Parameters) throw 'Simulated Engine failure.' }
+            GetAnalysisModuleResult = { param($AnalysisResult, $ModuleId) $null }
+            InvokeRecordMerge = { param($Record, $AnalysisResult) throw 'Merge must not run after Engine failure.' }
+        }
+        $result = Invoke-JatImportAnalysis -Html '<html>primary</html>' -ProjectRoot $sourceRoot -Record $originalRecord -Operations $operations
+        if ($null -ne $result.AnalysisResult -or $result.Record.Company -ne 'Legacy company') {
+            throw 'An Engine exception changed the legacy record or escaped the import workflow.'
+        }
+    }
+
     Assert-JatImportWorkflow 'Invalid non-HTTP URL is rejected' {
         $thrown = $false
         try {
