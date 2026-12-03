@@ -88,7 +88,7 @@ try {
             }
 
             return [PSCustomObject]@{
-                Acknowledgement = $acknowledgement
+                Acknowledgement = $script:EngineSendAcknowledgement
             }
         }
         RequestHandler = {
