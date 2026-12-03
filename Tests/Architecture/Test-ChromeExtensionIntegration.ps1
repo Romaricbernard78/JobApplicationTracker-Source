@@ -78,6 +78,19 @@ Assert-JatChromeIntegration 'Native host and application derive the same Named P
     }
 }
 
+Assert-JatChromeIntegration 'Application can inspect queued Chrome capture paths without dequeuing messages' {
+    if ($pipeModule -notmatch 'public static string\[\] Snapshot\(\)' -or
+        $pipeModule -notmatch 'function Get-JatChromePendingCapturePaths' -or
+        $pipeModule -notmatch "'Get-JatChromePendingCapturePaths'") {
+        throw 'Chrome communication does not expose a non-destructive snapshot of queued capture paths.'
+    }
+    if ($pipeModule -notmatch '\[JatChromePipeTransport\]::Snapshot\(\)' -or
+        $pipeModule -notmatch "\$request\['action'\].*capture" -or
+        $pipeModule -notmatch "\$request\['path'\]") {
+        throw 'Pending capture path extraction does not inspect queued capture messages safely.'
+    }
+}
+
 Assert-JatChromeIntegration 'Native host forwards capture JSON to the application pipe and returns its acknowledgement' {
     if ($nativeHost -notmatch 'request\["action"\]\s*=\s*"capture"' -or
         $nativeHost -notmatch 'request\["path"\]\s*=\s*capturePath' -or
