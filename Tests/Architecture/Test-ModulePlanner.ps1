@@ -106,8 +106,10 @@ Assert-JatPlannerTest -Name 'Le plan schema 2 expose les maîtres et non les enf
 
 Assert-JatPlannerTest -Name 'Le plan conserve la liste des enfants sélectionnés par maître' -Test {
     if (@($script:Plan.SelectedChildIds).Count -ne 3) { throw 'Les trois enfants attendus ne sont pas présents.' }
-    if (@($script:Plan.MasterChildMap['Master.Association']).Count -ne 2) { throw 'Les enfants Association ne sont pas regroupés.' }
-    if (@($script:Plan.MasterChildMap['Master.Extraction']).Count -ne 1) { throw 'L’enfant Extraction ne se trouve pas sous son maître.' }
+    $associationChildren = @($script:Plan.MasterChildMap['Master.Association'])
+    $extractionChildren = @($script:Plan.MasterChildMap['Master.Extraction'])
+    if ($associationChildren.Count -ne 2) { throw 'Les enfants Association ne sont pas regroupés.' }
+    if ($extractionChildren.Count -ne 1) { throw 'Extraction child is not grouped under its master.' }
 }
 
 Assert-JatPlannerTest -Name 'Les dépendances des enfants sont résolues avant leur maître' -Test {
