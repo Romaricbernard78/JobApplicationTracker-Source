@@ -5389,8 +5389,45 @@ $script:Grid.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Wi
     }
 }
 
+$analysisCommand = $script:InvokeAnalysisJobCommand
+
+$engineContext = @{
+    StartGui = {
+        param($GuiContext)
+        Start-Application -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest
+    }.GetNewClosure()
+
+    RequestHandler = {
+        param($Request)
+
+        switch ([string]$Request.Action) {
+            'AnalyzeCapture' {
+                $parameters = $Request.Parameters
+                if ($parameters -isnot [System.Collections.IDictionary]) {
+                    throw 'AnalyzeCapture requests must contain a parameter dictionary.'
+                }
+                return & $analysisCommand @parameters
+            }
+            default {
+                return [PSCustomObject]@{
+                    Status = 'Rejected'
+                    Data = $null
+                    Diagnostics = @('Unknown Engine request action.')
+                }
+            }
+        }
+    }.GetNewClosure()
+}
+
 try {
-    Start-Application
+    $engineResult = & $script:StartEngineCommand -ProjectRoot $script:AppRoot -Context $engineContext
+    if (-not $engineResult.Success) {
+        $message = [string]$engineResult.Error
+        if ([string]::IsNullOrWhiteSpace($message)) {
+            $message = (@($engineResult.Diagnostics) -join [Environment]::NewLine)
+        }
+        [System.Windows.MessageBox]::Show($message, 'Job Tracker startup failed', 'OK', 'Error') | Out-Null
+    }
 } finally {
     if ($script:OwnsInstanceMutex -and $script:InstanceMutex) {
         try { $script:InstanceMutex.ReleaseMutex() } catch { }
