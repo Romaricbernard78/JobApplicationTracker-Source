@@ -168,6 +168,23 @@ if ($guiText -notmatch 'function Connect-JatImportSaveButton' -or $guiText -notm
     throw 'Import-save button event wiring is not delegated to Interface.GUI.'
 }
 if (
+    $guiText -notmatch 'function Get-JatImportDialogControls' -or
+    $guiText -notmatch 'GetImportDialogControls = \$getImportDialogControls' -or
+    $appText -notmatch '\$script:GetGuiImportDialogControls' -or
+    $appText -match "\.FindName\('ImportTabs'\)" -or
+    $appText -match "\.FindName\('PasteBox'\)" -or
+    $appText -match "\.FindName\('SaveButton'\)"
+) {
+    throw 'Import dialog control lookup must be owned by Interface.GUI, not the application host.'
+}
+if (
+    $guiText -notmatch 'param\(\$Button, \$Tabs, \$PasteBox, \$PasteUrlBox, \$FileBox, \$FileUrlBox, \$OnSave\)' -or
+    $guiText -notmatch '\$connectImportSaveCommand -Button \$Button -Tabs \$Tabs' -or
+    $appText -notmatch '-GetImportDialogControls \$GuiContext\.GetImportDialogControls'
+) {
+    throw 'Import dialog form data and control callbacks are not fully wired through the GUI service context.'
+}
+if (
     $guiText -notmatch '\$Tabs\.SelectedIndex' -or
     $guiText -notmatch '\$PasteBox\.Text' -or
     $guiText -notmatch '\$PasteUrlBox\.Text' -or
