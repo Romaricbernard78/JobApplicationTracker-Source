@@ -235,68 +235,8 @@ function Invoke-JatIsolatedAnalysis {
 
                         $moduleContext['ModuleResults'] = $moduleResultsById
 
-                        # ----------------------------------
-						# Transmission du résultat LinkedIn
-						# ----------------------------------
+                        # Module results are handed off generically by module ID.
 
-						# ExternalSource needs two distinct objects:
-						# - LinkedIn contains the extracted job data.
-						# - LinkedInSource describes the original HTML capture.
-
-						if (
-							$moduleResultsById.Contains('Extraction.LinkedIn') -and
-							-not $moduleContext.ContainsKey('LinkedIn')
-						) {
-
-							$linkedinResult = $moduleResultsById['Extraction.LinkedIn']
-
-							if (
-								$null -ne $linkedinResult -and
-								$null -ne $linkedinResult.Data
-							) {
-								$moduleContext['LinkedIn'] = $linkedinResult.Data
-							}
-						}
-
-						if (
-							$moduleResultsById.Contains('Extraction.LinkedIn') -and
-							-not $moduleContext.ContainsKey('LinkedInSource')
-						) {
-
-							$linkedinCaptureUrl = [string]$moduleContext['SourceUrl']
-							$linkedinCapturePath = [string]$moduleContext['SourcePath']
-
-							$linkedinCaptureKey = ''
-
-							if (-not [string]::IsNullOrWhiteSpace($linkedinCaptureUrl)) {
-
-								try {
-									$linkedinCaptureUri = [Uri]$linkedinCaptureUrl
-
-									if ($linkedinCaptureUri.IsAbsoluteUri) {
-
-										$linkedinCaptureKey = (
-											$linkedinCaptureUri.Host.ToLowerInvariant() +
-											$linkedinCaptureUri.AbsolutePath.TrimEnd('/')
-										)
-									}
-								}
-								catch {
-									$linkedinCaptureKey = ''
-								}
-							}
-
-							$moduleContext['LinkedInSource'] = @{
-								Source = 'LinkedIn'
-								SourceUrl = $linkedinCaptureUrl
-								StableUrlKey = $linkedinCaptureKey
-								ArchivePath = $linkedinCapturePath
-								Metadata = $moduleContext['Metadata']
-							}
-						}
-
-                        # ----------------------------------
-                        # Chargement du module
                         # ----------------------------------
 
                         $null = Import-Module `
