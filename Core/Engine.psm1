@@ -726,6 +726,25 @@ function Start-JatEngine {
 
         # Communication and other background services start before the GUI.
         $orderedServices = @($otherDefinitions + $guiDefinitions)
+
+        $servicePositions = @{}
+        for ($serviceIndex = 0; $serviceIndex -lt $orderedServices.Count; $serviceIndex++) {
+            $servicePositions[[string]$orderedServices[$serviceIndex].Id] = $serviceIndex
+        }
+        for ($serviceIndex = 0; $serviceIndex -lt $orderedServices.Count; $serviceIndex++) {
+            $serviceDefinition = $orderedServices[$serviceIndex]
+            foreach ($dependencyIdValue in @($serviceDefinition.Dependencies)) {
+                $dependencyId = [string]$dependencyIdValue
+                if ([string]::IsNullOrWhiteSpace($dependencyId)) { continue }
+                if (-not $servicePositions.ContainsKey($dependencyId)) {
+                    throw "Service dependency '$dependencyId' is not enabled or is not registered as a service."
+                }
+                if ($servicePositions[$dependencyId] -ge $serviceIndex) {
+                    throw "Service dependency '$dependencyId' must start before '$($serviceDefinition.Id)'."
+                }
+            }
+        }
+
         $engineContext = @{}
         foreach ($key in $Context.Keys) {
             $engineContext[[string]$key] = $Context[$key]
