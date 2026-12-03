@@ -932,6 +932,111 @@ try {
         }
     }
 
+    Assert-JatImportWorkflow 'Import completion workflow blocks duplicate persistence and removes only temporary capture' {
+        $captureRoot = Join-Path $tempRoot 'completion-downloads'
+        $archiveRoot = Join-Path $tempRoot 'completion-archives'
+        New-Item -ItemType Directory -Path $captureRoot -Force | Out-Null
+        New-Item -ItemType Directory -Path $archiveRoot -Force | Out-Null
+        $capturePath = Join-Path $captureRoot 'duplicate.html'
+        [System.IO.File]::WriteAllText($capturePath, '<html>duplicate</html>')
+        $state = [PSCustomObject]@{ MessageShown = $false; DialogResult = $null; AssociationCalled = $false }
+        $operations = @{
+            DuplicateAssessment = @{
+                FindApplicationDuplicate = { param($Data) [PSCustomObject]@{ Id = 9 } }
+                FindPotentialApplicationDuplicate = { param($Data) $null }
+            }
+            UI = @{
+                ShowMessage = { param($Arguments) $state.MessageShown = $true }.GetNewClosure()
+                CloseDialog = { param($DialogResult) $state.DialogResult = $DialogResult }.GetNewClosure()
+            }
+        }
+        $prepared = [PSCustomObject]@{ Source = 'Employer website'; Url = ''; HtmlFilePath = $capturePath }
+        $record = [PSCustomObject]@{ Company = 'Example Ltd'; JobTitle = 'Job'; HtmlFilePath = '' }
+        $partner = [PSCustomObject]@{ IsFranceTravailPartner = $false; IsLinkedInExternalPartner = $false }
+        $result = Invoke-JatImportCompletionWorkflow -PreparedImport $prepared -Record $record -PartnerEvidence $partner -SelectedTabIndex 2 -ProjectRoot $sourceRoot -CaptureRoot $captureRoot -ArchiveRoot $archiveRoot -Operations $operations
+        if ($result.Status -ne 'Duplicate' -or
+            -not $state.MessageShown -or
+            $state.DialogResult -ne $false -or
+            (Test-Path -LiteralPath $capturePath)) {
+            throw 'Duplicate import was not blocked before archive or persistence, or its temporary capture was not cleaned.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Import completion workflow preserves source when potential duplicate enrichment is declined' {
+        $captureRoot = Join-Path $tempRoot 'completion-decline-downloads'
+        $archiveRoot = Join-Path $tempRoot 'completion-decline-archives'
+        New-Item -ItemType Directory -Path $captureRoot -Force | Out-Null
+        New-Item -ItemType Directory -Path $archiveRoot -Force | Out-Null
+        $capturePath = Join-Path $captureRoot 'declined.html'
+        [System.IO.File]::WriteAllText($capturePath, '<html>declined</html>')
+        $state = [PSCustomObject]@{ DialogResult = $null; ArchiveResolverCalled = $false }
+        $operations = @{
+            DuplicateAssessment = @{
+                FindApplicationDuplicate = { param($Data) $null }
+                FindPotentialApplicationDuplicate = { param($Data) [PSCustomObject]@{ Id = 12; HtmlFilePath = 'existing.html' } }
+            }
+            UI = @{
+                ConfirmYesNo = { param($Arguments) $false }
+                CloseDialog = { param($DialogResult) $state.DialogResult = $DialogResult }.GetNewClosure()
+            }
+        }
+        $prepared = [PSCustomObject]@{ Source = 'Employer website'; Url = ''; HtmlFilePath = $capturePath }
+        $record = [PSCustomObject]@{ Company = 'Example Ltd'; JobTitle = 'Job'; HtmlFilePath = '' }
+        $partner = [PSCustomObject]@{ IsFranceTravailPartner = $false; IsLinkedInExternalPartner = $false }
+        $result = Invoke-JatImportCompletionWorkflow -PreparedImport $prepared -Record $record -PartnerEvidence $partner -SelectedTabIndex 2 -ProjectRoot $sourceRoot -CaptureRoot $captureRoot -ArchiveRoot $archiveRoot -Operations $operations
+        if ($result.Status -ne 'Cancelled' -or
+            $state.DialogResult -ne $false -or
+            -not (Test-Path -LiteralPath $capturePath)) {
+            throw 'Declining enrichment should leave the source capture untouched and close the import dialog.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Import completion workflow archives and persists only after duplicate checks' {
+        $captureRoot = Join-Path $tempRoot 'completion-save-downloads'
+        $archiveRoot = Join-Path $tempRoot 'completion-save-archives'
+        New-Item -ItemType Directory -Path $captureRoot -Force | Out-Null
+        New-Item -ItemType Directory -Path $archiveRoot -Force | Out-Null
+        $capturePath = Join-Path $captureRoot 'save.html'
+        [System.IO.File]::WriteAllText($capturePath, '<html>save</html>')
+        $archivePath = Join-Path $archiveRoot 'company' 'save.html'
+        $state = [PSCustomObject]@{ Added = $false; DialogResult = $null }
+        $operations = @{
+            DuplicateAssessment = @{
+                FindApplicationDuplicate = { param($Data) $null }
+                FindPotentialApplicationDuplicate = { param($Data) $null }
+            }
+            Archive = @{
+                GetArchivePath = {
+                    param($Source, $Company, $FileName)
+                    $directory = Split-Path -Parent $archivePath
+                    New-Item -ItemType Directory -Path $directory -Force | Out-Null
+                    $archivePath
+                }.GetNewClosure()
+            }
+            Association = @{
+                AddApplication = { param($Data) $state.Added = $true; 17 }.GetNewClosure()
+                ShowMessage = { param($Arguments) $null }
+            }
+            UI = @{
+                ShowMessage = { param($Arguments) $null }
+                ConfirmYesNo = { param($Arguments) $true }
+                CloseDialog = { param($DialogResult) $state.DialogResult = $DialogResult }.GetNewClosure()
+            }
+        }
+        $prepared = [PSCustomObject]@{ Source = 'Employer website'; Url = ''; HtmlFilePath = $capturePath }
+        $record = [PSCustomObject]@{ Company = 'Example Ltd'; JobTitle = 'Job'; HtmlFilePath = '' }
+        $partner = [PSCustomObject]@{ IsFranceTravailPartner = $false; IsLinkedInExternalPartner = $false }
+        $result = Invoke-JatImportCompletionWorkflow -PreparedImport $prepared -Record $record -PartnerEvidence $partner -SelectedTabIndex 2 -ProjectRoot $sourceRoot -CaptureRoot $captureRoot -ArchiveRoot $archiveRoot -Operations $operations
+        if ($result.Status -ne 'Completed' -or
+            -not $state.Added -or
+            $state.DialogResult -ne $true -or
+            -not (Test-Path -LiteralPath $archivePath) -or
+            (Test-Path -LiteralPath $capturePath) -or
+            $result.Record.HtmlFilePath -ne $archivePath) {
+            throw 'Import completion did not archive the capture before creating the application and closing the dialog.'
+        }
+    }
+
     Assert-JatImportWorkflow 'Invalid non-HTTP URL is rejected' {
         $thrown = $false
         try {
