@@ -16,6 +16,18 @@ $script:FrenchCulture = [Globalization.CultureInfo]::GetCultureInfo('fr-FR')
 [Globalization.CultureInfo]::DefaultThreadCurrentCulture = $script:FrenchCulture
 [Globalization.CultureInfo]::DefaultThreadCurrentUICulture = $script:FrenchCulture
 
+$script:AppRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$script:EnginePath = Join-Path $script:AppRoot 'Core/Engine.psm1'
+if (-not (Test-Path -LiteralPath $script:EnginePath -PathType Leaf)) {
+    throw "Engine module not found: $script:EnginePath"
+}
+$script:EngineModule = Import-Module -Name $script:EnginePath -Force -PassThru -ErrorAction Stop
+$script:StartEngineCommand = $script:EngineModule.ExportedCommands['Start-JatEngine']
+$script:SendChromeMessageCommand = $script:EngineModule.ExportedCommands['Send-JatEngineChromeMessage']
+if ($null -eq $script:StartEngineCommand -or $null -eq $script:SendChromeMessageCommand) {
+    throw 'Engine service entry points are not available.'
+}
+
 function ConvertTo-StorageDate {
     param(
         [AllowNull()][string]$DateText,
@@ -79,118 +91,8 @@ function ConvertTo-FrenchDisplayDate {
     return $DateText
 }
 
-# Single-instance coordination and local IPC used by the future Chrome Native Messaging host.
-if (-not ('JobTrackerIpc' -as [type])) {
-    Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Concurrent;
-using System.IO;
-using System.IO.Pipes;
-using System.Text;
-using System.Threading;
-
-public static class JobTrackerIpc
-{
-    private static readonly ConcurrentQueue<string> Messages = new ConcurrentQueue<string>();
-    private static readonly object Sync = new object();
-    private static Thread Worker;
-    private static volatile bool Running;
-    private static NamedPipeServerStream CurrentPipe;
-
-    public static void Start(string pipeName)
-    {
-        lock (Sync)
-        {
-            if (Running) return;
-            Running = true;
-            Worker = new Thread(() => Listen(pipeName));
-            Worker.IsBackground = true;
-            Worker.Name = "JobApplicationTracker IPC";
-            Worker.Start();
-        }
-    }
-
-    private static void Listen(string pipeName)
-    {
-        while (Running)
-        {
-            NamedPipeServerStream pipe = null;
-            try
-            {
-                pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1,
-                    PipeTransmissionMode.Byte, PipeOptions.None);
-                lock (Sync) CurrentPipe = pipe;
-                pipe.WaitForConnection();
-                using (pipe)
-                using (var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 1024, true))
-                using (var writer = new StreamWriter(pipe, new UTF8Encoding(false), 1024, true) { AutoFlush = true })
-                {
-                    string message = reader.ReadLine();
-                    if (!String.IsNullOrWhiteSpace(message))
-                    {
-                        Messages.Enqueue(message);
-                        writer.WriteLine("{\"status\":\"queued\"}");
-                    }
-                    else
-                    {
-                        writer.WriteLine("{\"status\":\"error\",\"message\":\"empty request\"}");
-                    }
-                }
-            }
-            catch (ObjectDisposedException) { }
-            catch (IOException) { }
-            catch (Exception) { }
-            finally
-            {
-                lock (Sync)
-                {
-                    if (Object.ReferenceEquals(CurrentPipe, pipe)) CurrentPipe = null;
-                }
-                if (pipe != null) pipe.Dispose();
-            }
-        }
-    }
-
-    public static string Dequeue()
-    {
-        string message;
-        return Messages.TryDequeue(out message) ? message : null;
-    }
-
-    public static string Send(string pipeName, string message, int timeoutMilliseconds)
-    {
-        using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.None))
-        {
-            client.Connect(timeoutMilliseconds);
-            using (var writer = new StreamWriter(client, new UTF8Encoding(false), 1024, true) { AutoFlush = true })
-            using (var reader = new StreamReader(client, new UTF8Encoding(false), false, 1024, true))
-            {
-                writer.WriteLine(message);
-                return reader.ReadLine();
-            }
-        }
-    }
-
-    public static void Stop()
-    {
-        Thread worker;
-        lock (Sync)
-        {
-            Running = false;
-            if (CurrentPipe != null) CurrentPipe.Dispose();
-            worker = Worker;
-            Worker = null;
-        }
-        if (worker != null && worker.IsAlive) worker.Join(1500);
-        string ignored;
-        while (Messages.TryDequeue(out ignored)) { }
-    }
-}
-'@
-}
-
+# The Engine owns the Chrome communication service.
 $script:CurrentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$script:PipeName = 'JobApplicationTracker_' + ($script:CurrentSid -replace '[^A-Za-z0-9]', '_')
 $script:MutexName = 'Local\JobApplicationTracker_' + ($script:CurrentSid -replace '[^A-Za-z0-9]', '_')
 $script:InstanceMutex = [Threading.Mutex]::new($false, $script:MutexName)
 $script:OwnsInstanceMutex = $false
@@ -206,7 +108,7 @@ if (-not $script:OwnsInstanceMutex) {
     # The retry covers the short interval between mutex acquisition and pipe startup.
     for ($attempt = 0; $attempt -lt 10; $attempt++) {
         try {
-            [JobTrackerIpc]::Send($script:PipeName, '{"action":"activate"}', 500) | Out-Null
+            & $script:SendChromeMessageCommand -Message @{ action = 'activate' } -ProjectRoot $script:AppRoot -TimeoutMilliseconds 500 | Out-Null
             break
         } catch {
             Start-Sleep -Milliseconds 200
@@ -216,7 +118,6 @@ if (-not $script:OwnsInstanceMutex) {
     exit 0
 }
 
-$script:AppRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 # Configuration files.
 $script:ConfigPath = Join-Path $script:AppRoot 'Config\EnvProdHomol.json'
 $script:SchemaPath = Join-Path $script:AppRoot 'Config\schema.json'
