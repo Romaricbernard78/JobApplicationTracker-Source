@@ -62,8 +62,10 @@ if ($null -eq $script:StartEngineCommand -or $null -eq $script:SendChromeMessage
 $script:ImportWorkflowModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/ImportWorkflow.psm1') -Force -PassThru -ErrorAction Stop
 $script:PrepareImportCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportPreparation']
 $script:SaveImportCaptureArchiveCommand = $script:ImportWorkflowModule.ExportedCommands['Save-JatImportCaptureArchive']
+$script:CreateImportRecordCommand = $script:ImportWorkflowModule.ExportedCommands['New-JatImportApplicationRecord']
+$script:AssessImportDuplicatesCommand = $script:ImportWorkflowModule.ExportedCommands['Get-JatImportDuplicateAssessment']
 $script:AddImportCaptureMetadataCommand = $script:ImportWorkflowModule.ExportedCommands['Add-JatImportCaptureMetadata']
-if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:AddImportCaptureMetadataCommand) {
+if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:AddImportCaptureMetadataCommand) {
     throw 'ImportWorkflow entry points are not available.'
 }
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
@@ -3410,23 +3412,7 @@ function Show-ImportDialog {
             $raw = [string]$preparedImport.Raw
             $extension = [string]$preparedImport.Extension
 
-            $record = [pscustomobject]@{
-                Company = $company
-                JobTitle = $title
-                Location = $location
-                Reference = $reference
-                PublishedDate = $publishedDate
-                CandidateDate = (Get-Date -Format 'yyyy-MM-dd')
-                Source = $source
-                Status = 'To review'
-                RefusalBy = ''
-                ImportMethod = $method
-                HtmlFilePath = ''
-                ApplyUrl = $applyUrl
-                LinkedInUrl = $linkedInUrl
-                Republished = $republished
-                Clic_postuler = $clicPostuler
-            }
+            $record = & $script:CreateImportRecordCommand -PreparedImport $preparedImport -CandidateDate (Get-Date -Format 'yyyy-MM-dd')
 
             if ($extractionWarning -or [string]::IsNullOrWhiteSpace($title) -or [string]::IsNullOrWhiteSpace($source) -or $source -eq 'Company website') {
                 $warningText = if ($extractionWarning) { $extractionWarning } else { 'Some key announcement information could not be identified (job title or source). Please check the preview and captured page.' }
@@ -3469,7 +3455,14 @@ function Show-ImportDialog {
 				if ($null -ne $existingExternalApplication) {Write-Host "`n[JAT DEBUG] Existing external application:" $existingExternalApplication | Format-List * 
 				}
 			}
-            $duplicate = if ($isFranceTravailPartner -or $isLinkedInExternalPartner) { $null } else { Find-ApplicationDuplicate -Data $record }
+            $importDuplicateOperations = @{
+                FindApplicationDuplicate = { param($Data) Find-ApplicationDuplicate -Data $Data }.GetNewClosure()
+                FindPotentialApplicationDuplicate = { param($Data) Find-PotentialApplicationDuplicate -Data $Data }.GetNewClosure()
+            }
+            $duplicateAssessment = & $script:AssessImportDuplicatesCommand -Record $record -IsFranceTravailPartner:([bool]$isFranceTravailPartner) -IsLinkedInExternalPartner:([bool]$isLinkedInExternalPartner) -Operations $importDuplicateOperations
+            $duplicate = $duplicateAssessment.Duplicate
+            $potentialDuplicate = $duplicateAssessment.PotentialDuplicate
+
             if ($duplicate) {
                 # For a saved-page import, discard only the newly selected capture.
                 # Never delete a page already stored in the application's archive.
@@ -3488,13 +3481,7 @@ function Show-ImportDialog {
             # Store the existing application ID when the user confirms enrichment.
 			$enrichmentApplicationId = 0
 
-			$potentialDuplicate = if ($isFranceTravailPartner -or $isLinkedInExternalPartner) {
-				$null
-			} else {
-				Find-PotentialApplicationDuplicate -Data $record
-			}
-
-			if ($potentialDuplicate) {
+						if ($potentialDuplicate) {
 				$answer = Show-AppMessage -Arguments @(
 					"A record with the same job title and source already exists (ID $($potentialDuplicate.Id)), but some identifying fields are incomplete. Do you want to enrich this existing application instead of creating a new one?",
 					'Possible duplicate', 'YesNo', 'Warning'
