@@ -66,7 +66,8 @@ $script:CreateImportRecordCommand = $script:ImportWorkflowModule.ExportedCommand
 $script:AssessImportDuplicatesCommand = $script:ImportWorkflowModule.ExportedCommands['Get-JatImportDuplicateAssessment']
 $script:ResolveImportAnalysisContextCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportAnalysisContext']
 $script:InvokeImportAnalysisCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportAnalysis']
-if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand -or $null -eq $script:InvokeImportAnalysisCommand) {
+$script:InvokeImportAssociationCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportAssociationWorkflow']
+if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand -or $null -eq $script:InvokeImportAnalysisCommand -or $null -eq $script:InvokeImportAssociationCommand) {
     throw 'ImportWorkflow entry points are not available.'
 }
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
@@ -3434,561 +3435,63 @@ function Show-ImportDialog {
             }
             $isFranceTravailPartner = ($ftPartnerEvidence -and $ftPartnerEvidence.PartnerUrl -and (Get-NormalizedAnnouncementUrlKey $ftPartnerEvidence.PartnerUrl))
             $existingHellowork = $null
-            if ($isFranceTravailPartner) {
-                $existingHellowork = Find-HelloworkApplicationByPartnerUrl -PartnerUrl $ftPartnerEvidence.PartnerUrl
-            }
-
-            # Any LinkedIn listing with an explicit stable outbound job URL is secondary evidence
-            # for the external publisher's page. Matching is exact URL-key only, never fuzzy.
-            $linkedInExternalEvidence = $null
-            $linkedInExternalHtml = ''
-            if ($source -eq 'LinkedIn') {
-                if ($selected -eq 2 -and $extension -in @('.html','.htm')) { $linkedInExternalHtml = $raw }
-                elseif ($selected -eq 0 -and $script:ImportedHtml) { $linkedInExternalHtml = [string]$script:ImportedHtml }
-                if ($linkedInExternalHtml) {
-                    $linkedInExternalEvidence = Get-LinkedInExternalPartnerEvidence -Html $linkedInExternalHtml -LinkedInUrl ([string]$linkedInUrl)
-                }
-            }
-            $isLinkedInExternalPartner = ($linkedInExternalEvidence -and $linkedInExternalEvidence.PartnerUrlKey)
-            $existingExternalApplication = $null
-			
-            if ($isLinkedInExternalPartner) { $existingExternalApplication = Find-ExternalLinkedInTargetApplication -PartnerUrl $linkedInExternalEvidence.PartnerUrl 
-				if ($null -ne $existingExternalApplication) {Write-Host "`n[JAT DEBUG] Existing external application:" $existingExternalApplication | Format-List * 
-				}
-			}
-            $importDuplicateOperations = @{
-                FindApplicationDuplicate = { param($Data) Find-ApplicationDuplicate -Data $Data }.GetNewClosure()
-                FindPotentialApplicationDuplicate = { param($Data) Find-PotentialApplicationDuplicate -Data $Data }.GetNewClosure()
-            }
-            $duplicateAssessment = & $script:AssessImportDuplicatesCommand -Record $record -IsFranceTravailPartner:([bool]$isFranceTravailPartner) -IsLinkedInExternalPartner:([bool]$isLinkedInExternalPartner) -Operations $importDuplicateOperations
-            $duplicate = $duplicateAssessment.Duplicate
-            $potentialDuplicate = $duplicateAssessment.PotentialDuplicate
-
-            if ($duplicate) {
-                # For a saved-page import, discard only the newly selected capture.
-                # Never delete a page already stored in the application's archive.
-                if ($selected -eq 2 -and $htmlFilePath) {
-                    Remove-TemporaryCaptureFile -Path $htmlFilePath | Out-Null
-                }
-                Show-AppMessage -Arguments @(
-                    'This application already exists. Import cancelled. A temporary capture from the dedicated download folder was removed when applicable.',
-                    'Duplicate application', 'OK', 'Information'
-                ) | Out-Null
-                $dialog.DialogResult = $false
-                $dialog.Close()
-                return
-            }
-
-            # Store the existing application ID when the user confirms enrichment.
-			$enrichmentApplicationId = 0
-
-						if ($potentialDuplicate) {
-				$answer = Show-AppMessage -Arguments @(
-					"A record with the same job title and source already exists (ID $($potentialDuplicate.Id)), but some identifying fields are incomplete. Do you want to enrich this existing application instead of creating a new one?",
-					'Possible duplicate', 'YesNo', 'Warning'
-				)
-
-				if ($answer -ne [System.Windows.MessageBoxResult]::Yes) {
-					$dialog.DialogResult = $false
-					$dialog.Close()
-					return
-				}
-
-				$enrichmentApplicationId = [int]$potentialDuplicate.Id
-			}
-
-            $getArchivePath = {
-                param($Source, $Company, $FileName)
-                Get-ArchivedPostingPath -Source $Source -Company $Company -FileName $FileName
-            }.GetNewClosure()
-
-            $existingArchivePath = ''
-            if ($enrichmentApplicationId -gt 0 -and $null -ne $potentialDuplicate) {
-                $existingArchivePath = [string]$potentialDuplicate.HtmlFilePath
-            }
-
-            $htmlFilePath = & $script:SaveImportCaptureArchiveCommand -SelectedTabIndex $selected -Source $source -Company ([string]$record.Company) -HtmlContent ([string]$script:ImportedHtml) -HtmlFilePath $htmlFilePath -IsEnrichment:($enrichmentApplicationId -gt 0) -ExistingArchivePath $existingArchivePath -GetArchivePath $getArchivePath
-            $record.HtmlFilePath = $htmlFilePath
-
-			# --------------------------------------------------
-            # --------------------------------------------------
-            # Modular analysis and merge are orchestrated by Core.
-            # --------------------------------------------------
-
-            if (-not [string]::IsNullOrWhiteSpace($jatHtml)) {
-                try {
-                    $recordMergerPath = Join-Path $PSScriptRoot 'Core/RecordMerger.psm1'
-                    if (-not (Test-Path -LiteralPath $recordMergerPath -PathType Leaf)) {
-                        throw "RecordMerger module not found: $recordMergerPath"
+            $associationOperations = @{
+                SaveFranceTravailPartnerEvidence = {
+                    param($Evidence, $FranceTravailUrl, $ArchivedHtmlPath, $Application)
+                    Save-FranceTravailPartnerEvidence -Evidence $Evidence -FranceTravailUrl $FranceTravailUrl -ArchivedHtmlPath $ArchivedHtmlPath -Application $Application
+                }.GetNewClosure()
+                ShowMessage = {
+                    param($Arguments)
+                    Show-AppMessage -Arguments $Arguments | Out-Null
+                }.GetNewClosure()
+                GetAnalysisModuleResult = {
+                    param($AnalysisResult, $ModuleId)
+                    Get-JatAnalysisModuleResult -AnalysisResult $AnalysisResult -ModuleId $ModuleId
+                }.GetNewClosure()
+                ShowLinkedInAssociationConfirmation = {
+                    param($Parameters)
+                    if ($script:ShowGuiLinkedInAssociationConfirmation -isnot [scriptblock]) {
+                        throw 'Interface.GUI did not provide the LinkedIn association confirmation dialog.'
                     }
-                    Import-Module -Name $recordMergerPath -Force -ErrorAction Stop
-
-                    $externalSourceModulePath = Join-Path $PSScriptRoot 'Modules/Association/ExternalSource.psm1'
-                    if (-not (Test-Path -LiteralPath $externalSourceModulePath -PathType Leaf)) {
-                        throw "ExternalSource module not found: $externalSourceModulePath"
-                    }
-                    Import-Module -Name $externalSourceModulePath -Force -ErrorAction Stop
-
-                    $analysisContextOperations = @{
-                        GetNormalizedAnnouncementUrlKey = {
-                            param($Url)
-                            Get-NormalizedAnnouncementUrlKey $Url
-                        }.GetNewClosure()
-                        FindPendingLinkedInEvidence = {
-                            param($PartnerUrlKey)
-                            Invoke-DbQuery -Query "SELECT Id, SecondaryUrl, EvidenceHtmlPath, PartnerUrl FROM AnnouncementLinks WHERE PartnerUrlKey=@key AND SecondarySource='LinkedIn' AND Status='Pending' ORDER BY Id DESC;" -Parameters @{ key = $PartnerUrlKey }
-                        }.GetNewClosure()
-                        FindExternalLinkedInContentCandidates = {
-                            param($LinkedInHtml)
-                            Find-ExternalLinkedInContentCandidates -LinkedInHtml $LinkedInHtml
-                        }.GetNewClosure()
-                        GetSingleFileMetadata = {
-                            param($Html)
-                            Get-SingleFileMetadata -Html $Html
-                        }.GetNewClosure()
-                        GetCanonicalUrlFromHtml = {
-                            param($Html)
-                            Get-CanonicalUrlFromHtml $Html
-                        }.GetNewClosure()
-                    }
-
-                    $analysisContext = & $script:ResolveImportAnalysisContextCommand -Source $source -SourceUrl $url -Html $jatHtml -IsFranceTravailPartner:([bool]$isFranceTravailPartner) -IsLinkedInExternalPartner:([bool]$isLinkedInExternalPartner) -ExistingExternalApplication $existingExternalApplication -LinkedInExternalEvidence $linkedInExternalEvidence -PendingLinkedInEvidence $pendingLinkedInEvidence -Operations $analysisContextOperations
-                    $analysisExternalHtml = [string]$analysisContext.AnalysisExternalHtml
-                    $analysisExternalPath = [string]$analysisContext.AnalysisExternalPath
-                    $analysisExternalUrl = [string]$analysisContext.AnalysisExternalUrl
-                    $linkedInContentCandidates = @($analysisContext.LinkedInContentCandidates)
-                    $pendingLinkedInEvidence = $analysisContext.PendingLinkedInEvidence
-
-                    $analysisOperations = @{
-                        InvokeEngineAnalysis = {
-                            param($Parameters)
-                            if ($script:SubmitEngineRequest -isnot [scriptblock]) {
-                                throw 'The GUI has no Engine request channel for modular analysis.'
-                            }
-                            & $script:SubmitEngineRequest -Request @{
-                                Action = 'AnalyzeCapture'
-                                Parameters = $Parameters
-                            }
-                        }.GetNewClosure()
-                        GetAnalysisModuleResult = {
-                            param($AnalysisResult, $ModuleId)
-                            Get-JatAnalysisModuleResult -AnalysisResult $AnalysisResult -ModuleId $ModuleId
-                        }.GetNewClosure()
-                        InvokeRecordMerge = {
-                            param($Record, $AnalysisResult)
-                            Invoke-JatRecordMerge -Record $Record -AnalysisResult $AnalysisResult
-                        }.GetNewClosure()
-                    }
-
-                    $analysisOutput = & $script:InvokeImportAnalysisCommand -Html $jatHtml -SourcePath $htmlFilePath -SourceUrl $url -ExternalHtml $analysisExternalHtml -ExternalSourcePath $analysisExternalPath -ExternalSourceUrl $analysisExternalUrl -ProjectRoot $PSScriptRoot -Record $record -Operations $analysisOperations
-                    $jatAnalysisResult = $analysisOutput.AnalysisResult
-                    $record = $analysisOutput.Record
-                }
-                catch {
-                    Write-Warning "[JAT Analysis] Parallel analysis failed. Legacy import will continue. $($_.Exception.Message)"
-                }
+                    & $script:ShowGuiLinkedInAssociationConfirmation $Parameters
+                }.GetNewClosure()
+                SaveLinkedInExternalEvidence = {
+                    param($Evidence, $ArchivedHtmlPath, $Application)
+                    Save-LinkedInExternalEvidence -Evidence $Evidence -ArchivedHtmlPath $ArchivedHtmlPath -Application $Application
+                }.GetNewClosure()
+                FindSavedLinkedInEvidenceId = {
+                    param($PartnerUrlKey)
+                    $savedEvidence = @(
+                        Invoke-DbQuery -Query "SELECT Id FROM AnnouncementLinks WHERE PartnerUrlKey=@key AND SecondarySource='LinkedIn' ORDER BY Id DESC LIMIT 1;" -Parameters @{ key = $PartnerUrlKey }
+                    )
+                    if ($savedEvidence.Count -eq 0) { return 0 }
+                    return [int]$savedEvidence[0].Id
+                }.GetNewClosure()
+                ConfirmLinkedInContentAssociation = {
+                    param($ApplicationId, $AnnouncementLinkId, $LinkedInData, $LinkedInUrlFallback)
+                    Confirm-LinkedInContentAssociation -ApplicationId $ApplicationId -AnnouncementLinkId $AnnouncementLinkId -LinkedInData $LinkedInData -LinkedInUrlFallback $LinkedInUrlFallback
+                }.GetNewClosure()
+                UpdateExistingApplication = {
+                    param($ApplicationId, $Data)
+                    Update-ExistingApplication -ApplicationId $ApplicationId -Data $Data
+                }.GetNewClosure()
+                AddApplication = {
+                    param($Data)
+                    Add-Application -Data $Data
+                }.GetNewClosure()
+                ConfirmYesNo = {
+                    param($Arguments)
+                    $answer = Show-AppMessage -Arguments $Arguments
+                    return ($answer -eq [System.Windows.MessageBoxResult]::Yes)
+                }.GetNewClosure()
+                LinkPendingFranceTravailEvidence = {
+                    param($ApplicationId, $HelloworkUrl)
+                    Link-PendingFranceTravailEvidence -ApplicationId $ApplicationId -HelloworkUrl $HelloworkUrl
+                }.GetNewClosure()
             }
 
-            if ($isFranceTravailPartner) {
-                Save-FranceTravailPartnerEvidence -Evidence $ftPartnerEvidence -FranceTravailUrl $url -ArchivedHtmlPath $htmlFilePath -Application $existingHellowork
-                if ($existingHellowork) {
-                    Show-AppMessage -Arguments @(
-                        "France Travail publication linked to the existing Hellowork application (ID $($existingHellowork.Id)). No second application was created.",
-                        'Publication linked', 'OK', 'Information'
-                    ) | Out-Null
-                } else {
-                    Show-AppMessage -Arguments @(
-                        'France Travail capture archived as a pending Hellowork association. No application was created. When the matching Hellowork capture is imported, the association will be completed automatically.',
-                        'Association pending', 'OK', 'Information'
-                    ) | Out-Null
-                }
-            } elseif ($isLinkedInExternalPartner) {
+            $associationOutput = & $script:InvokeImportAssociationCommand -IsFranceTravailPartner:([bool]$isFranceTravailPartner) -FranceTravailEvidence $ftPartnerEvidence -ExistingHellowork $existingHellowork -LinkedInExternalEvidence $linkedInExternalEvidence -ExistingExternalApplication $existingExternalApplication -LinkedInContentCandidates $linkedInContentCandidates -PendingLinkedInEvidence $pendingLinkedInEvidence -AnalysisResult $jatAnalysisResult -IsLinkedInExternalPartner:([bool]$isLinkedInExternalPartner) -EnrichmentApplicationId $enrichmentApplicationId -Record $record -Source $source -Url $url -ArchivedHtmlPath $htmlFilePath -Owner $dialog -Operations $associationOperations
 
-				# --------------------------------------------------
-				# LinkedIn content-based association with an existing
-				# external application.
-				# --------------------------------------------------
-
-				$contentCandidate = $null
-				$linkedinData = $null
-				$contentAssociationConfirmed = $false
-				
-				$jatAnalysisResult | Format-List * -Force
-				$jatAnalysisResult.Results.GetType().FullName
-				$jatAnalysisResult.Results | Select-Object ModuleId, Status
-				
-				if ($null -ne $jatAnalysisResult) {
-$linkedinResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Extraction.LinkedIn'
-                    $externalAssociationResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Association.ExternalSource'
-
-					$associationDecision = ''
-
-					if ($null -ne $externalAssociationResult) {
-						$associationDecision = [string]$externalAssociationResult.Data.Decision
-					}
-
-					# Case 1: exact external URL match.
-					if (
-						$associationDecision -eq 'ExplicitExternalMatch' -and
-						$null -ne $existingExternalApplication -and
-						[int]$existingExternalApplication.Id -gt 0
-					) {
-						$contentCandidate = [PSCustomObject]@{
-							ApplicationId = [int]$existingExternalApplication.Id
-							Company       = [string]$existingExternalApplication.Company
-							JobTitle      = [string]$existingExternalApplication.JobTitle
-							Location      = [string]$existingExternalApplication.Location
-							CommonPassages = @()
-						}
-					}
-					# Case 2: content-based match.
-					elseif (
-						$associationDecision -eq 'ContentMatchCandidate' -and
-						$linkedInContentCandidates.Count -eq 1
-					) {
-						$contentCandidate = $linkedInContentCandidates[0]
-					}
-
-					$isValidContentCandidate = (
-						$null -ne $contentCandidate -and
-						[int]$contentCandidate.ApplicationId -gt 0 -and
-						$null -ne $linkedinResult -and
-						$null -ne $externalAssociationResult
-					)
-
-					if ($isValidContentCandidate) {
-
-						$linkedinData = $linkedinResult.Data
-
-						$companyName = [string]$linkedinData.Company
-						$jobTitle = [string]$linkedinData.JobTitle
-						$externalCompany = [string]$contentCandidate.Company
-						$externalJobTitle = [string]$contentCandidate.JobTitle
-						if ($associationDecision -eq 'ExplicitExternalMatch') {
-							$associationEvidenceDescription = 'Exact external URL match confirmed.'
-						}else {
-							$passageCount = @($contentCandidate.CommonPassages).Count
-							$associationEvidenceDescription = "Common passages found: $passageCount"
-						}
-						$existingApplicationId = [int]$contentCandidate.ApplicationId
-
-						$linkedInLocation = [string]$linkedinData.Location
-						$externalLocation = [string]$contentCandidate.Location
-
-						# Compare city names only, ignoring accents and casing.
-						$linkedInCity = ($linkedInLocation -split ',')[0].Trim()
-						$externalCity = ($externalLocation -split ',')[0].Trim()
-
-						$normalizeCity = {
-							param([string]$City)
-
-							if ([string]::IsNullOrWhiteSpace($City)) {
-								return ''
-							}
-
-							$normalized = $City.Trim().ToLowerInvariant().Normalize(
-								[System.Text.NormalizationForm]::FormD
-							)
-
-							$normalized = [regex]::Replace(
-								$normalized,
-								'\p{Mn}',
-								''
-							)
-
-							return $normalized
-						}
-
-						$normalizedLinkedInCity = & $normalizeCity $linkedInCity
-						$normalizedExternalCity = & $normalizeCity $externalCity
-
-						if (-not $normalizedLinkedInCity -or -not $normalizedExternalCity) {
-							$locationCoherence = 'Unknown - location unavailable'
-						}
-						elseif ($normalizedLinkedInCity -eq $normalizedExternalCity) {
-							$locationCoherence = 'Consistent'
-						}
-						else {
-							$locationCoherence = 'Different locations'
-						}
-						
-						
-						
-# --------------------------------------------------
-
-if ($script:ShowGuiLinkedInAssociationConfirmation -isnot [scriptblock]) {
-    throw 'Interface.GUI did not provide the LinkedIn association confirmation dialog.'
-}
-
-$externalSource = $externalAssociationResult.Data.ExternalSource
-$externalSourceName = if ($null -ne $externalSource) { [string]$externalSource.Source } else { '' }
-$externalSourceUrl = if ($null -ne $externalSource) { [string]$externalSource.SourceUrl } else { '' }
-
-$contentAssociationConfirmed = [bool](& $script:ShowGuiLinkedInAssociationConfirmation @{
-    Owner = $dialog
-    ExistingCompany = $externalCompany
-    ExistingTitle = $externalJobTitle
-    ExistingId = [string]$existingApplicationId
-    ExistingLocation = $externalLocation
-    LinkedInCompany = $companyName
-    LinkedInTitle = $jobTitle
-    LinkedInLocation = $linkedInLocation
-    ExternalSourceName = $externalSourceName
-    ExternalSourceUrl = $externalSourceUrl
-    LocationCoherence = $locationCoherence
-    EvidenceDescription = $associationEvidenceDescription
-})
-
-				}
-			}
-
-			# --------------------------------------------------
-			# Save LinkedIn evidence first as pending.
-			# Confirmation, if accepted, will perform the actual
-			# association.
-			# --------------------------------------------------
-
-			Save-LinkedInExternalEvidence `
-				-Evidence $linkedInExternalEvidence `
-				-ArchivedHtmlPath $htmlFilePath `
-				-Application $null
-
-			if ($contentAssociationConfirmed) {
-
-				try {
-
-					# Retrieve the evidence ID created or updated above.
-					$evidenceKey = [string]$linkedInExternalEvidence.PartnerUrlKey
-
-					$savedEvidence = @(
-						Invoke-DbQuery `
-							-Query "SELECT Id FROM AnnouncementLinks WHERE PartnerUrlKey=@key AND SecondarySource='LinkedIn' ORDER BY Id DESC LIMIT 1;" `
-							-Parameters @{ key = $evidenceKey }
-					)
-
-					if ($savedEvidence.Count -eq 0) {
-						throw 'The LinkedIn evidence was saved, but its database ID could not be retrieved.'
-					}
-
-					$announcementLinkId = [int]$savedEvidence[0].Id
-
-					Confirm-LinkedInContentAssociation `
-						-ApplicationId $existingApplicationId `
-						-AnnouncementLinkId $announcementLinkId `
-						-LinkedInData $linkedinData `
-						-LinkedInUrlFallback ([string]$linkedInExternalEvidence.LinkedInUrl)
-
-					Show-AppMessage -Arguments @(
-						"LinkedIn evidence successfully associated with existing application ID $existingApplicationId.`n`nBoth HTML archives have been preserved.",
-						'Association completed',
-						'OK',
-						'Information'
-					) | Out-Null
-				}
-				catch {
-
-					Write-Warning (
-						"[JAT Association] LinkedIn content association failed: $($_.Exception.Message)"
-					)
-
-					Show-AppMessage -Arguments @(
-						"The LinkedIn evidence was archived, but its association could not be completed.`n`n$($_.Exception.Message)",
-						'Association failed',
-						'OK',
-						'Warning'
-					) | Out-Null
-				}
-			}
-			elseif ($null -ne $contentCandidate -and $isValidContentCandidate) {
-
-				Show-AppMessage -Arguments @(
-					'The LinkedIn evidence has been archived as pending. The existing application has not been modified.',
-					'Association declined',
-					'OK',
-					'Information'
-				) | Out-Null
-			}
-			elseif ($existingExternalApplication) {
-
-				Show-AppMessage -Arguments @(
-					"LinkedIn publication linked to the existing external application (ID $($existingExternalApplication.Id)). No second application was created; both HTML archives are retained.",
-					'Publication linked',
-					'OK',
-					'Information'
-				) | Out-Null
-			}
-			else {
-
-				Show-AppMessage -Arguments @(
-					'LinkedIn capture archived as a pending external association. No application was created.',
-					'Association pending',
-					'OK',
-					'Information'
-				) | Out-Null
-			}
-		        } else {
-
-            if ($enrichmentApplicationId -gt 0) {
-
-                # Enrich the existing application without creating a new row.
-                Update-ExistingApplication `
-                    -ApplicationId $enrichmentApplicationId `
-                    -Data $record
-
-                Show-AppMessage -Arguments @(
-                    "Existing application ID $enrichmentApplicationId successfully enriched.`n`nExisting information and the original HTML archive have been preserved. No new application was created.",
-                    'Application enriched',
-                    'OK',
-                    'Information'
-                ) | Out-Null
-            }
-            else {
-
-                $newApplicationId = Add-Application -Data $record
-
-                if ($newApplicationId -gt 0) {
-        # --------------------------------------------------
-        # Confirm LinkedIn content-based association.
-        # --------------------------------------------------
-
-                if ($null -ne $jatAnalysisResult) {
-$linkedinResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Extraction.LinkedIn'
-            $externalAssociationResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Association.ExternalSource'
-
-            $associationDecision = ''
-
-            if ($null -ne $externalAssociationResult) {
-                $associationDecision = [string]$externalAssociationResult.Data.Decision
-            }
-
-            $contentCandidate = $null
-
-            # Case 1: exact external URL match.
-            if (
-                $associationDecision -eq 'ExplicitExternalMatch' -and
-                $null -ne $pendingLinkedInEvidence
-            ) {
-                $contentCandidate = [PSCustomObject]@{
-                    AnnouncementLinkId = [int]$pendingLinkedInEvidence.Id
-                    ApplicationId      = $null
-                    SecondaryUrl       = [string]$pendingLinkedInEvidence.SecondaryUrl
-                    CommonPassages     = @()
-                }
-            }
-
-            # Case 2: content-based match.
-            elseif (
-                $associationDecision -eq 'ContentMatchCandidate' -and
-                $linkedInContentCandidates.Count -eq 1
-            ) {
-                $contentCandidate = $linkedInContentCandidates[0]
-            }
-
-            $isValidContentCandidate = (
-                $null -ne $linkedinResult -and
-                $null -ne $externalAssociationResult -and
-                $null -ne $contentCandidate -and
-                [int]$contentCandidate.AnnouncementLinkId -gt 0 -and
-                $null -eq $contentCandidate.ApplicationId
-            )
-
-            if ($isValidContentCandidate) {
-
-                $linkedinData = $linkedinResult.Data
-
-                $companyName = [string]$linkedinData.Company
-                $jobTitle = [string]$linkedinData.JobTitle
-                
-				$associationEvidenceDescription = ''
-
-				if ($associationDecision -eq 'ExplicitExternalMatch') {
-					$associationEvidenceDescription = 'Exact external URL match confirmed.'
-				}
-				else {
-					$passageCount = @($contentCandidate.CommonPassages).Count
-					$associationEvidenceDescription = "Common passages found: $passageCount"
-				}
-
-                $confirmationMessage = @"
-A LinkedIn publication appears to describe the same job announcement as the external page you are importing.
-
-LinkedIn company: $companyName
-LinkedIn job title: $jobTitle
-Evidence: $associationEvidenceDescription
-
-Do you want to associate this LinkedIn evidence with the new application (ID $newApplicationId)?
-
-If you accept:
-- Empty Company, Location and LinkedInUrl fields will be completed.
-- The LinkedIn evidence will be linked to this application.
-- Both HTML archives will be preserved.
-
-If you decline, the application and LinkedIn evidence will remain separate.
-"@
-
-                $answer = Show-AppMessage -Arguments @(
-                    $confirmationMessage,
-                    'Confirm LinkedIn association',
-                    'YesNo',
-                    'Question'
-                )
-
-                if ($answer -eq [System.Windows.MessageBoxResult]::Yes) {
-
-                    try {
-                        $associationResult = Confirm-LinkedInContentAssociation `
-                            -ApplicationId $newApplicationId `
-                            -AnnouncementLinkId $contentCandidate.AnnouncementLinkId `
-                            -LinkedInData $linkedinData `
-                            -LinkedInUrlFallback ([string]$contentCandidate.SecondaryUrl)
-
-                        if ($associationResult.Success) {
-                            Show-AppMessage -Arguments @(
-                                "LinkedIn evidence successfully associated with application ID $newApplicationId.",
-                                'Association completed',
-                                'OK',
-                                'Information'
-                            ) | Out-Null
-                        }
-                    }
-                    catch {
-                        Write-Warning (
-                            "[JAT Association] LinkedIn content association failed: $($_.Exception.Message)"
-                        )
-
-                        Show-AppMessage -Arguments @(
-                            "The application was created, but the LinkedIn association could not be completed.`n`n$($_.Exception.Message)",
-                            'Association failed',
-                            'OK',
-                            'Warning'
-                        ) | Out-Null
-                    }
-                }
-            }
-        }
-
-        # --------------------------------------------------
-        # Link pending France Travail evidence.
-        # --------------------------------------------------
-
-        if ($source -eq 'Hellowork' -and $url) {
-            $linkedCount = Link-PendingFranceTravailEvidence `
-                -ApplicationId $newApplicationId `
-                -HelloworkUrl $url
-
-            if ($linkedCount -gt 0) {
-                Show-AppMessage -Arguments @(
-                    "$linkedCount pending France Travail publication(s) linked to this Hellowork application.",
-                    'Publications linked',
-                    'OK',
-                    'Information'
-                ) | Out-Null
-            }
-        }
-
-    }    
-				}
-			}
             $dialog.DialogResult = $true
             $dialog.Close()
         } catch {
