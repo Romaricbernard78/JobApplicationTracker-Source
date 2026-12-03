@@ -882,9 +882,16 @@ function Invoke-JatImportAnalysis {
             Write-Host '[JAT DEBUG] Error type:'
             Write-Host $analysisResult.Error.GetType().FullName
 
-            if ($analysisResult.Error.Exception) {
+            $analysisErrorException = $null
+            if ($null -ne $analysisResult.Error) {
+                $errorProperties = $analysisResult.Error.PSObject.Properties
+                if ($null -ne $errorProperties['Exception']) {
+                    $analysisErrorException = $analysisResult.Error.Exception
+                }
+            }
+            if ($null -ne $analysisErrorException) {
                 Write-Host '[JAT DEBUG] Exception details:'
-                $analysisResult.Error.Exception | Format-List * -Force | Out-String | Write-Host
+                $analysisErrorException | Format-List * -Force | Out-String | Write-Host
             }
         }
         else {
