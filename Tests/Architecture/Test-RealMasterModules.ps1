@@ -310,6 +310,47 @@ try {
         }
     }
 
+    $contentCandidateContext = @{
+        Html = $contentLinkedInHtml
+        SourcePath = 'Annonces_test/linkedin/content-candidate.htm'
+        SourceUrl = 'https://www.linkedin.com/jobs/view/4490746598/'
+        Metadata = $metadata
+        ExternalCandidates = @(
+            @{
+                ApplicationId = 7
+                Company = 'Example Ltd'
+                JobTitle = 'Technicien support'
+                Location = 'Paris'
+                ApplyUrl = 'https://careers.example.com/jobs/123'
+                HtmlFilePath = 'Annonces_test/company_website/content-match.htm'
+                Html = $contentExternalHtml
+            }
+        )
+    }
+    $contentCandidateAnalysis = & $invokeCommand -Plan $plan -Context $contentCandidateContext -ProjectRoot $tempRoot
+
+    Assert-JatMasterTest -Name 'Master.Association invokes the ExternalSource child content-candidate operation' -Test {
+        if (-not $contentCandidateAnalysis.Success) {
+            throw ('Content-candidate analysis failed: ' + $contentCandidateAnalysis.Error)
+        }
+        $association = @($contentCandidateAnalysis.Results | Where-Object { $_.ModuleId -eq 'Master.Association' })[0]
+        if ($null -eq $association -or $association.Data.Decision -ne 'ContentMatchCandidates') {
+            throw 'Master.Association did not return the content-candidate collection.'
+        }
+        if (@($association.Data.ExternalContentCandidates).Count -ne 1) {
+            throw 'The ExternalSource child did not return exactly one candidate.'
+        }
+        $candidate = $association.Data.ExternalContentCandidates[0]
+        if ($candidate.ApplicationId -ne 7 -or
+            $candidate.MatchMethod -ne 'DescriptionContent' -or
+            $candidate.Decision -ne 'ContentMatchCandidate') {
+            throw 'The ExternalSource child candidate evidence was not preserved by Master.Association.'
+        }
+        if (-not $association.Data.RequiresManualConfirmation -or $association.Data.AutoAssociationAllowed) {
+            throw 'The content-candidate operation bypassed manual confirmation safeguards.'
+        }
+    }
+
     Assert-JatMasterTest -Name 'Legacy fallback remains active during extraction migration' -Test {
         if (-not $analysis.RequiresLegacyFallback) {
             throw 'The existing extraction child migration fallback was not propagated.'
