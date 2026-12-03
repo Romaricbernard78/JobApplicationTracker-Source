@@ -494,6 +494,7 @@ function Invoke-JatImportAssociationWorkflow {
         $contentAssociationConfirmed = $false
         $linkedinResult = $null
         $externalAssociationResult = $null
+        $associationMasterResult = $null
         $associationDecision = ''
 
         if ($null -ne $AnalysisResult) {
@@ -505,9 +506,23 @@ function Invoke-JatImportAssociationWorkflow {
                 AnalysisResult = $AnalysisResult
                 ModuleId = 'Association.ExternalSource'
             }
+            $associationMasterResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
+                AnalysisResult = $AnalysisResult
+                ModuleId = 'Master.Association'
+            }
             if ($null -ne $externalAssociationResult) {
                 $associationDecision = [string]$externalAssociationResult.Data.Decision
             }
+            if (
+                [string]::IsNullOrWhiteSpace($associationDecision) -and
+                $null -ne $associationMasterResult
+            ) {
+                $associationDecision = [string]$associationMasterResult.Data.Decision
+            }
+        }
+
+        if (@($LinkedInContentCandidates).Count -eq 0 -and $null -ne $associationMasterResult) {
+            $LinkedInContentCandidates = @($associationMasterResult.Data.ExternalContentCandidates)
         }
 
         if (
@@ -524,7 +539,7 @@ function Invoke-JatImportAssociationWorkflow {
             }
         }
         elseif (
-            $associationDecision -eq 'ContentMatchCandidate' -and
+            $associationDecision -in @('ContentMatchCandidate', 'ContentMatchCandidates') -and
             @($LinkedInContentCandidates).Count -eq 1
         ) {
             $contentCandidate = @($LinkedInContentCandidates)[0]
