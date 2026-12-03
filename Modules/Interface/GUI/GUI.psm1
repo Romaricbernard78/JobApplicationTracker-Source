@@ -914,6 +914,37 @@ function Connect-JatDialogCancelButton {
 }
 
 
+function Get-JatImportDialogControls {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Windows.Window]$Window)
+
+    $names = @{
+        Tabs = 'ImportTabs'
+        UrlBox = 'UrlBox'
+        PasteBox = 'PasteBox'
+        PasteUrlBox = 'PasteUrlBox'
+        FileBox = 'FileBox'
+        FileUrlBox = 'FileUrlBox'
+        FetchButton = 'FetchButton'
+        BrowseButton = 'BrowseButton'
+        SavedFolderText = 'SavedFolderText'
+        PreviewBox = 'PreviewBox'
+        SaveButton = 'SaveButton'
+        CancelButton = 'CancelButton'
+    }
+
+    $controls = @{}
+    foreach ($key in $names.Keys) {
+        $control = $Window.FindName($names[$key])
+        if ($null -eq $control) {
+            throw "Interface.GUI: import dialog control '$($names[$key])' was not found."
+        }
+        $controls[$key] = $control
+    }
+
+    return [PSCustomObject]$controls
+}
+
 function Connect-JatImportSaveButton {
     [CmdletBinding()]
     param(
@@ -1158,8 +1189,12 @@ function Start-JatService {
         & $connectCancelButtonCommand -Button $Button -Window $Window
     }.GetNewClosure()
     $connectImportSave = {
-        param($Button, $OnSave)
-        & $connectImportSaveCommand -Button $Button -OnSave $OnSave
+        param($Button, $Tabs, $PasteBox, $PasteUrlBox, $FileBox, $FileUrlBox, $OnSave)
+        & $connectImportSaveCommand -Button $Button -Tabs $Tabs -PasteBox $PasteBox -PasteUrlBox $PasteUrlBox -FileBox $FileBox -FileUrlBox $FileUrlBox -OnSave $OnSave
+    }.GetNewClosure()
+    $getImportDialogControls = {
+        param($Window)
+        Get-JatImportDialogControls -Window $Window
     }.GetNewClosure()
     $showModalDialog = {
         param($Window, $OnOpening, $OnClosed)
@@ -1189,6 +1224,7 @@ function Start-JatService {
         SubmitEngineRequest = $submitEngineRequest
         CreateMainWindow = $createMainWindow
         CreateDialog = $createDialog
+        GetImportDialogControls = $getImportDialogControls
         ConnectMainWindow = $connectMainWindow
         ShowStatusDialog = $showStatusDialog
         ShowManualEntryDialog = $showManualEntryDialog
