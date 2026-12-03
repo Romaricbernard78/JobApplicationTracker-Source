@@ -393,6 +393,43 @@ function ConvertTo-JatImportCityKey {
     return [regex]::Replace($normalized, '\p{Mn}', '')
 }
 
+function Remove-JatTemporaryCaptureFile {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][string]$CaptureRoot,
+        [Parameter()][AllowEmptyString()][string]$ArchiveRoot = ''
+    )
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $CaptureRoot -PathType Container)) {
+        return $false
+    }
+
+    $candidatePath = [System.IO.Path]::GetFullPath($Path)
+    $captureRootPath = [System.IO.Path]::GetFullPath($CaptureRoot).TrimEnd('\') + '\'
+    if (-not $candidatePath.StartsWith($captureRootPath, [StringComparison]::OrdinalIgnoreCase)) {
+        return $false
+    }
+
+    $extension = [System.IO.Path]::GetExtension($candidatePath)
+    if (-not [string]::Equals($extension, '.htm', [StringComparison]::OrdinalIgnoreCase) -and
+        -not [string]::Equals($extension, '.html', [StringComparison]::OrdinalIgnoreCase)) {
+        return $false
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($ArchiveRoot) -and
+        (Test-Path -LiteralPath $ArchiveRoot -PathType Container)) {
+        $archiveRootPath = [System.IO.Path]::GetFullPath($ArchiveRoot).TrimEnd('\') + '\'
+        if ($candidatePath.StartsWith($archiveRootPath, [StringComparison]::OrdinalIgnoreCase)) {
+            return $false
+        }
+    }
+
+    Remove-Item -LiteralPath $candidatePath -Force -ErrorAction Stop
+    return $true
+}
+
 function Invoke-JatImportAssociationWorkflow {
     [CmdletBinding()]
     param(
@@ -1115,6 +1152,7 @@ Export-ModuleMember -Function @(
     'Resolve-JatImportAnalysisContext',
     'Invoke-JatImportAnalysis',
     'Invoke-JatImportAssociationWorkflow',
+    'Remove-JatTemporaryCaptureFile',
     'Save-JatImportCaptureArchive',
     'Add-JatImportCaptureMetadata',
     'ConvertTo-JatImportHttpUrl'
