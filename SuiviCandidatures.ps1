@@ -284,6 +284,41 @@ function Get-SingleFilePages {
         Sort-Object LastWriteTime -Descending)
 }
 
+function Remove-TemporaryCaptureFile {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        return $false
+    }
+    if ([string]::IsNullOrWhiteSpace([string]$script:SavedPagesPath) -or
+        -not (Test-Path -LiteralPath $script:SavedPagesPath -PathType Container)) {
+        return $false
+    }
+
+    $candidatePath = [System.IO.Path]::GetFullPath($Path)
+    $captureRoot = [System.IO.Path]::GetFullPath($script:SavedPagesPath).TrimEnd('\') + '\'
+    if (-not $candidatePath.StartsWith($captureRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        return $false
+    }
+
+    if (-not [string]::Equals([System.IO.Path]::GetExtension($candidatePath), '.htm', [StringComparison]::OrdinalIgnoreCase) -and
+        -not [string]::Equals([System.IO.Path]::GetExtension($candidatePath), '.html', [StringComparison]::OrdinalIgnoreCase)) {
+        return $false
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace([string]$script:SavedPostingsPath) -and
+        (Test-Path -LiteralPath $script:SavedPostingsPath -PathType Container)) {
+        $archiveRoot = [System.IO.Path]::GetFullPath($script:SavedPostingsPath).TrimEnd('\') + '\'
+        if ($candidatePath.StartsWith($archiveRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            return $false
+        }
+    }
+
+    Remove-Item -LiteralPath $candidatePath -Force -ErrorAction Stop
+    return $true
+}
+
 function Clear-TemporaryCaptureFiles {
     # Remove only temporary .htm captures from the dedicated Downloads folder.
     # Archived postings are stored elsewhere and are never touched.
@@ -3549,15 +3584,11 @@ function Show-ImportDialog {
             if ($duplicate) {
                 # For a saved-page import, discard only the newly selected capture.
                 # Never delete a page already stored in the application's archive.
-                if ($selected -eq 2 -and $htmlFilePath -and (Test-Path -LiteralPath $htmlFilePath -PathType Leaf)) {
-                    $candidatePath = [System.IO.Path]::GetFullPath($htmlFilePath)
-                    $archiveRoot = [System.IO.Path]::GetFullPath($script:SavedPostingsPath).TrimEnd('\') + '\'
-                    if (-not $candidatePath.StartsWith($archiveRoot, [StringComparison]::OrdinalIgnoreCase)) {
-                        Remove-Item -LiteralPath $candidatePath -Force
-                    }
+                if ($selected -eq 2 -and $htmlFilePath) {
+                    Remove-TemporaryCaptureFile -Path $htmlFilePath | Out-Null
                 }
                 Show-AppMessage -Arguments @(
-                    'This application already exists. Import cancelled. The new capture file has been deleted when applicable.',
+                    'This application already exists. Import cancelled. A temporary capture from the dedicated download folder was removed when applicable.',
                     'Duplicate application', 'OK', 'Information'
                 ) | Out-Null
                 $dialog.DialogResult = $false
@@ -4513,14 +4544,10 @@ function Save-ManualApplication {
 
     $duplicate = Find-ApplicationDuplicate -Data $record
     if ($duplicate) {
-        $candidatePath = [System.IO.Path]::GetFullPath($sourcePath)
-        $archiveRoot = [System.IO.Path]::GetFullPath($script:SavedPostingsPath).TrimEnd('\') + '\'
-        if (-not $candidatePath.StartsWith($archiveRoot, [StringComparison]::OrdinalIgnoreCase)) {
-            Remove-Item -LiteralPath $candidatePath -Force
-        }
+        Remove-TemporaryCaptureFile -Path $sourcePath | Out-Null
         return [PSCustomObject]@{
             Status = 'Duplicate'
-            Message = 'This application already exists. Manual entry cancelled. The selected new HTML file has been deleted.'
+            Message = 'This application already exists. Manual entry cancelled. A temporary capture from the dedicated download folder was removed when applicable.'
         }
     }
 
