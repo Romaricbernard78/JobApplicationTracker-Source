@@ -45,8 +45,8 @@ function New-JatTemporaryRegistry {
 
 $legacyRegistry = $null
 Assert-JatTest -Name 'Le registre actuel schema 1 reste compatible' -Test {
-    $legacyRegistry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot
-    if ($legacyRegistry.SchemaVersion -ne 1) { throw 'Le registre historique devrait rester en schema 1 pendant cette première étape.' }
+    $script:LegacyRegistry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot
+    if ($script:LegacyRegistry.SchemaVersion -ne 1) { throw 'Le registre historique devrait rester en schema 1 pendant cette première étape.' }
     if (@($legacyRegistry.Modules).Count -lt 1) { throw 'Aucun module historique détecté.' }
 }
 
@@ -103,12 +103,12 @@ $validPath = New-JatTemporaryRegistry -Registry $validRegistry
 try {
     $hierarchicalRegistry = $null
     Assert-JatTest -Name 'Un registre schema 2 avec maître, enfants et service est accepté' -Test {
-        $hierarchicalRegistry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $validPath
+        $script:HierarchicalRegistry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $validPath
         if ($hierarchicalRegistry.SchemaVersion -ne 2) { throw 'SchemaVersion 2 non conservé.' }
     }
 
     Assert-JatTest -Name 'Les enfants sont récupérés uniquement par leur maître' -Test {
-        $children = @(Get-JatChildModuleDefinitions -ParentId 'Master.Extraction' -ProjectRoot $ProjectRoot -Registry $hierarchicalRegistry)
+        $children = @(Get-JatChildModuleDefinitions -ParentId 'Master.Extraction' -ProjectRoot $ProjectRoot -Registry $script:HierarchicalRegistry)
         if ($children.Count -ne 2) { throw "2 enfants attendus, $($children.Count) reçus." }
         if ([string]$children[0].Id -ne 'Extraction.LinkedIn') { throw 'Le tri par priorité est incorrect.' }
     }
