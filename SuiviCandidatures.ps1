@@ -291,9 +291,23 @@ function Clear-TemporaryCaptureFiles {
     if (-not (Test-Path -LiteralPath $script:SavedPagesPath -PathType Container)) { return }
 
     try {
+        $preservedPaths = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        if ($script:GetPendingChromeCapturePaths -is [scriptblock]) {
+            $pendingPaths = @(& $script:GetPendingChromeCapturePaths)
+            foreach ($pendingPath in $pendingPaths) {
+                if (-not [string]::IsNullOrWhiteSpace([string]$pendingPath)) {
+                    $preservedPaths.Add([System.IO.Path]::GetFullPath([string]$pendingPath)) | Out-Null
+                }
+            }
+        }
+
         $temporaryFiles = @(Get-ChildItem -LiteralPath $script:SavedPagesPath -File -Filter '*.htm' -Recurse -ErrorAction Stop)
         foreach ($file in $temporaryFiles) {
-            Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
+            $fullPath = [System.IO.Path]::GetFullPath($file.FullName)
+            if ($preservedPaths.Contains($fullPath)) {
+                continue
+            }
+            Remove-Item -LiteralPath $fullPath -Force -ErrorAction Stop
         }
     } catch {
         try {
@@ -4728,6 +4742,7 @@ function Get-JatAnalysisModuleResult {
 function Start-Application {
     param(
         [Parameter()][scriptblock]$ReceiveChromeRequest,
+        [Parameter()][scriptblock]$GetPendingChromeCapturePaths,
         [Parameter()][scriptblock]$SubmitEngineRequest,
         [Parameter()][scriptblock]$CreateMainWindow,
         [Parameter()][scriptblock]$CreateDialog,
@@ -4755,6 +4770,7 @@ function Start-Application {
     }
 
     $script:ReceiveChromeRequest = $ReceiveChromeRequest
+    $script:GetPendingChromeCapturePaths = $GetPendingChromeCapturePaths
     $script:SubmitEngineRequest = $SubmitEngineRequest
     if ($CreateDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide a dialog factory.' }
     $script:CreateDialog = $CreateDialog
@@ -4883,7 +4899,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse -ConnectCancelButton $GuiContext.ConnectCancelButton -ConnectImportSave $GuiContext.ConnectImportSave -ShowModalDialog $GuiContext.ShowModalDialog -ShowMainWindow $GuiContext.ShowMainWindow -ShowMessageBox $GuiContext.ShowMessageBox -StartChromeRequestPump $GuiContext.StartChromeRequestPump -StopChromeRequestPump $GuiContext.StopChromeRequestPump
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -GetPendingChromeCapturePaths $GuiContext.GetPendingChromeCapturePaths -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse -ConnectCancelButton $GuiContext.ConnectCancelButton -ConnectImportSave $GuiContext.ConnectImportSave -ShowModalDialog $GuiContext.ShowModalDialog -ShowMainWindow $GuiContext.ShowMainWindow -ShowMessageBox $GuiContext.ShowMessageBox -StartChromeRequestPump $GuiContext.StartChromeRequestPump -StopChromeRequestPump $GuiContext.StopChromeRequestPump
     }.GetNewClosure()
 
     RequestHandler = {
