@@ -71,6 +71,16 @@ if (
 ) {
     throw 'Chrome capture queue must remain paused while any GUI modal dialog is open, including nested confirmation dialogs.'
 }
+if (
+    $appText -notmatch '\$script:GetPendingChromeCapturePaths\s*=\s*\$GetPendingChromeCapturePaths' -or
+    $appText -notmatch '-GetPendingChromeCapturePaths \$GuiContext\.GetPendingChromeCapturePaths' -or
+    $appText -notmatch '\$script:GetPendingChromeCapturePaths -is \[scriptblock\]' -or
+    $appText -notmatch '\$preservedPaths\.Contains\(\$fullPath\)' -or
+    $appText -notmatch 'Remove-Item -LiteralPath \$fullPath'
+) {
+    throw 'Shutdown cleanup must preserve HTML capture files that are still queued by Chrome.'
+}
+
 if ($guiText -notmatch 'function Show-JatMessageBox' -or $guiText -notmatch 'ShowMessageBox = \$showMessageBox' -or $appText -notmatch '\$script:ShowGuiMessageBox') {
     throw 'Application message-box presentation is not delegated to Interface.GUI.'
 }
