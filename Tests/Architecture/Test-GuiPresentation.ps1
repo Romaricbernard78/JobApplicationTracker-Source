@@ -34,24 +34,23 @@ function Assert-JatGuiPresentation {
     }
 }
 
-$mainWindow = $null
-$importDialog = $null
+$state = [PSCustomObject]@{ MainWindow = $null; ImportDialog = $null }
 try {
     Assert-JatGuiPresentation 'Main WPF window XAML can be instantiated' {
-        $mainWindow = New-JatMainWindow
-        if ($null -eq $mainWindow -or $null -eq $mainWindow.FindName('ApplicationsGrid')) {
+        $state.MainWindow = New-JatMainWindow
+        if ($null -eq $state.MainWindow -or $null -eq $state.MainWindow.FindName('ApplicationsGrid')) {
             throw 'Main window or ApplicationsGrid was not created.'
         }
     }
 
     Assert-JatGuiPresentation 'Import dialog XAML and GUI-owned controls can be instantiated' {
-        if ($null -eq $mainWindow) { throw 'Main window prerequisite failed.' }
-        $importDialog = New-JatDialog -DialogType Import -Owner $mainWindow
-        if ($importDialog.Owner -ne $mainWindow) {
+        if ($null -eq $state.MainWindow) { throw 'Main window prerequisite failed.' }
+        $state.ImportDialog = New-JatDialog -DialogType Import -Owner $state.MainWindow
+        if ($state.ImportDialog.Owner -ne $state.MainWindow) {
             throw 'Import dialog owner was not assigned by Interface.GUI.'
         }
 
-        $controls = Get-JatImportDialogControls -Window $importDialog
+        $controls = Get-JatImportDialogControls -Window $state.ImportDialog
         foreach ($name in @('Tabs','UrlBox','PasteBox','PasteUrlBox','FileBox','FileUrlBox','FetchButton','BrowseButton','SavedFolderText','PreviewBox','SaveButton','CancelButton')) {
             if ($null -eq $controls.$name) {
                 throw "Import dialog control '$name' was not found."
@@ -71,11 +70,11 @@ try {
     }
 }
 finally {
-    if ($null -ne $importDialog) {
-        try { $importDialog.Close() } catch { }
+    if ($null -ne $state.ImportDialog) {
+        try { $state.ImportDialog.Close() } catch { }
     }
-    if ($null -ne $mainWindow) {
-        try { $mainWindow.Close() } catch { }
+    if ($null -ne $state.MainWindow) {
+        try { $state.MainWindow.Close() } catch { }
     }
 }
 
