@@ -549,7 +549,7 @@ function Invoke-JatImportAssociationWorkflow {
             $null -ne $contentCandidate -and
             [int]$contentCandidate.ApplicationId -gt 0 -and
             $null -ne $linkedinResult -and
-            $null -ne $externalAssociationResult
+            ($null -ne $externalAssociationResult -or $null -ne $associationMasterResult)
         )
 
         if ($isValidContentCandidate) {
@@ -585,7 +585,13 @@ function Invoke-JatImportAssociationWorkflow {
                 $locationCoherence = 'Different locations'
             }
 
-            $externalSource = $externalAssociationResult.Data.ExternalSource
+            $externalSource = $null
+            if ($null -ne $externalAssociationResult) {
+                $externalSource = $externalAssociationResult.Data.ExternalSource
+            }
+            elseif ($null -ne $associationMasterResult -and $null -ne $associationMasterResult.Data.ExternalAssociation) {
+                $externalSource = $associationMasterResult.Data.ExternalAssociation.ExternalSource
+            }
             $externalSourceName = if ($null -ne $externalSource) { [string]$externalSource.Source } else { '' }
             $externalSourceUrl = if ($null -ne $externalSource) { [string]$externalSource.SourceUrl } else { '' }
 
