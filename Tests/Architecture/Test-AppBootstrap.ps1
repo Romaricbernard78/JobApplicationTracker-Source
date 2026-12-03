@@ -41,11 +41,13 @@ $appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.p
 $importWorkflowText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/ImportWorkflow.psm1') -Raw -Encoding UTF8
 if (
     $importWorkflowText -notmatch 'function Invoke-JatImportAssociationWorkflow' -or
-    $appText -notmatch "Invoke-JatImportAssociationWorkflow" -or
-    $appText -notmatch '\$script:InvokeImportAssociationCommand' -or
+    $importWorkflowText -notmatch 'function Invoke-JatImportCompletionWorkflow' -or
+    $importWorkflowText -notmatch 'Invoke-JatImportAssociationWorkflow -IsFranceTravailPartner' -or
+    $appText -notmatch '\$script:CompleteImportWorkflowCommand' -or
+    $appText -notmatch 'CompleteImportWorkflowCommand -PreparedImport' -or
     $appText -notmatch '\$associationOperations'
 ) {
-    throw 'Association decisions and import persistence must be delegated to Core/ImportWorkflow.psm1.'
+    throw 'Association, archive and import-completion decisions must be orchestrated by Core/ImportWorkflow.psm1.'
 }
 if (
     $importWorkflowText -notmatch 'function Invoke-JatImportPreflightExtraction' -or
@@ -54,7 +56,7 @@ if (
     $appText -notmatch 'ResolveImportPartnerEvidenceCommand -Source \$source' -or
     $importWorkflowText -notmatch 'Invoke-JatImportPreflightExtraction -Html \$JatHtml -SourceUrl \$Url -ExternalCandidates \$externalContentCandidateInputs' -or
     $importWorkflowText -notmatch '\$preflightLinkedInData\.PartnerUrlKey' -or
-    $appText -notmatch '-PreflightAnalysisResult \$preflightAnalysisResult'
+    $importWorkflowText -notmatch '-PreflightAnalysisResult \$PartnerEvidence\.PreflightAnalysisResult'
 ) {
     throw 'LinkedIn partner URL discovery must use the Engine extraction preflight before external-page lookup.'
 }
@@ -88,7 +90,7 @@ if (
     $appText -notmatch 'function Get-ExternalLinkedInContentCandidateInputs' -or
     $appText -notmatch 'Get-ExternalLinkedInContentCandidateInputs' -or
     $importWorkflowText -notmatch '-ExternalCandidates \$externalContentCandidateInputs' -or
-    $appText -notmatch '-PreflightContentCandidates \$preflightContentCandidates' -or
+    $importWorkflowText -notmatch '-PreflightContentCandidates @\(\$PartnerEvidence\.PreflightContentCandidates\)' -or
     -not $importWorkflowText.Contains("-ModuleId 'Master.Association'") -or
     $importWorkflowText -notmatch 'ContentMatchCandidates'
 ) {
@@ -124,36 +126,35 @@ if (
 }
 if (
     $importWorkflowText -notmatch 'function Invoke-JatImportAnalysis' -or
-    $appText -notmatch "Invoke-JatImportAnalysis" -or
-    $appText -notmatch '\$script:InvokeImportAnalysisCommand' -or
-    $appText -notmatch '\$analysisOperations'
+    $importWorkflowText -notmatch 'Invoke-JatImportAnalysis -Html \$JatHtml' -or
+    $appText -notmatch '\$analysisOperations' -or
+    $appText -notmatch '\$script:CompleteImportWorkflowCommand'
 ) {
     throw 'Modular capture analysis and record merging must be orchestrated by Core/ImportWorkflow.psm1.'
 }
 if (
     $importWorkflowText -notmatch 'function Resolve-JatImportAnalysisContext' -or
-    $appText -notmatch "Resolve-JatImportAnalysisContext" -or
-    $appText -notmatch '\$script:ResolveImportAnalysisContextCommand' -or
-    $appText -notmatch '\$analysisContextOperations'
+    $importWorkflowText -notmatch 'Resolve-JatImportAnalysisContext -Source \(\[string\]\$PreparedImport.Source\)' -or
+    $appText -notmatch '\$analysisContextOperations' -or
+    $appText -notmatch '\$script:CompleteImportWorkflowCommand'
 ) {
-    throw 'External-source and LinkedIn evidence resolution must be delegated to Core/ImportWorkflow.psm1.'
+    throw 'External-source and LinkedIn analysis-context resolution must be delegated to Core/ImportWorkflow.psm1.'
 }
 if (
     $importWorkflowText -notmatch 'function New-JatImportApplicationRecord' -or
     $importWorkflowText -notmatch 'function Get-JatImportDuplicateAssessment' -or
-    $appText -notmatch "New-JatImportApplicationRecord" -or
-    $appText -notmatch "Get-JatImportDuplicateAssessment" -or
+    $importWorkflowText -notmatch 'Get-JatImportDuplicateAssessment -Record \$Record' -or
     $appText -notmatch '\$script:CreateImportRecordCommand' -or
-    $appText -notmatch '\$script:AssessImportDuplicatesCommand'
+    $appText -notmatch '\$script:CompleteImportWorkflowCommand'
 ) {
     throw 'Import record construction and duplicate assessment must be delegated to Core/ImportWorkflow.psm1.'
 }
 if (
     $importWorkflowText -notmatch 'function Save-JatImportCaptureArchive' -or
-    $appText -notmatch "Save-JatImportCaptureArchive" -or
-    $appText -notmatch '\$script:SaveImportCaptureArchiveCommand' -or
+    $importWorkflowText -notmatch 'Save-JatImportCaptureArchive -SelectedTabIndex \$SelectedTabIndex' -or
     $appText -notmatch '\$getArchivePath = \{' -or
-    $appText -notmatch 'SaveImportCaptureArchiveCommand -SelectedTabIndex'
+    $appText -notmatch 'GetArchivePath = \$getArchivePath' -or
+    $appText -notmatch '\$script:CompleteImportWorkflowCommand'
 ) {
     throw 'Import archive creation, move, copy and collision handling must be delegated to Core/ImportWorkflow.psm1.'
 }
