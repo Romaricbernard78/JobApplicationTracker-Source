@@ -3198,7 +3198,7 @@ function Show-ImportDialog {
             $previewJob = Get-JobPostingFromHtml -Html $previewHtml -Url $previewUrl -Source $previewSource
             & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $previewJob
         } catch {
-            $previewBox.Text = "Preview unavailable: $($_.Exception.Message)"
+            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $null -Placeholder "Preview unavailable: $($_.Exception.Message)"
         }
     }
 
@@ -3265,7 +3265,7 @@ function Show-ImportDialog {
                 & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $textPreview
             }
         } catch {
-            $previewBox.Text = "Preview unavailable: $($_.Exception.Message)"
+            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $null -Placeholder "Preview unavailable: $($_.Exception.Message)"
         }
     }.GetNewClosure()
     & $script:ConnectGuiImportBrowse -Button $browseButton -Owner $dialog -FileControl $fileBox -InitialDirectory $script:SavedPagesPath -OnFileSelected $previewSelectedImportFile
