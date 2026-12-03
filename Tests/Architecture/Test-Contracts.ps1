@@ -64,6 +64,13 @@ Assert-JatContractTest -Name "Une réponse avec statut inconnu est rejetée" -Te
     if (Test-JatModuleCallResponse -Response $response) { throw "Unknown response status was accepted." }
 }
 
+Assert-JatContractTest -Name "Une réponse transmet le statut Skipped et le fallback" -Test {
+    $requestId = [Guid]::NewGuid().ToString()
+    $response = New-JatModuleCallResponse -RequestId $requestId -TargetModuleId "Extraction.LinkedIn" -Status "Skipped" -NeedsLegacyFallback $true
+    if (-not (Test-JatModuleCallResponse -Response $response)) { throw "Skipped response validation failed." }
+    if ($response.Status -ne "Skipped" -or -not $response.NeedsLegacyFallback) { throw "Skipped or fallback metadata was lost." }
+}
+
 Assert-JatContractTest -Name "Le contrat historique des résultats de module reste compatible" -Test {
     $result = New-JatModuleResult -ModuleId "Association.intervieweb" -Data @{ Matched = $true }
     if (-not (Test-JatModuleResult -Result $result)) { throw "Legacy module result contract changed." }
