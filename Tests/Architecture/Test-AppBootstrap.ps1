@@ -146,6 +146,15 @@ if (
     throw 'Chrome capture queue must remain paused while any GUI modal dialog is open, including nested confirmation dialogs.'
 }
 if (
+    $guiText -notmatch 'if \(-not \(& \$CanProcess\)\) \{ return \}' -or
+    $appText -notmatch '\$canProcessChromeRequest\s*=\s*\{\s*return \(-not \$script:ImportDialogActive\)' -or
+    $appText -notmatch '\$onImportDialogOpening\s*=\s*\{ \$script:ImportDialogActive = \$true \}' -or
+    $appText -notmatch '\$onImportDialogClosed\s*=\s*\{ \$script:ImportDialogActive = \$false \}' -or
+    $appText -notmatch 'ShowGuiModalDialog -Window \$dialog -OnOpening \$onImportDialogOpening -OnClosed \$onImportDialogClosed'
+) {
+    throw 'Chrome capture dequeue must be gated by both GUI modal depth and the import-dialog lifecycle flag.'
+}
+if (
     $appText -notmatch '\$script:StopChromeReception\s*=\s*\$StopChromeReception' -or
     $appText -notmatch '-StopChromeReception \$GuiContext\.StopChromeReception' -or
     $appText -notmatch '& \$script:StopChromeReception' -or
