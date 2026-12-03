@@ -312,7 +312,8 @@ function Test-JatModuleCallResponse {
         'TargetModuleId',
         'Status',
         'Data',
-        'Diagnostics'
+        'Diagnostics',
+        'NeedsLegacyFallback'
     )
 
     foreach ($propertyName in $requiredProperties) {
