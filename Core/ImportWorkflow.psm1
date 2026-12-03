@@ -280,6 +280,123 @@ function Save-JatImportCaptureArchive {
     return $archivePath
 }
 
+function New-JatImportTextPreview {
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowEmptyString()][string]$Text = '',
+        [Parameter()][AllowEmptyString()][string]$Url = '',
+        [Parameter(Mandatory)][hashtable]$Operations
+    )
+
+    $normalizedText = $Text.Trim()
+    if ([string]::IsNullOrWhiteSpace($normalizedText)) {
+        return $null
+    }
+
+    $source = ''
+    if (-not [string]::IsNullOrWhiteSpace($Url)) {
+        $source = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetSourceFromUrl' -Arguments @{
+            Url = $Url.Trim()
+        })
+    }
+
+    return [PSCustomObject]@{
+        Company = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetCompanyFromText' -Arguments @{ Text = $normalizedText })
+        JobTitle = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetJobTitleFromText' -Arguments @{ Text = $normalizedText })
+        Location = ''
+        Reference = ''
+        PublishedDate = ''
+        Source = $source
+    }
+}
+
+function New-JatImportFilePreview {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$FilePath,
+        [Parameter()][AllowEmptyString()][string]$FileUrl = '',
+        [Parameter(Mandatory)][hashtable]$Operations
+    )
+
+    if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
+        throw "The selected import file does not exist: $FilePath"
+    }
+
+    $raw = [System.IO.File]::ReadAllText($FilePath, [System.Text.Encoding]::UTF8)
+    $content = [string](Invoke-JatImportOperation -Operations $Operations -Name 'RepairMojibake' -Arguments @{ Text = $raw })
+    $extension = [System.IO.Path]::GetExtension($FilePath).ToLowerInvariant()
+
+    if ($extension -in @('.html', '.htm')) {
+        $metadata = Invoke-JatImportOperation -Operations $Operations -Name 'GetSingleFileMetadata' -Arguments @{ Html = $content }
+        $url = [string]$metadata.Url
+        if ([string]::IsNullOrWhiteSpace($url)) {
+            $url = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetCanonicalUrlFromHtml' -Arguments @{ Html = $content })
+        }
+
+        $source = ''
+        if (-not [string]::IsNullOrWhiteSpace([string]$metadata.Url)) {
+            $source = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetSourceFromUrl' -Arguments @{ Url = [string]$metadata.Url })
+        }
+        elseif (-not [string]::IsNullOrWhiteSpace($url)) {
+            $source = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetSourceFromUrl' -Arguments @{ Url = $url })
+        }
+
+        $previewData = Invoke-JatImportOperation -Operations $Operations -Name 'GetJobPostingFromHtml' -Arguments @{
+            Html = $content
+            Url = $url
+            Source = $source
+        }
+    }
+    else {
+        $source = ''
+        if (-not [string]::IsNullOrWhiteSpace($FileUrl)) {
+            $source = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetSourceFromUrl' -Arguments @{ Url = $FileUrl.Trim() })
+        }
+        $previewData = New-JatImportTextPreview -Text $content -Url $FileUrl -Operations $Operations
+        $url = $FileUrl
+    }
+
+    return [PSCustomObject]@{
+        Data = $previewData
+        Content = $content
+        Url = $url
+        Source = $source
+        Extension = $extension
+    }
+}
+
+function Invoke-JatImportUrlPreview {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Url,
+        [Parameter(Mandatory)][hashtable]$Operations
+    )
+
+    $uri = $null
+    if (-not [uri]::TryCreate($Url, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -notin @('http', 'https')) {
+        throw 'Enter a valid HTTP or HTTPS URL.'
+    }
+
+    $html = [string](Invoke-JatImportOperation -Operations $Operations -Name 'FetchUrl' -Arguments @{
+        Url = $uri.AbsoluteUri
+        TimeoutSec = 25
+        Headers = @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36' }
+    })
+    $source = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetSourceFromUrl' -Arguments @{ Url = $uri.AbsoluteUri })
+    $job = Invoke-JatImportOperation -Operations $Operations -Name 'GetJobPostingFromHtml' -Arguments @{
+        Html = $html
+        Url = $uri.AbsoluteUri
+        Source = $source
+    }
+
+    return [PSCustomObject]@{
+        Data = $job
+        Html = $html
+        Url = $uri.AbsoluteUri
+        Source = $source
+    }
+}
+
 function Invoke-JatImportPreparation {
     [CmdletBinding()]
     param(
@@ -1447,6 +1564,9 @@ function Resolve-JatImportAnalysisContext {
 }
 
 Export-ModuleMember -Function @(
+    'New-JatImportTextPreview',
+    'New-JatImportFilePreview',
+    'Invoke-JatImportUrlPreview',
     'Invoke-JatImportPreparation',
     'New-JatImportApplicationRecord',
     'Get-JatImportDuplicateAssessment',
