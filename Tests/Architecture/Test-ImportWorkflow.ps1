@@ -132,6 +132,80 @@ try {
         }
     }
 
+    $archiveRoot = Join-Path $tempRoot 'archives'
+    $getArchivePath = {
+        param($Source, $Company, $FileName)
+        $safeSource = if ([string]::IsNullOrWhiteSpace($Source)) { 'Unknown' } else { $Source -replace '[^A-Za-z0-9_-]', '_' }
+        $directory = Join-Path $archiveRoot $safeSource
+        New-Item -ItemType Directory -Path $directory -Force | Out-Null
+        return (Join-Path $directory $FileName)
+    }.GetNewClosure()
+
+    Assert-JatImportWorkflow 'URL import archives analyzed HTML without a BOM' {
+        $archivedPath = Save-JatImportCaptureArchive -SelectedTabIndex 0 -Source 'LinkedIn' -Company 'Example' -HtmlContent '<html>url capture</html>' -GetArchivePath $getArchivePath
+        if (-not (Test-Path -LiteralPath $archivedPath -PathType Leaf)) {
+            throw 'The analyzed URL capture was not archived.'
+        }
+        $bytes = [System.IO.File]::ReadAllBytes($archivedPath)
+        if ($bytes.Length -ge 3 -and $bytes[0] -eq 239 -and $bytes[1] -eq 187 -and $bytes[2] -eq 191) {
+            throw 'The archived HTML unexpectedly contains a UTF-8 BOM.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Normal HTML import moves the capture into the archive' {
+        $sourcePath = Join-Path $tempRoot 'move-me.htm'
+        [System.IO.File]::WriteAllText($sourcePath, '<html>move</html>')
+        $archivedPath = Save-JatImportCaptureArchive -SelectedTabIndex 2 -Source 'Employer website' -Company 'Example' -HtmlFilePath $sourcePath -GetArchivePath $getArchivePath
+        if ((Test-Path -LiteralPath $sourcePath) -or -not (Test-Path -LiteralPath $archivedPath -PathType Leaf)) {
+            throw 'Normal HTML import did not move the source file to the archive.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Enrichment archives a separate copy and preserves the selected source' {
+        $sourcePath = Join-Path $tempRoot 'enrichment.htm'
+        [System.IO.File]::WriteAllText($sourcePath, '<html>enrichment</html>')
+        $existingPath = Join-Path $archiveRoot 'existing.htm'
+        [System.IO.File]::WriteAllText($existingPath, '<html>existing</html>')
+        $archivedPath = Save-JatImportCaptureArchive -SelectedTabIndex 2 -Source 'LinkedIn' -Company 'Example' -HtmlFilePath $sourcePath -IsEnrichment -ExistingArchivePath $existingPath -GetArchivePath $getArchivePath
+        if (-not (Test-Path -LiteralPath $sourcePath) -or
+            -not (Test-Path -LiteralPath $archivedPath -PathType Leaf) -or
+            [string]::Equals($sourcePath, $archivedPath, [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Enrichment did not preserve the selected source and create a separate archive copy.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Enrichment keeps an already archived source in place' {
+        $existingPath = Join-Path $archiveRoot 'already-archived.htm'
+        [System.IO.File]::WriteAllText($existingPath, '<html>already archived</html>')
+        $archivedPath = Save-JatImportCaptureArchive -SelectedTabIndex 2 -Source 'Employer website' -Company 'Example' -HtmlFilePath $existingPath -IsEnrichment -ExistingArchivePath $existingPath -GetArchivePath $getArchivePath
+        if ($archivedPath -ne [System.IO.Path]::GetFullPath($existingPath)) {
+            throw 'An existing archive was unnecessarily copied during enrichment.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Archive collision with different content preserves the source file' {
+        $sourcePath = Join-Path $tempRoot 'collision.htm'
+        [System.IO.File]::WriteAllText($sourcePath, '<html>source</html>')
+        $collisionDirectory = Join-Path $archiveRoot 'Collision'
+        New-Item -ItemType Directory -Path $collisionDirectory -Force | Out-Null
+        $collisionPath = Join-Path $collisionDirectory 'collision.htm'
+        [System.IO.File]::WriteAllText($collisionPath, '<html>different archive</html>')
+        $collisionResolver = {
+            param($Source, $Company, $FileName)
+            return $collisionPath
+        }.GetNewClosure()
+        $thrown = $false
+        try {
+            Save-JatImportCaptureArchive -SelectedTabIndex 2 -Source 'Collision' -Company 'Example' -HtmlFilePath $sourcePath -GetArchivePath $collisionResolver | Out-Null
+        }
+        catch {
+            $thrown = $true
+        }
+        if (-not $thrown -or -not (Test-Path -LiteralPath $sourcePath)) {
+            throw 'A conflicting archive overwrote or removed the original source file.'
+        }
+    }
+
     Assert-JatImportWorkflow 'Invalid non-HTTP URL is rejected' {
         $thrown = $false
         try {
