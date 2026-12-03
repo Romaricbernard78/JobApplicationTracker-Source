@@ -221,6 +221,42 @@ finally {
     Remove-Item -LiteralPath $invalidChildListPath -Force -ErrorAction SilentlyContinue
 }
 
+$undeclaredChildRegistry = @{
+    SchemaVersion = 2
+    Modules = @(
+        @{
+            Id = 'Master.Extraction'
+            Type = 'Master'
+            Role = 'Master'
+            Path = 'Modules/Master/Extraction.psm1'
+            Enabled = $true
+            Priority = 1
+            Dependencies = @()
+            ChildModules = @()
+        },
+        @{
+            Id = 'Extraction.Unlisted'
+            Type = 'Extraction'
+            Role = 'Child'
+            ParentId = 'Master.Extraction'
+            Path = 'Modules/Extraction/Unlisted.psm1'
+            Enabled = $true
+            Priority = 1
+            Dependencies = @()
+        }
+    )
+}
+$undeclaredChildPath = New-JatTemporaryRegistry -Registry $undeclaredChildRegistry
+try {
+    Assert-JatTest -Name 'Un enfant doit aussi être déclaré dans ChildModules de son maître' -Test {
+        Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $undeclaredChildPath | Out-Null
+        throw 'Un enfant absent de la liste ChildModules a été accepté.'
+    }
+}
+finally {
+    Remove-Item -LiteralPath $undeclaredChildPath -Force -ErrorAction SilentlyContinue
+}
+
 Write-Host ''
 Write-Host "Résultat : $script:Passed réussi(s), $script:Failed échec(s)." -ForegroundColor Cyan
 
