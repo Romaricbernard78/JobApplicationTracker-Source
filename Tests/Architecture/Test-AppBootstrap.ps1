@@ -244,10 +244,10 @@ if ($guiText -notmatch 'function Start-JatChromeRequestPump' -or $guiText -notma
     throw 'Chrome request-pump WPF lifecycle is not delegated to Interface.GUI.'
 }
 if (
-    $guiText -notmatch '\$script:JatGuiModalDepth\s*=\s*0' -or
+    $guiText -notmatch '\$script:JatGuiModalState\s*=\s*\[PSCustomObject\]@\{\s*Depth\s*=\s*0\s*\}' -or
     $guiText -notmatch 'function Enter-JatGuiModalScope' -or
     $guiText -notmatch 'function Exit-JatGuiModalScope' -or
-    $guiText -notmatch 'if \(\$script:JatGuiModalDepth -gt 0\) \{ return \}' -or
+    $guiText -notmatch '\$modalState\s*=\s*\$script:JatGuiModalState[\s\S]*?if \(\$modalState\.Depth -gt 0\) \{ return \}' -or
     $guiText -notmatch 'Enter-JatGuiModalScope[\s\S]*?\$window\.ShowDialog\(\)[\s\S]*?Exit-JatGuiModalScope' -or
     $guiText -notmatch 'Enter-JatGuiModalScope[\s\S]*?\$dialog\.ShowDialog\(\)[\s\S]*?Exit-JatGuiModalScope' -or
     $guiText -notmatch 'Enter-JatGuiModalScope[\s\S]*?\$associationDialog\.ShowDialog\(\)[\s\S]*?Exit-JatGuiModalScope' -or
