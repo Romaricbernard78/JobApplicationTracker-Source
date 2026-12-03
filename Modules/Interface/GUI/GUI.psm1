@@ -880,6 +880,20 @@ function Connect-JatDialogCancelButton {
     $Button.Add_Click($handler)
 }
 
+
+function Connect-JatImportSaveButton {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Windows.Controls.Button]$Button,
+        [Parameter(Mandatory)][scriptblock]$OnSave
+    )
+
+    $handler = {
+        & $OnSave
+    }.GetNewClosure()
+    $Button.Add_Click($handler)
+}
+
 function Start-JatService {
     [CmdletBinding()]
     param([Parameter()][hashtable]$Context = @{})
@@ -921,6 +935,7 @@ function Start-JatService {
     $connectImportTextCommand = Get-Command -Name 'Connect-JatImportTextPreview' -CommandType Function -ErrorAction Stop
     $connectImportBrowseCommand = Get-Command -Name 'Connect-JatImportBrowseButton' -CommandType Function -ErrorAction Stop
     $connectCancelButtonCommand = Get-Command -Name 'Connect-JatDialogCancelButton' -CommandType Function -ErrorAction Stop
+    $connectImportSaveCommand = Get-Command -Name 'Connect-JatImportSaveButton' -CommandType Function -ErrorAction Stop
     $connectMainWindow = {
         param([System.Windows.Window]$Window, [hashtable]$Handlers)
         & $connectMainWindowCommand -Window $Window -Handlers $Handlers
@@ -972,6 +987,10 @@ function Start-JatService {
         param($Button, $Window)
         & $connectCancelButtonCommand -Button $Button -Window $Window
     }.GetNewClosure()
+    $connectImportSave = {
+        param($Button, $OnSave)
+        & $connectImportSaveCommand -Button $Button -OnSave $OnSave
+    }.GetNewClosure()
 
     $guiContext = @{
         ReceiveChromeRequest = $receiveChromeRequest
@@ -989,6 +1008,7 @@ function Start-JatService {
         ConnectImportTextPreview = $connectImportText
         ConnectImportBrowse = $connectImportBrowse
         ConnectCancelButton = $connectCancelButton
+        ConnectImportSave = $connectImportSave
         PipeName = [string]$Context['PipeName']
         ProjectRoot = [string]$Context['ProjectRoot']
     }
@@ -1153,5 +1173,6 @@ Export-ModuleMember -Function @(
     'Connect-JatImportFetchButton',
     'Connect-JatImportTextPreview',
     'Connect-JatImportBrowseButton',
-    'Connect-JatDialogCancelButton'
+    'Connect-JatDialogCancelButton',
+    'Connect-JatImportSaveButton'
 )
