@@ -817,17 +817,9 @@ function Find-ExternalLinkedInTargetApplication {
     return $null
 }
 
-function Find-ExternalLinkedInContentCandidates {
+function Get-ExternalLinkedInContentCandidateInputs {
     [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)]
-        [AllowEmptyString()]
-        [string]$LinkedInHtml
-    )
-
-    if ([string]::IsNullOrWhiteSpace($LinkedInHtml)) {
-        return @()
-    }
+    param()
 
     $rows = @(
         Invoke-DbQuery -Query @'
@@ -844,45 +836,29 @@ ORDER BY Id DESC;
 
     foreach ($row in $rows) {
         $path = [string]$row.HtmlFilePath
-
-        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        if ([string]::IsNullOrWhiteSpace($path) -or
+            -not (Test-Path -LiteralPath $path -PathType Leaf)) {
             continue
         }
 
         try {
-            $externalHtml = [System.IO.File]::ReadAllText(
-                $path,
-                [System.Text.Encoding]::UTF8
-            )
-
-            $comparison = Compare-JatExternalHtmlCaptures `
-                -LinkedInHtml $LinkedInHtml `
-                -ExternalHtml $externalHtml
-
-            if (-not $comparison.HasCommonPassages) {
+            $externalHtml = [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8)
+            if ([string]::IsNullOrWhiteSpace($externalHtml)) {
                 continue
             }
 
-            $candidates.Add(
-                [PSCustomObject]@{
-                    ApplicationId = [int]$row.Id
-                    Company = [string]$row.Company
-                    JobTitle = [string]$row.JobTitle
-                    Location = [string]$row.Location
-                    ApplyUrl = [string]$row.ApplyUrl
-                    HtmlFilePath = $path
-                    LinkedInWordCount = $comparison.LinkedInWordCount
-                    ExternalWordCount = $comparison.ExternalWordCount
-                    CommonPassages = @($comparison.CommonPassages)
-                    MatchMethod = 'DescriptionContent'
-                    Decision = 'ContentMatchCandidate'
-                }
-            )
+            $candidates.Add([PSCustomObject]@{
+                ApplicationId = [int]$row.Id
+                Company = [string]$row.Company
+                JobTitle = [string]$row.JobTitle
+                Location = [string]$row.Location
+                ApplyUrl = [string]$row.ApplyUrl
+                HtmlFilePath = $path
+                Html = $externalHtml
+            })
         }
         catch {
-            Write-Warning (
-                "Could not compare external application ID $($row.Id): $($_.Exception.Message)"
-            )
+            Write-Warning "Could not read external application archive $path : $($_.Exception.Message)"
         }
     }
 
@@ -3432,9 +3408,11 @@ function Show-ImportDialog {
                     }.GetNewClosure()
                 }
 
-                $preflightOutput = & $script:InvokeImportPreflightExtractionCommand -Html $jatHtml -SourceUrl $url -ProjectRoot $PSScriptRoot -Operations $preflightOperations
+                $externalContentCandidateInputs = @(Get-ExternalLinkedInContentCandidateInputs)
+                $preflightOutput = & $script:InvokeImportPreflightExtractionCommand -Html $jatHtml -SourceUrl $url -ExternalCandidates $externalContentCandidateInputs -ProjectRoot $PSScriptRoot -Operations $preflightOperations
                 $preflightAnalysisResult = $preflightOutput.AnalysisResult
                 $preflightLinkedInData = $preflightOutput.LinkedInData
+                $preflightContentCandidates = @($preflightOutput.ContentCandidates)
 
                 if ($null -ne $preflightLinkedInData -and
                     -not [string]::IsNullOrWhiteSpace([string]$preflightLinkedInData.PartnerUrlKey)) {
@@ -3542,10 +3520,6 @@ function Show-ImportDialog {
                             param($PartnerUrlKey)
                             Invoke-DbQuery -Query "SELECT Id, SecondaryUrl, EvidenceHtmlPath, PartnerUrl FROM AnnouncementLinks WHERE PartnerUrlKey=@key AND SecondarySource='LinkedIn' AND Status='Pending' ORDER BY Id DESC;" -Parameters @{ key = $PartnerUrlKey }
                         }.GetNewClosure()
-                        FindExternalLinkedInContentCandidates = {
-                            param($LinkedInHtml)
-                            Find-ExternalLinkedInContentCandidates -LinkedInHtml $LinkedInHtml
-                        }.GetNewClosure()
                         GetSingleFileMetadata = {
                             param($Html)
                             Get-SingleFileMetadata -Html $Html
@@ -3556,7 +3530,7 @@ function Show-ImportDialog {
                         }.GetNewClosure()
                     }
 
-                    $analysisContext = & $script:ResolveImportAnalysisContextCommand -Source $source -SourceUrl $url -Html $jatHtml -IsFranceTravailPartner:([bool]$isFranceTravailPartner) -IsLinkedInExternalPartner:([bool]$isLinkedInExternalPartner) -ExistingExternalApplication $existingExternalApplication -LinkedInExternalEvidence $linkedInExternalEvidence -PendingLinkedInEvidence $pendingLinkedInEvidence -Operations $analysisContextOperations
+                    $analysisContext = & $script:ResolveImportAnalysisContextCommand -Source $source -SourceUrl $url -Html $jatHtml -IsFranceTravailPartner:([bool]$isFranceTravailPartner) -IsLinkedInExternalPartner:([bool]$isLinkedInExternalPartner) -ExistingExternalApplication $existingExternalApplication -LinkedInExternalEvidence $linkedInExternalEvidence -PendingLinkedInEvidence $pendingLinkedInEvidence -PreflightContentCandidates $preflightContentCandidates -Operations $analysisContextOperations
                     $analysisExternalHtml = [string]$analysisContext.AnalysisExternalHtml
                     $analysisExternalPath = [string]$analysisContext.AnalysisExternalPath
                     $analysisExternalUrl = [string]$analysisContext.AnalysisExternalUrl
