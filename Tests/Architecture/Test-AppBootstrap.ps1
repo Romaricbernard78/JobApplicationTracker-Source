@@ -53,6 +53,9 @@ if ($guiText -notmatch 'SetEnvironment = \$setEnvironment' -or $appText -notmatc
 if ($guiText -notmatch 'function Open-JatArchivedHtml' -or $guiText -notmatch 'OpenArchivedHtml = \$openArchivedHtml' -or $appText -notmatch '\$script:OpenGuiArchivedHtml') {
     throw 'Archived HTML opening and its user-facing errors are not delegated to Interface.GUI.'
 }
+if ($appText -match 'Open-ArchivedHtml\s+-Path' -or ([regex]::Matches($appText, '\$script:OpenGuiArchivedHtml')).Count -lt 3) {
+    throw 'All archived-page actions must be routed through Interface.GUI.'
+}
 if ($guiText -notmatch 'function Show-JatEditApplicationDialog' -or $guiText -notmatch 'ShowEditApplicationDialog = \$showEditApplicationDialog' -or $appText -notmatch 'function Save-EditedApplication' -or $appText -notmatch '\$script:ShowGuiEditApplicationDialog') {
     throw 'Edit-application dialog presentation is not delegated to Interface.GUI or update logic is not isolated in the application host.'
 }
