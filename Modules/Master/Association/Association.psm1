@@ -64,6 +64,7 @@ function Invoke-JatModule {
     $externalSource = $Context['ExternalSource']
     $diagnostics = [System.Collections.Generic.List[string]]::new()
     $externalAssociation = $null
+    $externalContentCandidates = @()
     $interviewebResult = $null
     $needsFallback = $false
     $status = 'Partial'
@@ -101,6 +102,34 @@ function Invoke-JatModule {
         $needsFallback = $true
     }
 
+    $externalCandidates = @($Context['ExternalCandidates'])
+    if (
+        $availableChildIds -contains 'Association.ExternalSource' -and
+        $null -ne $linkedinData -and
+        $externalCandidates.Count -gt 0
+    ) {
+        $dispatcher = $Context['InvokeChildModule']
+        $candidateResponse = & $dispatcher -TargetModuleId 'Association.ExternalSource' -Operation 'FindContentCandidates' -Payload @{
+            LinkedInHtml = [string]$Context['Html']
+            ExternalCandidates = $externalCandidates
+            LinkedIn = $linkedinData
+        }
+
+        if ($null -eq $candidateResponse) {
+            $diagnostics.Add('ExternalSource content-candidate operation returned no response.')
+            $needsFallback = $true
+        }
+        else {
+            $externalContentCandidates = @(
+                Get-JatAssociationMasterValue -Object $candidateResponse.Data -Names @('Candidates')
+            )
+            foreach ($diagnostic in @($candidateResponse.Diagnostics)) { $diagnostics.Add([string]$diagnostic) }
+            if ($candidateResponse.Status -in @('Failed', 'Rejected', 'Skipped') -or $candidateResponse.NeedsLegacyFallback) {
+                $needsFallback = $true
+            }
+        }
+    }
+
     if ($availableChildIds -contains 'Association.intervieweb' -and $null -ne $externalSource) {
         $dispatcher = $Context['InvokeChildModule']
         $interviewebResponse = & $dispatcher -TargetModuleId 'Association.intervieweb' -Operation 'IdentifyPartnerPlatform' -Payload @{ ExternalSource = $externalSource }
@@ -127,21 +156,25 @@ function Invoke-JatModule {
         }
     }
 
-    if ($null -eq $externalAssociation -and $null -eq $interviewebResult) {
+    if ($null -eq $externalAssociation -and $null -eq $interviewebResult -and $externalContentCandidates.Count -eq 0) {
         return New-JatModuleResult -ModuleId 'Master.Association' -Status 'Skipped' -Data $null -Diagnostics $diagnostics.ToArray() -NeedsLegacyFallback $needsFallback
     }
 
     $requiresCoreValidation = [bool](Get-JatAssociationMasterValue -Object $externalAssociation -Names @('RequiresCoreValidation'))
     $preserveBothArchives = [bool](Get-JatAssociationMasterValue -Object $externalAssociation -Names @('PreserveBothArchives'))
     $decision = [string](Get-JatAssociationMasterValue -Object $externalAssociation -Names @('Decision'))
+    if ([string]::IsNullOrWhiteSpace($decision) -and $externalContentCandidates.Count -gt 0) {
+        $decision = 'ContentMatchCandidates'
+    }
 
     $data = [ordered]@{
         ExternalAssociation = $externalAssociation
+        ExternalContentCandidates = @($externalContentCandidates)
         Intervieweb = $interviewebResult
         Decision = $decision
         RequiresCoreValidation = $requiresCoreValidation
         PreserveBothArchives = $preserveBothArchives
-        RequiresManualConfirmation = $requiresCoreValidation
+        RequiresManualConfirmation = ($requiresCoreValidation -or $externalContentCandidates.Count -gt 0)
         AutoAssociationAllowed = $false
     }
 
