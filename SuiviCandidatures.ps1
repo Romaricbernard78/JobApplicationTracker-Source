@@ -2858,27 +2858,6 @@ ORDER BY date(a.CandidateDate) DESC, a.Id DESC;
     return $rows
 }
 
-function Open-ArchivedHtml {
-    param(
-        [AllowNull()][string]$Path,
-        [string]$SourceLabel = 'source'
-    )
-    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-        [System.Windows.MessageBox]::Show(
-            "No archived HTML capture is available for $SourceLabel.",
-            'Saved posting unavailable', 'OK', 'Information'
-        ) | Out-Null
-        return
-    }
-    try {
-        Start-Process -FilePath $Path -ErrorAction Stop
-    } catch {
-        [System.Windows.MessageBox]::Show(
-            "Unable to open the archived HTML file:`n$Path`n`n$($_.Exception.Message)",
-            'Unable to open posting', 'OK', 'Warning'
-        ) | Out-Null
-    }
-}
 
 function Remove-SelectedTestApplication {
     # Hard safety boundary: this action is available only against the dedicated TEST database.
@@ -4873,7 +4852,7 @@ function Show-ApplicationDetails {
     if (-not $row) { return }
 
     $pagePath = [string]$row.HtmlFilePath
-    Open-ArchivedHtml -Path $pagePath -SourceLabel ([string]$selected.Source)
+    & $script:OpenGuiArchivedHtml -Path $pagePath -SourceLabel ([string]$selected.Source)
 }
 
 function Get-JatAnalysisObjectValue {
@@ -4937,7 +4916,8 @@ function Start-Application {
         [Parameter()][scriptblock]$ConnectMainWindow,
         [Parameter()][scriptblock]$ShowStatusDialog,
         [Parameter()][scriptblock]$ShowManualEntryDialog,
-        [Parameter()][scriptblock]$ShowEditApplicationDialog
+        [Parameter()][scriptblock]$ShowEditApplicationDialog,
+        [Parameter()][scriptblock]$OpenArchivedHtml
     )
 
     if ($CreateMainWindow -isnot [scriptblock]) {
@@ -4954,6 +4934,8 @@ function Start-Application {
     $script:ShowGuiManualEntryDialog = $ShowManualEntryDialog
     if ($ShowEditApplicationDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide an edit-application dialog presenter.' }
     $script:ShowGuiEditApplicationDialog = $ShowEditApplicationDialog
+    if ($OpenArchivedHtml -isnot [scriptblock]) { throw 'Interface.GUI did not provide the archived-page opener.' }
+    $script:OpenGuiArchivedHtml = $OpenArchivedHtml
 
     # Restore the last explicitly selected environment from EnvProdHomol.json.
     # A missing/invalid config never silently falls back to production.
@@ -5076,7 +5058,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml
     }.GetNewClosure()
 
     RequestHandler = {
