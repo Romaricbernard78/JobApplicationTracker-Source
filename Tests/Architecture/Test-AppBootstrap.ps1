@@ -56,6 +56,9 @@ if ($guiText -notmatch 'function Set-JatImportPreview' -or $guiText -notmatch 'S
 if ($appText -match '\[System\.Windows\.MessageBox\]::Show' -and ([regex]::Matches($appText, '\[System\.Windows\.MessageBox\]::Show')).Count -gt 5) {
     throw 'Application host still contains direct MessageBox calls instead of using the GUI presenter.'
 }
+if ($guiText -notmatch 'function Start-JatChromeRequestPump' -or $guiText -notmatch 'function Stop-JatChromeRequestPump' -or $guiText -notmatch 'StartChromeRequestPump = \$startChromePump' -or $appText -notmatch '\$script:StartGuiChromeRequestPump' -or $appText -match 'Windows\.Threading\.DispatcherTimer') {
+    throw 'Chrome request-pump WPF lifecycle is not delegated to Interface.GUI.'
+}
 if ($guiText -notmatch 'function Show-JatMessageBox' -or $guiText -notmatch 'ShowMessageBox = \$showMessageBox' -or $appText -notmatch '\$script:ShowGuiMessageBox') {
     throw 'Application message-box presentation is not delegated to Interface.GUI.'
 }
