@@ -21,6 +21,8 @@ if (-not (Test-Path -LiteralPath $hierarchicalExecutorPath -PathType Leaf)) {
 }
 Import-Module -Name $hierarchicalExecutorPath -Force -ErrorAction Stop
 
+$script:JatEngineServices = [System.Collections.Generic.List[object]]::new()
+
 function Invoke-JatIsolatedAnalysis {
     [CmdletBinding()]
     param(
@@ -761,6 +763,7 @@ function Start-JatEngine {
                     if ($null -ne $pipeNameCommand) {
                         $pipeName = [string](& $pipeNameCommand)
                         $serviceContext['PipeName'] = $pipeName
+                        $engineContext['PipeName'] = $pipeName
                     }
                 }
                 $receiveCommand = $serviceModule.ExportedCommands['Receive-JatChromeRequest']
