@@ -168,6 +168,18 @@ if ($guiText -notmatch 'function Connect-JatImportSaveButton' -or $guiText -notm
     throw 'Import-save button event wiring is not delegated to Interface.GUI.'
 }
 if (
+    $guiText -notmatch 'function Close-JatDialog' -or
+    $guiText -notmatch 'CloseDialog = \$closeDialog' -or
+    $guiText -notmatch '\$window\.Owner = \$Owner' -or
+    $appText -notmatch '\$script:CloseGuiDialog' -or
+    $appText -notmatch '-CloseDialog \$GuiContext\.CloseDialog' -or
+    $appText -match '\$dialog\.DialogResult' -or
+    $appText -match '\$dialog\.Close\(\)' -or
+    $appText -match '\$dialog\.Owner'
+) {
+    throw 'Import dialog owner assignment and close lifecycle must be delegated to Interface.GUI.'
+}
+if (
     $guiText -notmatch 'function Get-JatImportDialogControls' -or
     $guiText -notmatch 'GetImportDialogControls = \$getImportDialogControls' -or
     $appText -notmatch '\$script:GetGuiImportDialogControls' -or
