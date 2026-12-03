@@ -260,6 +260,56 @@ try {
         }
     }
 
+    $sharedDescription = 'Nous recherchons un technicien support experimente pour assurer le traitement des incidents reseau et securite, accompagner les utilisateurs et documenter les procedures techniques.'
+    $contentLinkedInHtml = @'
+<html>
+<head>
+<meta name="jat-capture-source" content="linkedin">
+<meta name="jat-source-url" content="https://www.linkedin.com/jobs/view/4490746598/">
+</head>
+<body>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"JobPosting","description":"Nous recherchons un technicien support experimente pour assurer le traitement des incidents reseau et securite, accompagner les utilisateurs et documenter les procedures techniques."}</script>
+<a href="https://careers.example.com/jobs/999">Postuler</a>
+</body>
+</html>
+'@
+    $contentExternalHtml = @'
+<html>
+<head>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"JobPosting","description":"Nous recherchons un technicien support experimente pour assurer le traitement des incidents reseau et securite, accompagner les utilisateurs et documenter les procedures techniques."}</script>
+</head>
+<body><h1>Technicien support</h1></body>
+</html>
+'@
+    $contentContext = @{
+        Html = $contentLinkedInHtml
+        SourcePath = 'Annonces_test/linkedin/content-match.htm'
+        SourceUrl = 'https://www.linkedin.com/jobs/view/4490746598/'
+        Metadata = $metadata
+        ExternalSource = @{
+            Html = $contentExternalHtml
+            SourcePath = 'Annonces_test/company_website/content-match.htm'
+            SourceUrl = 'https://careers.example.com/jobs/123'
+            Source = 'Example'
+            Metadata = @{}
+        }
+    }
+    $contentAnalysis = & $invokeCommand -Plan $plan -Context $contentContext -ProjectRoot $tempRoot
+
+    Assert-JatMasterTest -Name 'Master.Association preserves content-match candidates for manual confirmation' -Test {
+        if (-not $contentAnalysis.Success) { throw ('Content analysis failed: ' + $contentAnalysis.Error) }
+        $association = @($contentAnalysis.Results | Where-Object { $_.ModuleId -eq 'Master.Association' })[0]
+        if ($null -eq $association -or $association.Data.ExternalAssociation.Decision -ne 'ContentMatchCandidate') {
+            throw 'The description comparison candidate was not preserved.'
+        }
+        if ($association.Data.ExternalAssociation.IsMatch) {
+            throw 'A content candidate was incorrectly converted into an automatic match.'
+        }
+        if (-not $association.Data.RequiresManualConfirmation -or $association.Data.AutoAssociationAllowed) {
+            throw 'Manual confirmation was not enforced for the content candidate.'
+        }
+    }
+
     Assert-JatMasterTest -Name 'Legacy fallback remains active during extraction migration' -Test {
         if (-not $analysis.RequiresLegacyFallback) {
             throw 'The existing extraction child migration fallback was not propagated.'
