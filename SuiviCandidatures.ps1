@@ -4770,6 +4770,7 @@ function Start-Application {
     param(
         [Parameter()][scriptblock]$ReceiveChromeRequest,
         [Parameter()][scriptblock]$GetPendingChromeCapturePaths,
+        [Parameter()][scriptblock]$StopChromeReception,
         [Parameter()][scriptblock]$SubmitEngineRequest,
         [Parameter()][scriptblock]$CreateMainWindow,
         [Parameter()][scriptblock]$CreateDialog,
@@ -4798,6 +4799,7 @@ function Start-Application {
 
     $script:ReceiveChromeRequest = $ReceiveChromeRequest
     $script:GetPendingChromeCapturePaths = $GetPendingChromeCapturePaths
+    $script:StopChromeReception = $StopChromeReception
     $script:SubmitEngineRequest = $SubmitEngineRequest
     if ($CreateDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide a dialog factory.' }
     $script:CreateDialog = $CreateDialog
@@ -4916,6 +4918,17 @@ function Start-Application {
         $null = & $script:ShowGuiMainWindow -Window $script:Window
     } finally {
         if ($script:ChromeRequestPump) { & $script:StopGuiChromeRequestPump -Timer $script:ChromeRequestPump }
+
+        # Freeze the ingress queue before taking its snapshot for cleanup.
+        # This prevents a capture arriving between the snapshot and file deletion.
+        if ($script:StopChromeReception -is [scriptblock]) {
+            try {
+                & $script:StopChromeReception
+            } catch {
+                [System.Diagnostics.Debug]::WriteLine("JobApplicationTracker Chrome shutdown warning: $($_.Exception.Message)")
+            }
+        }
+
         Clear-TemporaryCaptureFiles
     }
 }
@@ -4926,7 +4939,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -GetPendingChromeCapturePaths $GuiContext.GetPendingChromeCapturePaths -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse -ConnectCancelButton $GuiContext.ConnectCancelButton -ConnectImportSave $GuiContext.ConnectImportSave -ShowModalDialog $GuiContext.ShowModalDialog -ShowMainWindow $GuiContext.ShowMainWindow -ShowMessageBox $GuiContext.ShowMessageBox -StartChromeRequestPump $GuiContext.StartChromeRequestPump -StopChromeRequestPump $GuiContext.StopChromeRequestPump
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -GetPendingChromeCapturePaths $GuiContext.GetPendingChromeCapturePaths -StopChromeReception $GuiContext.StopChromeReception -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse -ConnectCancelButton $GuiContext.ConnectCancelButton -ConnectImportSave $GuiContext.ConnectImportSave -ShowModalDialog $GuiContext.ShowModalDialog -ShowMainWindow $GuiContext.ShowMainWindow -ShowMessageBox $GuiContext.ShowMessageBox -StartChromeRequestPump $GuiContext.StartChromeRequestPump -StopChromeRequestPump $GuiContext.StopChromeRequestPump
     }.GetNewClosure()
 
     RequestHandler = {
