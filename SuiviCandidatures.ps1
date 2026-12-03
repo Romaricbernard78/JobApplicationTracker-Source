@@ -3330,6 +3330,7 @@ function Show-ImportDialog {
             $linkedInContentCandidates = @()
             $pendingLinkedInEvidence = $null
             $preflightAnalysisResult = $null
+            $preflightContentCandidates = @()
 
             if ($script:PrepareImportCommand -isnot [System.Management.Automation.CommandInfo]) {
                 throw 'ImportWorkflow preparation command is not available.'
