@@ -4757,6 +4757,47 @@ function Show-ManualEntryDialog {
     Refresh-Grid
 }
 
+
+function Save-EditedApplication {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$FormData)
+
+    $title = [string]$FormData.JobTitle
+    $source = [string]$FormData.Source
+    if ([string]::IsNullOrWhiteSpace($title)) { throw 'Job title is required.' }
+    if ([string]::IsNullOrWhiteSpace([string]$FormData.CandidateDate)) { throw 'Candidate date is required.' }
+    if ([string]::IsNullOrWhiteSpace($source)) { throw 'Source is required.' }
+
+    $record = [PSCustomObject]@{
+        Company = [string]$FormData.Company
+        JobTitle = $title
+        Location = [string]$FormData.Location
+        Reference = [string]$FormData.Reference
+        PublishedDate = ConvertTo-StorageDate -DateText ([string]$FormData.PublishedDate) -AllowEmpty -FieldLabel 'Published date'
+        CandidateDate = [string]$FormData.CandidateDate
+        Source = $source
+    }
+
+    $duplicate = Find-ApplicationDuplicate -Data $record -ExcludeId ([int]$FormData.Id)
+    if ($duplicate) {
+        return [PSCustomObject]@{
+            Status = 'Duplicate'
+            Message = 'These details match another existing application. Changes were not saved.'
+        }
+    }
+
+    $potentialDuplicate = Find-PotentialApplicationDuplicate -Data $record -ExcludeId ([int]$FormData.Id)
+    if ($potentialDuplicate -and -not [bool]$FormData.AllowPotentialDuplicate) {
+        return [PSCustomObject]@{
+            Status = 'RequiresConfirmation'
+            Message = "Another record has the same job title and source (ID $($potentialDuplicate.Id)) with incomplete identifying details. Save these changes anyway?"
+        }
+    }
+
+    Update-ApplicationFields -Id ([int]$FormData.Id) -Data $record
+    return [PSCustomObject]@{ Status = 'Saved'; Message = '' }
+}
+
 function Show-EditApplicationDialog {
     $selected = $script:Grid.SelectedItem
     if (-not $selected) {
@@ -4770,74 +4811,16 @@ FROM Applications WHERE Id = @id;
 '@ -Parameters @{ id = [int]$selected.Id } | Select-Object -First 1
     if (-not $current) { return }
 
-    $dialog = & $script:CreateDialog -DialogType 'EditApplication'
-    
-    $dialog.Owner = $script:Window
-
-    $dialog.FindName('EditJobTitle').Text = [string]$current.JobTitle
-    $dialog.FindName('EditCompany').Text = [string]$current.Company
-    $dialog.FindName('EditLocation').Text = [string]$current.Location
-    $dialog.FindName('EditReference').Text = [string]$current.Reference
-    $dialog.FindName('EditPublishedDate').Text = ConvertTo-FrenchDisplayDate ([string]$current.PublishedDate)
-    $dialog.FindName('EditSource').Text = [string]$current.Source
-    $dialog.FindName('EditHtmlPath').Text = [string]$current.HtmlFilePath
-
-    $candidateDate = [datetime]::Today
-    if (-not [string]::IsNullOrWhiteSpace([string]$current.CandidateDate)) {
-        $parsedDate = [datetime]::MinValue
-        if ([datetime]::TryParse([string]$current.CandidateDate, [ref]$parsedDate)) { $candidateDate = $parsedDate.Date }
+    if ($script:ShowGuiEditApplicationDialog -isnot [scriptblock]) {
+        throw 'Interface.GUI did not provide the edit-application dialog presenter.'
     }
-    $dialog.FindName('EditCandidateDate').SelectedDate = $candidateDate
 
-    $dialog.FindName('EditCancelButton').Add_Click({ $dialog.DialogResult = $false; $dialog.Close() })
-    $dialog.FindName('EditSaveButton').Add_Click({
-        try {
-            $title = $dialog.FindName('EditJobTitle').Text.Trim()
-            $source = $dialog.FindName('EditSource').Text.Trim()
-            $datePicker = $dialog.FindName('EditCandidateDate')
-            if ([string]::IsNullOrWhiteSpace($title)) { throw 'Job title is required.' }
-            if (-not $datePicker.SelectedDate) { throw 'Candidate date is required.' }
-            if ([string]::IsNullOrWhiteSpace($source)) { throw 'Source is required.' }
-
-            $publishedDateText = [string]$dialog.FindName('EditPublishedDate').Text
-            $publishedDateStorage = ConvertTo-StorageDate -DateText $publishedDateText -AllowEmpty -FieldLabel 'Published date'
-
-            $record = [pscustomobject]@{
-                Company = $dialog.FindName('EditCompany').Text.Trim()
-                JobTitle = $title
-                Location = $dialog.FindName('EditLocation').Text.Trim()
-                Reference = $dialog.FindName('EditReference').Text.Trim()
-                PublishedDate = $publishedDateStorage
-                CandidateDate = ([datetime]$datePicker.SelectedDate).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
-                Source = $source
-            }
-            $duplicate = Find-ApplicationDuplicate -Data $record -ExcludeId ([int]$current.Id)
-            if ($duplicate) {
-                [System.Windows.MessageBox]::Show(
-                    'These details match another existing application. Changes were not saved.',
-                    'Duplicate application', 'OK', 'Warning'
-                ) | Out-Null
-                return
-            }
-
-            $potentialDuplicate = Find-PotentialApplicationDuplicate -Data $record -ExcludeId ([int]$current.Id)
-            if ($potentialDuplicate) {
-                $answer = [System.Windows.MessageBox]::Show(
-                    "Another record has the same job title and source (ID $($potentialDuplicate.Id)) with incomplete identifying details. Save these changes anyway?",
-                    'Possible duplicate', 'YesNo', 'Warning'
-                )
-                if ($answer -ne [System.Windows.MessageBoxResult]::Yes) { return }
-            }
-
-            Update-ApplicationFields -Id ([int]$current.Id) -Data $record
-            $dialog.DialogResult = $true
-            $dialog.Close()
-        } catch {
-            [System.Windows.MessageBox]::Show($_.Exception.Message, 'Update failed', 'OK', 'Warning') | Out-Null
-        }
-    })
-
-    $null = $dialog.ShowDialog()
+    $current | Add-Member -NotePropertyName PublishedDateDisplay -NotePropertyValue (ConvertTo-FrenchDisplayDate ([string]$current.PublishedDate)) -Force
+    $onSave = {
+        param($formData)
+        Save-EditedApplication -FormData $formData
+    }.GetNewClosure()
+    $null = & $script:ShowGuiEditApplicationDialog -Owner $script:Window -Application $current -OnSave $onSave
     Refresh-Grid
 }
 
@@ -4953,7 +4936,8 @@ function Start-Application {
         [Parameter()][scriptblock]$CreateDialog,
         [Parameter()][scriptblock]$ConnectMainWindow,
         [Parameter()][scriptblock]$ShowStatusDialog,
-        [Parameter()][scriptblock]$ShowManualEntryDialog
+        [Parameter()][scriptblock]$ShowManualEntryDialog,
+        [Parameter()][scriptblock]$ShowEditApplicationDialog
     )
 
     if ($CreateMainWindow -isnot [scriptblock]) {
@@ -4968,6 +4952,8 @@ function Start-Application {
     $script:ShowGuiStatusDialog = $ShowStatusDialog
     if ($ShowManualEntryDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide a manual-entry dialog presenter.' }
     $script:ShowGuiManualEntryDialog = $ShowManualEntryDialog
+    if ($ShowEditApplicationDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide an edit-application dialog presenter.' }
+    $script:ShowGuiEditApplicationDialog = $ShowEditApplicationDialog
 
     # Restore the last explicitly selected environment from EnvProdHomol.json.
     # A missing/invalid config never silently falls back to production.
@@ -5090,7 +5076,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog
     }.GetNewClosure()
 
     RequestHandler = {
