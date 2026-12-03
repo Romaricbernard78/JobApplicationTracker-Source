@@ -78,7 +78,7 @@ try {
             $script:GuiStartCalled = $true
             $script:ChromeWasRunningInGui = [JatChromePipeTransport]::IsRunning
 
-            $payload = "{"action":"capture","path":"C:\\JAT\\capture.htm"}"
+            $payload = ConvertTo-Json -InputObject @{ action = "capture"; path = "C:\JAT\capture.htm" } -Compress
             $acknowledgement = [JatChromePipeTransport]::Send($GuiContext.PipeName, $payload, 3000)
             $script:ReceivedChromeRequest = & $GuiContext.ReceiveChromeRequest
             $script:EngineRequestReceived = & $GuiContext.SubmitEngineRequest -Request @{
