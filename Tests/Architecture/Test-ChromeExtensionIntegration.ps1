@@ -70,7 +70,7 @@ Assert-JatChromeIntegration 'Native host validates the capture action and HTML f
 
 Assert-JatChromeIntegration 'Native host and application derive the same Named Pipe name' {
     if ($nativeHost -notmatch 'JobApplicationTracker_' -or
-        $nativeHost -notmatch 'WindowsIdentity::GetCurrent\(\)\.User\.Value') {
+        $nativeHost -notmatch 'WindowsIdentity.GetCurrent\(\)\.User\.Value') {
         throw 'Native host does not derive its pipe name from the current Windows SID.'
     }
     if (-not $pipeModule.Contains("return 'JobApplicationTracker_' + (`$sid -replace '[^A-Za-z0-9]', '_')")) {
