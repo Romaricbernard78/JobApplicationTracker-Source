@@ -19,6 +19,7 @@ public static class JatChromePipeTransport
     private static readonly object Sync = new object();
     private static Thread Worker;
     private static volatile bool Running;
+    private static volatile bool Accepting = true;
     private static NamedPipeServerStream CurrentPipe;
     private static string ActivePipeName;
 
@@ -37,6 +38,7 @@ public static class JatChromePipeTransport
             }
 
             ActivePipeName = pipeName;
+            Accepting = true;
             Running = true;
             Worker = new Thread(() => Listen(pipeName));
             Worker.IsBackground = true;
@@ -75,14 +77,24 @@ public static class JatChromePipeTransport
                     {
                         writer.WriteLine("{\"status\":\"error\",\"message\":\"request too large\"}");
                     }
-                    else if (Messages.Count >= 100)
-                    {
-                        writer.WriteLine("{\"status\":\"error\",\"message\":\"request queue full\"}");
-                    }
                     else
                     {
-                        Messages.Enqueue(message);
-                        writer.WriteLine("{\"status\":\"queued\"}");
+                        lock (Sync)
+                        {
+                            if (!Accepting)
+                            {
+                                writer.WriteLine("{\"status\":\"shutting_down\"}");
+                            }
+                            else if (Messages.Count >= 100)
+                            {
+                                writer.WriteLine("{\"status\":\"error\",\"message\":\"request queue full\"}");
+                            }
+                            else
+                            {
+                                Messages.Enqueue(message);
+                                writer.WriteLine("{\"status\":\"queued\"}");
+                            }
+                        }
                     }
                 }
             }
@@ -110,7 +122,18 @@ public static class JatChromePipeTransport
 
     public static string[] Snapshot()
     {
-        return Messages.ToArray();
+        lock (Sync)
+        {
+            return Messages.ToArray();
+        }
+    }
+
+    public static void BeginShutdown()
+    {
+        lock (Sync)
+        {
+            Accepting = false;
+        }
     }
 
     public static string Send(string pipeName, string message, int timeoutMilliseconds)
@@ -138,6 +161,7 @@ public static class JatChromePipeTransport
         lock (Sync)
         {
             Running = false;
+            Accepting = false;
             if (CurrentPipe != null)
                 CurrentPipe.Dispose();
             worker = Worker;
@@ -210,6 +234,15 @@ function Receive-JatChromeRequest {
     return $request
 }
 
+function Stop-JatChromeReception {
+    [CmdletBinding()]
+    param()
+
+    if ('JatChromePipeTransport' -as [type]) {
+        [JatChromePipeTransport]::BeginShutdown()
+    }
+}
+
 function Get-JatChromePendingCapturePaths {
     [CmdletBinding()]
     param()
@@ -278,5 +311,6 @@ Export-ModuleMember -Function @(
     'Get-JatChromePipeName',
     'Receive-JatChromeRequest',
     'Get-JatChromePendingCapturePaths',
+    'Stop-JatChromeReception',
     'Send-JatChromeRequest'
 )
