@@ -3173,25 +3173,11 @@ function Show-ImportDialog {
     $script:ImportedData = $null
     $script:ImportedUrl = ''
 
-    $updatePreview = {
-        param($Data)
-        if (-not $Data) { $previewBox.Text = 'No extraction available yet.'; return }
-        $previewBox.Text = @(
-            "Company: $($Data.Company)",
-            "Job title: $($Data.JobTitle)",
-            "Location: $($Data.Location)",
-            "Reference: $($Data.Reference)",
-            "Published date: $($Data.PublishedDate)",
-            "Source: $($Data.Source)",
-            "LinkedInUrl: $($Data.LinkedInUrl)",
-            "ApplyUrl: $($Data.ApplyUrl)",
-            "PartnerUrl: $($Data.PartnerUrl)",
-            "PartnerUrlKey: $($Data.PartnerUrlKey)",
-            "Partner host: $($Data.PartnerHost)",
-            "Extraction warning: $($Data.ExtractionWarning)"
-        ) -join [Environment]::NewLine
+    if ($script:SetGuiImportPreview -isnot [scriptblock]) {
+        throw 'Interface.GUI did not provide the import preview renderer.'
     }
-    $previewBox.Text = 'Analyze a URL or select a saved HTML page to display the extracted information here.'
+    $previewPlaceholder = 'Analyze a URL or select a saved HTML page to display the extracted information here.'
+    & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $null -Placeholder $previewPlaceholder
 
     if (-not [string]::IsNullOrWhiteSpace($FilePath)) {
         if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
@@ -3210,7 +3196,7 @@ function Show-ImportDialog {
             if (-not $previewUrl) { $previewUrl = Get-CanonicalUrlFromHtml $previewHtml }
             $previewSource = if ($previewMeta.Url) { Get-SourceFromUrl $previewMeta.Url } elseif ($previewUrl) { Get-SourceFromUrl $previewUrl } else { '' }
             $previewJob = Get-JobPostingFromHtml -Html $previewHtml -Url $previewUrl -Source $previewSource
-            & $updatePreview $previewJob
+            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $previewJob
         } catch {
             $previewBox.Text = "Preview unavailable: $($_.Exception.Message)"
         }
@@ -3229,7 +3215,7 @@ function Show-ImportDialog {
             PublishedDate = ''
             Source = $textSource
         }
-        & $updatePreview $textPreview
+        & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $textPreview
     }
     $pasteBox.Add_TextChanged({ & $refreshTextPreview })
     $pasteUrlBox.Add_TextChanged({ & $refreshTextPreview })
@@ -4727,7 +4713,8 @@ function Start-Application {
         [Parameter()][scriptblock]$ShowManualEntryDialog,
         [Parameter()][scriptblock]$ShowEditApplicationDialog,
         [Parameter()][scriptblock]$OpenArchivedHtml,
-        [Parameter()][scriptblock]$ShowLinkedInAssociationConfirmation
+        [Parameter()][scriptblock]$ShowLinkedInAssociationConfirmation,
+        [Parameter()][scriptblock]$SetImportPreview
     )
 
     if ($CreateMainWindow -isnot [scriptblock]) {
@@ -4748,6 +4735,8 @@ function Start-Application {
     $script:OpenGuiArchivedHtml = $OpenArchivedHtml
     if ($ShowLinkedInAssociationConfirmation -isnot [scriptblock]) { throw 'Interface.GUI did not provide the LinkedIn association confirmation dialog.' }
     $script:ShowGuiLinkedInAssociationConfirmation = $ShowLinkedInAssociationConfirmation
+    if ($SetImportPreview -isnot [scriptblock]) { throw 'Interface.GUI did not provide the import preview renderer.' }
+    $script:SetGuiImportPreview = $SetImportPreview
 
     # Restore the last explicitly selected environment from EnvProdHomol.json.
     # A missing/invalid config never silently falls back to production.
@@ -4870,7 +4859,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview
     }.GetNewClosure()
 
     RequestHandler = {
