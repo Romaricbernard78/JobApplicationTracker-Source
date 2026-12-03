@@ -60,6 +60,14 @@ if (
     throw 'Association, archive and import-completion decisions must be orchestrated by Core/ImportWorkflow.psm1.'
 }
 if (
+    $importWorkflowText -notmatch 'function Invoke-JatImportSaveWorkflow' -or
+    $importWorkflowText -notmatch 'Extraction warning:' -or
+    $importWorkflowText -notmatch "Name 'ConfirmYesNo'" -or
+    $appText -match 'Extraction warning:'
+) {
+    throw 'Extraction-warning confirmation must be orchestrated by Core, with the GUI host supplying only the confirmation operation.'
+}
+if (
     $importWorkflowText -notmatch 'function Invoke-JatImportPreflightExtraction' -or
     $importWorkflowText -notmatch 'function Resolve-JatImportPartnerEvidence' -or
     $importWorkflowText -notmatch 'function Invoke-JatImportSaveWorkflow' -or
