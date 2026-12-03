@@ -101,10 +101,10 @@ $validRegistry = @{
 
 $validPath = New-JatTemporaryRegistry -Registry $validRegistry
 try {
-    $hierarchicalRegistry = $null
+    $script:HierarchicalRegistry = $null
     Assert-JatTest -Name 'Un registre schema 2 avec maître, enfants et service est accepté' -Test {
         $script:HierarchicalRegistry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $validPath
-        if ($hierarchicalRegistry.SchemaVersion -ne 2) { throw 'SchemaVersion 2 non conservé.' }
+        if ($script:HierarchicalRegistry.SchemaVersion -ne 2) { throw 'SchemaVersion 2 non conservé.' }
     }
 
     Assert-JatTest -Name 'Les enfants sont récupérés uniquement par leur maître' -Test {
@@ -114,7 +114,7 @@ try {
     }
 
     Assert-JatTest -Name 'Le filtrage par rôle retourne uniquement les maîtres' -Test {
-        $masters = @(Get-JatEnabledModuleDefinitions -Role 'Master' -ProjectRoot $ProjectRoot -Registry $hierarchicalRegistry)
+        $masters = @(Get-JatEnabledModuleDefinitions -Role 'Master' -ProjectRoot $ProjectRoot -Registry $script:HierarchicalRegistry)
         if ($masters.Count -ne 1 -or [string]$masters[0].Id -ne 'Master.Extraction') { throw 'Le filtrage Role=Master est incorrect.' }
     }
 
