@@ -130,7 +130,8 @@ if (
     $appText -notmatch '\$script:StopChromeReception\s*=\s*\$StopChromeReception' -or
     $appText -notmatch '-StopChromeReception \$GuiContext\.StopChromeReception' -or
     $appText -notmatch '& \$script:StopChromeReception' -or
-    $appText -notmatch 'StopChromeReception[\s\S]{0,500}Clear-TemporaryCaptureFiles'
+    $appText -notmatch '\$chromeIngressFrozen\s*=\s*\$false' -or
+    $appText -notmatch 'if \(\$chromeIngressFrozen\) \{[\s\S]*?Clear-TemporaryCaptureFiles'
 ) {
     throw 'Application shutdown must stop accepting Chrome captures before inspecting and cleaning temporary files.'
 }
