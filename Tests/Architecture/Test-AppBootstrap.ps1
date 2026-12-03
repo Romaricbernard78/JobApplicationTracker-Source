@@ -53,6 +53,9 @@ if ($guiText -notmatch 'SetEnvironment = \$setEnvironment' -or $appText -notmatc
 if ($guiText -notmatch 'function Set-JatImportPreview' -or $guiText -notmatch 'SetImportPreview = \$setImportPreview' -or $appText -notmatch '\$script:SetGuiImportPreview') {
     throw 'Import preview presentation is not delegated to Interface.GUI.'
 }
+if ($guiText -notmatch 'function Show-JatModalDialog' -or $guiText -notmatch 'ShowModalDialog = \$showModalDialog' -or $appText -notmatch '\$script:ShowGuiModalDialog' -or $appText -match '\$dialog\.ShowDialog\(\)') {
+    throw 'Import modal-dialog lifecycle is not delegated to Interface.GUI.'
+}
 if ($guiText -notmatch 'function Connect-JatImportSaveButton' -or $guiText -notmatch 'ConnectImportSave = \$connectImportSave' -or $appText -notmatch '\$script:ConnectGuiImportSave') {
     throw 'Import-save button event wiring is not delegated to Interface.GUI.'
 }
