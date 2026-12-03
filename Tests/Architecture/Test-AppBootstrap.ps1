@@ -95,6 +95,19 @@ if (
     throw 'Content comparison inputs and results must flow through the Engine and Master.Association, not be compared in the application host.'
 }
 if (
+    $importWorkflowText -notmatch 'function New-JatImportTextPreview' -or
+    $importWorkflowText -notmatch 'function New-JatImportFilePreview' -or
+    $importWorkflowText -notmatch 'function Invoke-JatImportUrlPreview' -or
+    $appText -notmatch '\$script:BuildImportTextPreviewCommand' -or
+    $appText -notmatch '\$script:BuildImportFilePreviewCommand' -or
+    $appText -notmatch '\$script:AnalyzeImportUrlPreviewCommand' -or
+    $appText -notmatch 'BuildImportTextPreviewCommand -Text' -or
+    $appText -notmatch 'BuildImportFilePreviewCommand -FilePath' -or
+    $appText -notmatch 'AnalyzeImportUrlPreviewCommand -Url'
+) {
+    throw 'URL, text and saved-file preview extraction must be delegated to Core/ImportWorkflow.psm1.'
+}
+if (
     $importWorkflowText -notmatch 'function Resolve-JatImportPartnerEvidence' -or
     $appText -notmatch '\$script:ResolveImportPartnerEvidenceCommand' -or
     $appText -notmatch 'ResolveImportPartnerEvidenceCommand -Source \$source' -or
