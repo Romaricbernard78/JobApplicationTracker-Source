@@ -103,14 +103,19 @@ function New-JatMainWindow {
 '@
 
     $reader = New-Object System.Xml.XmlNodeReader ([xml]$xaml)
-    return [Windows.Markup.XamlReader]::Load($reader)
+    $window = [Windows.Markup.XamlReader]::Load($reader)
+    if ($null -ne $Owner) {
+        $window.Owner = $Owner
+    }
+    return $window
 }
 
 
 function New-JatDialog {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][ValidateSet('Import','ManualEntry','EditApplication','Status')][string]$DialogType
+        [Parameter(Mandatory)][ValidateSet('Import','ManualEntry','EditApplication','Status')][string]$DialogType,
+        [Parameter()][AllowNull()][System.Windows.Window]$Owner
     )
 
     $xaml = switch ($DialogType) {
@@ -914,6 +919,19 @@ function Connect-JatDialogCancelButton {
 }
 
 
+function Close-JatDialog {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Windows.Window]$Window,
+        [Parameter()][AllowNull()][object]$DialogResult
+    )
+
+    if ($null -ne $DialogResult) {
+        $Window.DialogResult = [bool]$DialogResult
+    }
+    $Window.Close()
+}
+
 function Get-JatImportDialogControls {
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Windows.Window]$Window)
@@ -1116,8 +1134,13 @@ function Start-JatService {
 
     $createDialogCommand = Get-Command -Name 'New-JatDialog' -CommandType Function -ErrorAction Stop
     $createDialog = {
-        param([string]$DialogType)
-        & $createDialogCommand -DialogType $DialogType
+        param([string]$DialogType, $Owner)
+        & $createDialogCommand -DialogType $DialogType -Owner $Owner
+    }.GetNewClosure()
+    $closeDialogCommand = Get-Command -Name 'Close-JatDialog' -CommandType Function -ErrorAction Stop
+    $closeDialog = {
+        param($Window, $DialogResult)
+        & $closeDialogCommand -Window $Window -DialogResult $DialogResult
     }.GetNewClosure()
 
     $connectMainWindowCommand = Get-Command -Name 'Connect-JatMainWindow' -CommandType Function -ErrorAction Stop
@@ -1225,6 +1248,7 @@ function Start-JatService {
         CreateMainWindow = $createMainWindow
         CreateDialog = $createDialog
         GetImportDialogControls = $getImportDialogControls
+        CloseDialog = $closeDialog
         ConnectMainWindow = $connectMainWindow
         ShowStatusDialog = $showStatusDialog
         ShowManualEntryDialog = $showManualEntryDialog
