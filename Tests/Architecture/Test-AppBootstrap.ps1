@@ -50,6 +50,9 @@ if ($guiText -notmatch 'RefreshRows = \$refreshRows' -or $appText -notmatch '\$s
 if ($guiText -notmatch 'SetEnvironment = \$setEnvironment' -or $appText -notmatch '\$script:SetGuiEnvironment') {
     throw 'Environment-specific window presentation is not delegated to Interface.GUI.'
 }
+if ($guiText -notmatch 'function Show-JatLinkedInAssociationConfirmation' -or $guiText -notmatch 'ShowLinkedInAssociationConfirmation = \$showLinkedInAssociation' -or $appText -notmatch '\$script:ShowGuiLinkedInAssociationConfirmation') {
+    throw 'LinkedIn association confirmation presentation is not delegated to Interface.GUI.'
+}
 if ($guiText -notmatch 'function Open-JatArchivedHtml' -or $guiText -notmatch 'OpenArchivedHtml = \$openArchivedHtml' -or $appText -notmatch '\$script:OpenGuiArchivedHtml') {
     throw 'Archived HTML opening and its user-facing errors are not delegated to Interface.GUI.'
 }
