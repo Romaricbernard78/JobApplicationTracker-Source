@@ -228,10 +228,10 @@ function Invoke-JatHierarchicalAnalysis {
                     if ($childResults.Contains($TargetModuleId)) {
                         $cachedResult = $childResults[$TargetModuleId]
                         $cachedStatus = [string]$cachedResult.Status
-                        if ($cachedStatus -notin @('Success', 'Partial', 'Failed')) {
+                        if ($cachedStatus -notin @('Success', 'Partial', 'Failed', 'Skipped')) {
                             $cachedStatus = 'Failed'
                         }
-                        return New-JatModuleCallResponse -RequestId $request.RequestId -TargetModuleId $TargetModuleId -Status $cachedStatus -Data $cachedResult.Data -Diagnostics @($cachedResult.Diagnostics)
+                        return New-JatModuleCallResponse -RequestId $request.RequestId -TargetModuleId $TargetModuleId -Status $cachedStatus -Data $cachedResult.Data -Diagnostics @($cachedResult.Diagnostics) -NeedsLegacyFallback ([bool]$cachedResult.NeedsLegacyFallback)
                     }
 
                     foreach ($dependencyIdValue in @($definition.Dependencies)) {
@@ -302,14 +302,14 @@ function Invoke-JatHierarchicalAnalysis {
                         $plainChildResult = ConvertTo-JatPlainData -InputObject $childResult
                         $childResults[$TargetModuleId] = $plainChildResult
                         $status = [string]$plainChildResult.Status
-                        if ($status -notin @('Success', 'Partial', 'Failed')) {
+                        if ($status -notin @('Success', 'Partial', 'Failed', 'Skipped')) {
                             $status = 'Failed'
                         }
 
-                        return New-JatModuleCallResponse -RequestId $request.RequestId -TargetModuleId $TargetModuleId -Status $status -Data $plainChildResult.Data -Diagnostics @($plainChildResult.Diagnostics)
+                        return New-JatModuleCallResponse -RequestId $request.RequestId -TargetModuleId $TargetModuleId -Status $status -Data $plainChildResult.Data -Diagnostics @($plainChildResult.Diagnostics) -NeedsLegacyFallback ([bool]$plainChildResult.NeedsLegacyFallback)
                     }
                     catch {
-                        return New-JatModuleCallResponse -RequestId $request.RequestId -TargetModuleId $TargetModuleId -Status 'Failed' -Diagnostics @($_.Exception.Message)
+                        return New-JatModuleCallResponse -RequestId $request.RequestId -TargetModuleId $TargetModuleId -Status 'Failed' -Diagnostics @($_.Exception.Message) -NeedsLegacyFallback $true
                     }
                     finally {
                         if ($null -ne $loadedModule) {
