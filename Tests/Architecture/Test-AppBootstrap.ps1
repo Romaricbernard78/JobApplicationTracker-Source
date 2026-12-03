@@ -8,6 +8,7 @@ $projectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $files = @(
     (Join-Path $projectRoot 'Core/AnalysisJob.psm1'),
     (Join-Path $projectRoot 'Core/Engine.psm1'),
+    (Join-Path $projectRoot 'Modules/Interface/GUI/GUI.psm1'),
     (Join-Path $projectRoot 'SuiviCandidatures.ps1')
 )
 
@@ -35,7 +36,15 @@ if ($engineText -match 'Extraction\.LinkedIn|LinkedInSource') {
     throw 'Engine still contains platform-specific LinkedIn context coupling.'
 }
 
+$guiText = Get-Content -LiteralPath (Join-Path $projectRoot 'Modules/Interface/GUI/GUI.psm1') -Raw -Encoding UTF8
+if ($guiText -notmatch 'function New-JatMainWindow' -or $guiText -notmatch 'XamlReader') {
+    throw 'Interface.GUI does not own the main WPF window layout and creation.'
+}
+
 $appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
+if ($appText -notmatch 'CreateMainWindow') {
+    throw 'The application host does not obtain its main window from Interface.GUI.'
+}
 if ($appText -match '\[JobTrackerIpc\]') {
     throw 'The application still owns a direct Chrome IPC transport implementation.'
 }
