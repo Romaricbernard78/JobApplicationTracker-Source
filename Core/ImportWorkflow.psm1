@@ -381,10 +381,157 @@ function Invoke-JatImportPreparation {
     }
 }
 
+function Resolve-JatImportAnalysisContext {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Source,
+        [Parameter()][AllowEmptyString()][string]$SourceUrl = '',
+        [Parameter()][AllowEmptyString()][string]$Html = '',
+        [Parameter()][switch]$IsFranceTravailPartner,
+        [Parameter()][switch]$IsLinkedInExternalPartner,
+        [Parameter()][AllowNull()][object]$ExistingExternalApplication,
+        [Parameter()][AllowNull()][object]$LinkedInExternalEvidence,
+        [Parameter()][AllowNull()][object]$PendingLinkedInEvidence,
+        [Parameter(Mandatory)][hashtable]$Operations
+    )
+
+    $analysisExternalHtml = ''
+    $analysisExternalPath = ''
+    $analysisExternalUrl = ''
+    $linkedInContentCandidates = @()
+    $isCurrentLinkedIn = (
+        $Source -eq 'LinkedIn' -or
+        $SourceUrl -match '(?i)^https?://(?:[a-z0-9-]+\.)?linkedin\.com/'
+    )
+
+    if (
+        $isCurrentLinkedIn -and
+        $IsLinkedInExternalPartner -and
+        $null -ne $ExistingExternalApplication
+    ) {
+        $analysisExternalPath = [string]$ExistingExternalApplication.HtmlFilePath
+        $analysisExternalUrl = [string]$LinkedInExternalEvidence.PartnerUrl
+
+        if (
+            -not [string]::IsNullOrWhiteSpace($analysisExternalPath) -and
+            (Test-Path -LiteralPath $analysisExternalPath -PathType Leaf)
+        ) {
+            $analysisExternalHtml = [System.IO.File]::ReadAllText($analysisExternalPath, [System.Text.Encoding]::UTF8)
+            Write-Host '[JAT DEBUG] Existing external archive found.'
+            Write-Host "[JAT DEBUG] External source URL: $analysisExternalUrl"
+        }
+    }
+    elseif (
+        -not $isCurrentLinkedIn -and
+        -not $IsFranceTravailPartner -and
+        -not [string]::IsNullOrWhiteSpace($SourceUrl)
+    ) {
+        $currentUrlKey = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetNormalizedAnnouncementUrlKey' -Arguments @{ Url = $SourceUrl })
+        if (-not [string]::IsNullOrWhiteSpace($currentUrlKey)) {
+            $pendingLinkedIn = @(
+                Invoke-JatImportOperation -Operations $Operations -Name 'FindPendingLinkedInEvidence' -Arguments @{ PartnerUrlKey = $currentUrlKey }
+            )
+
+            if ($pendingLinkedIn.Count -eq 1) {
+                $PendingLinkedInEvidence = $pendingLinkedIn[0]
+                $pendingEvidencePath = [string]$pendingLinkedIn[0].EvidenceHtmlPath
+
+                if (
+                    -not [string]::IsNullOrWhiteSpace($pendingEvidencePath) -and
+                    (Test-Path -LiteralPath $pendingEvidencePath -PathType Leaf)
+                ) {
+                    $analysisExternalHtml = [System.IO.File]::ReadAllText($pendingEvidencePath, [System.Text.Encoding]::UTF8)
+                    $analysisExternalPath = $pendingEvidencePath
+                    $analysisExternalUrl = [string]$pendingLinkedIn[0].SecondaryUrl
+                    Write-Host '[JAT DEBUG] Pending LinkedIn archive found.'
+                    Write-Host "[JAT DEBUG] LinkedIn source URL: $analysisExternalUrl"
+                }
+                else {
+                    Write-Warning "[JAT Analysis] Pending LinkedIn archive was not found: $pendingEvidencePath"
+                }
+            }
+        }
+    }
+
+    if (
+        $isCurrentLinkedIn -and
+        [string]::IsNullOrWhiteSpace($analysisExternalHtml) -and
+        -not [string]::IsNullOrWhiteSpace($Html)
+    ) {
+        try {
+            $linkedInContentCandidates = @(
+                Invoke-JatImportOperation -Operations $Operations -Name 'FindExternalLinkedInContentCandidates' -Arguments @{ LinkedInHtml = $Html }
+            )
+
+            if ($linkedInContentCandidates.Count -gt 0) {
+                Write-Host ("[JAT DEBUG] External application content candidates found: {0}" -f $linkedInContentCandidates.Count)
+
+                foreach ($candidate in $linkedInContentCandidates) {
+                    Write-Host (
+                        "  Application ID: {0} | Company: {1} | Job title: {2} | Common passages: {3}" -f
+                        $candidate.ApplicationId,
+                        $candidate.Company,
+                        $candidate.JobTitle,
+                        @($candidate.CommonPassages).Count
+                    )
+                }
+
+                if ($linkedInContentCandidates.Count -eq 1) {
+                    $candidate = $linkedInContentCandidates[0]
+                    $candidatePath = [string]$candidate.HtmlFilePath
+
+                    if (
+                        -not [string]::IsNullOrWhiteSpace($candidatePath) -and
+                        (Test-Path -LiteralPath $candidatePath -PathType Leaf)
+                    ) {
+                        $analysisExternalHtml = [System.IO.File]::ReadAllText($candidatePath, [System.Text.Encoding]::UTF8)
+                        $analysisExternalPath = $candidatePath
+
+                        $externalMetadata = Invoke-JatImportOperation -Operations $Operations -Name 'GetSingleFileMetadata' -Arguments @{ Html = $analysisExternalHtml }
+                        $analysisExternalUrl = [string]$externalMetadata.Url
+
+                        if ([string]::IsNullOrWhiteSpace($analysisExternalUrl)) {
+                            $analysisExternalUrl = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetCanonicalUrlFromHtml' -Arguments @{ Html = $analysisExternalHtml })
+                        }
+                        if ([string]::IsNullOrWhiteSpace($analysisExternalUrl)) {
+                            $analysisExternalUrl = [string]$candidate.ApplyUrl
+                        }
+
+                        Write-Host ("[JAT DEBUG] Unique external content candidate loaded. Application ID: {0}" -f $candidate.ApplicationId)
+                    }
+                    else {
+                        Write-Warning "[JAT Analysis] External application archive not found: $candidatePath"
+                    }
+                }
+                else {
+                    Write-Warning '[JAT Analysis] Multiple external content candidates found. No secondary capture loaded.'
+                }
+            }
+        }
+        catch {
+            Write-Warning "[JAT Analysis] External content comparison failed: $($_.Exception.Message)"
+        }
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($analysisExternalHtml)) {
+        $analysisExternalHtml = Add-JatImportCaptureMetadata -Html $analysisExternalHtml -Source '' -Url $analysisExternalUrl
+    }
+
+    return [PSCustomObject]@{
+        IsCurrentLinkedIn = $isCurrentLinkedIn
+        AnalysisExternalHtml = $analysisExternalHtml
+        AnalysisExternalPath = $analysisExternalPath
+        AnalysisExternalUrl = $analysisExternalUrl
+        LinkedInContentCandidates = @($linkedInContentCandidates)
+        PendingLinkedInEvidence = $PendingLinkedInEvidence
+    }
+}
+
 Export-ModuleMember -Function @(
     'Invoke-JatImportPreparation',
     'New-JatImportApplicationRecord',
     'Get-JatImportDuplicateAssessment',
+    'Resolve-JatImportAnalysisContext',
     'Save-JatImportCaptureArchive',
     'Add-JatImportCaptureMetadata',
     'ConvertTo-JatImportHttpUrl'
