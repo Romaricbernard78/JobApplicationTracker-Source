@@ -4745,7 +4745,9 @@ function Start-Application {
         [Parameter()][scriptblock]$ConnectImportSave,
         [Parameter()][scriptblock]$ShowModalDialog,
         [Parameter()][scriptblock]$ShowMainWindow,
-        [Parameter()][scriptblock]$ShowMessageBox
+        [Parameter()][scriptblock]$ShowMessageBox,
+        [Parameter()][scriptblock]$StartChromeRequestPump,
+        [Parameter()][scriptblock]$StopChromeRequestPump
     )
 
     if ($CreateMainWindow -isnot [scriptblock]) {
@@ -4782,6 +4784,9 @@ function Start-Application {
     $script:ShowGuiMainWindow = $ShowMainWindow
     if ($ShowMessageBox -isnot [scriptblock]) { throw 'Interface.GUI did not provide the message-box presenter.' }
     $script:ShowGuiMessageBox = $ShowMessageBox
+    if ($StartChromeRequestPump -isnot [scriptblock] -or $StopChromeRequestPump -isnot [scriptblock]) { throw 'Interface.GUI did not provide the Chrome request pump lifecycle.' }
+    $script:StartGuiChromeRequestPump = $StartChromeRequestPump
+    $script:StopGuiChromeRequestPump = $StopChromeRequestPump
 
     # Restore the last explicitly selected environment from EnvProdHomol.json.
     # A missing/invalid config never silently falls back to production.
@@ -4833,67 +4838,41 @@ function Start-Application {
 
     Refresh-Grid
 
-    # Chrome communication is owned by Engine. The GUI only consumes
-    # requests through the callback supplied by Interface.GUI.
-    $script:PipeTimer = New-Object Windows.Threading.DispatcherTimer
-    $script:PipeTimer.Interval = [TimeSpan]::FromMilliseconds(300)
-    $script:PipeTimer.Add_Tick({
-        # A modal import dialog is also a validation gate. Do not dequeue
-        # another capture until the current dialog has closed.
-        if ($script:ImportDialogActive) { return }
 
-        $message = $null
-        if ($script:ReceiveChromeRequest -is [scriptblock]) {
-            $message = & $script:ReceiveChromeRequest
+    # Engine owns the Chrome transport; Interface.GUI owns the WPF request pump.
+    $canProcessChromeRequest = {
+        return (-not $script:ImportDialogActive)
+    }.GetNewClosure()
+
+    $handleChromeCapture = {
+        param($request)
+        $capturePath = [string]$request.path
+        if ([string]::IsNullOrWhiteSpace($capturePath) -or -not (Test-Path -LiteralPath $capturePath -PathType Leaf)) {
+            throw 'The capture request does not contain a valid HTML file path.'
         }
-        if ($null -eq $message) { return }
-        try {
-            if ($message -is [string]) {
-                $request = ConvertFrom-Json -InputObject $message -ErrorAction Stop
-            }
-            else {
-                $request = $message
-            }
-            switch ([string]$request.action) {
-                'activate' {
-                    if ($script:Window.WindowState -eq [Windows.WindowState]::Minimized) {
-                        $script:Window.WindowState = [Windows.WindowState]::Normal
-                    }
-                    $script:Window.Activate()
-                }
-                'capture' {
-                    $capturePath = [string]$request.path
-                    if ([string]::IsNullOrWhiteSpace($capturePath) -or -not (Test-Path -LiteralPath $capturePath -PathType Leaf)) {
-                        throw 'The capture request does not contain a valid HTML file path.'
-                    }
-                    if ([IO.Path]::GetExtension($capturePath).ToLowerInvariant() -notin @('.html', '.htm')) {
-                        throw 'Only .htm and .html capture files are supported.'
-                    }
-                    $capturePath = [IO.Path]::GetFullPath($capturePath)
-                    $captureRoot = [IO.Path]::GetFullPath($script:SavedPagesPath).TrimEnd('\') + '\'
-                    if (-not $capturePath.StartsWith($captureRoot, [StringComparison]::OrdinalIgnoreCase)) {
-                        throw 'The capture file must be inside the JobApplicationTracker download folder.'
-                    }
-                    if ($script:Window.WindowState -eq [Windows.WindowState]::Minimized) {
-                        $script:Window.WindowState = [Windows.WindowState]::Normal
-                    }
-                    $script:Window.Activate()
-                    Show-ImportDialog -FilePath $capturePath
-                }
-                default {
-                    throw 'Unknown local IPC request.'
-                }
-            }
-        } catch {
-            Show-AppMessage -Arguments @($_.Exception.Message, 'Chrome capture request', 'OK', 'Warning') | Out-Null
+        if ([IO.Path]::GetExtension($capturePath).ToLowerInvariant() -notin @('.html', '.htm')) {
+            throw 'Only .htm and .html capture files are supported.'
         }
-    })
-    $script:PipeTimer.Start()
+        $capturePath = [IO.Path]::GetFullPath($capturePath)
+        $captureRoot = [IO.Path]::GetFullPath($script:SavedPagesPath).TrimEnd('\') + '\'
+        if (-not $capturePath.StartsWith($captureRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'The capture file must be inside the JobApplicationTracker download folder.'
+        }
+        Show-ImportDialog -FilePath $capturePath
+    }.GetNewClosure()
+
+    if ($script:StartGuiChromeRequestPump -isnot [scriptblock]) {
+        throw 'Interface.GUI did not provide the Chrome request pump.'
+    }
+    if ($script:StopGuiChromeRequestPump -isnot [scriptblock]) {
+        throw 'Interface.GUI did not provide the Chrome request pump stop operation.'
+    }
+    $script:ChromeRequestPump = & $script:StartGuiChromeRequestPump -Window $script:Window -ReceiveRequest $script:ReceiveChromeRequest -CanProcess $canProcessChromeRequest -OnCapture $handleChromeCapture -IntervalMilliseconds 300
 
     try {
         $null = & $script:ShowGuiMainWindow -Window $script:Window
     } finally {
-        if ($script:PipeTimer) { $script:PipeTimer.Stop() }
+        if ($script:ChromeRequestPump) { & $script:StopGuiChromeRequestPump -Timer $script:ChromeRequestPump }
         Clear-TemporaryCaptureFiles
     }
 }
@@ -4904,7 +4883,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse -ConnectCancelButton $GuiContext.ConnectCancelButton -ConnectImportSave $GuiContext.ConnectImportSave -ShowModalDialog $GuiContext.ShowModalDialog -ShowMainWindow $GuiContext.ShowMainWindow -ShowMessageBox $GuiContext.ShowMessageBox
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse -ConnectCancelButton $GuiContext.ConnectCancelButton -ConnectImportSave $GuiContext.ConnectImportSave -ShowModalDialog $GuiContext.ShowModalDialog -ShowMainWindow $GuiContext.ShowMainWindow -ShowMessageBox $GuiContext.ShowMessageBox -StartChromeRequestPump $GuiContext.StartChromeRequestPump -StopChromeRequestPump $GuiContext.StopChromeRequestPump
     }.GetNewClosure()
 
     RequestHandler = {
