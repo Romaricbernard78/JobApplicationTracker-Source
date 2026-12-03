@@ -52,11 +52,11 @@ if (
 if (
     $importWorkflowText -notmatch 'function Invoke-JatImportPreflightExtraction' -or
     $importWorkflowText -notmatch 'function Resolve-JatImportPartnerEvidence' -or
-    $appText -notmatch '\$script:ResolveImportPartnerEvidenceCommand' -or
-    $appText -notmatch 'ResolveImportPartnerEvidenceCommand -Source \$source' -or
-    $importWorkflowText -notmatch 'Invoke-JatImportPreflightExtraction -Html \$JatHtml -SourceUrl \$Url -ExternalCandidates \$externalContentCandidateInputs' -or
-    $importWorkflowText -notmatch '\$preflightLinkedInData\.PartnerUrlKey' -or
-    $importWorkflowText -notmatch '-PreflightAnalysisResult \$PartnerEvidence\.PreflightAnalysisResult'
+    -not $appText.Contains('$script:ResolveImportPartnerEvidenceCommand') -or
+    -not $appText.Contains('ResolveImportPartnerEvidenceCommand -Source $source') -or
+    -not $importWorkflowText.Contains('Invoke-JatImportPreflightExtraction -Html $JatHtml -SourceUrl $Url -ExternalCandidates $externalContentCandidateInputs') -or
+    -not $importWorkflowText.Contains('$preflightLinkedInData.PartnerUrlKey') -or
+    -not $importWorkflowText.Contains('-PreflightAnalysisResult $PartnerEvidence.PreflightAnalysisResult')
 ) {
     throw 'LinkedIn partner URL discovery must use the Engine extraction preflight before external-page lookup.'
 }
