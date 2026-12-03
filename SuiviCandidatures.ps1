@@ -82,6 +82,11 @@ if (
 ) {
     throw 'ImportWorkflow entry points are not available.'
 }
+$script:RecordMergerModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/RecordMerger.psm1') -Force -PassThru -ErrorAction Stop
+$script:InvokeRecordMergeCommand = $script:RecordMergerModule.ExportedCommands['Invoke-JatRecordMerge']
+if ($null -eq $script:InvokeRecordMergeCommand) {
+    throw 'RecordMerger entry point is not available.'
+}
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
 $script:InvokeAnalysisJobCommand = $script:AnalysisJobModule.ExportedCommands['Invoke-JatAnalysisJob']
 if ($null -eq $script:InvokeAnalysisJobCommand) {
@@ -3453,12 +3458,7 @@ function Show-ImportDialog {
                 }.GetNewClosure()
                 InvokeRecordMerge = {
                     param($Record, $AnalysisResult)
-                    $recordMergerPath = Join-Path $PSScriptRoot 'Core/RecordMerger.psm1'
-                    if (-not (Test-Path -LiteralPath $recordMergerPath -PathType Leaf)) {
-                        throw "RecordMerger module not found: $recordMergerPath"
-                    }
-                    Import-Module -Name $recordMergerPath -Force -ErrorAction Stop
-                    Invoke-JatRecordMerge -Record $Record -AnalysisResult $AnalysisResult
+                    & $script:InvokeRecordMergeCommand -Record $Record -AnalysisResult $AnalysisResult
                 }.GetNewClosure()
             }
 
