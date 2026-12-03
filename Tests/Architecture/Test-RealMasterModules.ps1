@@ -12,6 +12,7 @@ $script:Failures = [System.Collections.Generic.List[string]]::new()
 $engine = $null
 $planner = $null
 $manager = $null
+$analysisJobModule = $null
 
 function Assert-JatMasterTest {
     param([string]$Name, [scriptblock]$Test)
@@ -260,6 +261,7 @@ try {
     }
 }
 finally {
+    if ($null -ne $analysisJobModule) { Remove-Module -Name $analysisJobModule.Name -Force -ErrorAction SilentlyContinue }
     if ($null -ne $engine) { Remove-Module -Name $engine.Name -Force -ErrorAction SilentlyContinue }
     if ($null -ne $planner) { Remove-Module -Name $planner.Name -Force -ErrorAction SilentlyContinue }
     if ($null -ne $manager) { Remove-Module -Name $manager.Name -Force -ErrorAction SilentlyContinue }
