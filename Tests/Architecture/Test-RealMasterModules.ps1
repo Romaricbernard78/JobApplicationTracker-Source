@@ -324,6 +324,15 @@ try {
                 ApplyUrl = 'https://careers.example.com/jobs/123'
                 HtmlFilePath = 'Annonces_test/company_website/content-match.htm'
                 Html = $contentExternalHtml
+            },
+            @{
+                ApplicationId = 8
+                Company = 'Example Ltd'
+                JobTitle = 'Technicien support'
+                Location = 'Lyon'
+                ApplyUrl = 'https://careers.example.com/jobs/456'
+                HtmlFilePath = 'Annonces_test/company_website/content-match-2.htm'
+                Html = $contentExternalHtml
             }
         )
     }
@@ -337,13 +346,15 @@ try {
         if ($null -eq $association -or $association.Data.Decision -ne 'ContentMatchCandidates') {
             throw 'Master.Association did not return the content-candidate collection.'
         }
-        if (@($association.Data.ExternalContentCandidates).Count -ne 1) {
-            throw 'The ExternalSource child did not return exactly one candidate.'
+        if (@($association.Data.ExternalContentCandidates).Count -ne 2) {
+            throw 'The ExternalSource child did not return both matching candidates.'
         }
         $candidate = $association.Data.ExternalContentCandidates[0]
+        $secondCandidate = $association.Data.ExternalContentCandidates[1]
         if ($candidate.ApplicationId -ne 7 -or
             $candidate.MatchMethod -ne 'DescriptionContent' -or
-            $candidate.Decision -ne 'ContentMatchCandidate') {
+            $candidate.Decision -ne 'ContentMatchCandidate' -or
+            $secondCandidate.ApplicationId -ne 8) {
             throw 'The ExternalSource child candidate evidence was not preserved by Master.Association.'
         }
         if (-not $association.Data.RequiresManualConfirmation -or $association.Data.AutoAssociationAllowed) {
