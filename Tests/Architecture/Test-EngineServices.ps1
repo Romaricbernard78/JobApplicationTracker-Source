@@ -146,6 +146,25 @@ try {
             throw 'Chrome named pipe server is still running.'
         }
     }
+
+    $chromeModulePath = Join-Path $tempRoot 'Modules/Communication/Chrome/Chrome.psm1'
+    $chromeModule = Import-Module -Name $chromeModulePath -Force -PassThru
+    $chromeStartCommand = $chromeModule.ExportedCommands['Start-JatService']
+    & $chromeStartCommand -Context @{} | Out-Null
+    $sendEngineMessageCommand = $engine.ExportedCommands['Send-JatEngineChromeMessage']
+    $engineSendAcknowledgement = & $sendEngineMessageCommand -Message @{ action = 'activate' } -ProjectRoot $tempRoot
+    $engineSentRawMessage = [JatChromePipeTransport]::Dequeue()
+    $engineSentMessage = ConvertFrom-Json -InputObject $engineSentRawMessage -ErrorAction Stop
+    [JatChromePipeTransport]::Stop()
+
+    Assert-JatServiceTest -Name 'A secondary application instance sends activation through Engine' -Test {
+        if ($engineSendAcknowledgement -notmatch '"status":"queued"') {
+            throw 'Engine did not receive a queued acknowledgement from the Chrome service.'
+        }
+        if ($engineSentMessage.action -ne 'activate') {
+            throw 'Engine did not forward the activation request to the Chrome pipe.'
+        }
+    }
 }
 finally {
     if ($null -ne $engine) {
