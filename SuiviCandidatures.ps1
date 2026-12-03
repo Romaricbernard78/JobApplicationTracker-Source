@@ -60,6 +60,9 @@ if ($null -eq $script:StartEngineCommand -or $null -eq $script:SendChromeMessage
     throw 'Engine service entry points are not available.'
 }
 $script:ImportWorkflowModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/ImportWorkflow.psm1') -Force -PassThru -ErrorAction Stop
+$script:BuildImportTextPreviewCommand = $script:ImportWorkflowModule.ExportedCommands['New-JatImportTextPreview']
+$script:BuildImportFilePreviewCommand = $script:ImportWorkflowModule.ExportedCommands['New-JatImportFilePreview']
+$script:AnalyzeImportUrlPreviewCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportUrlPreview']
 $script:PrepareImportCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportPreparation']
 $script:SaveImportCaptureArchiveCommand = $script:ImportWorkflowModule.ExportedCommands['Save-JatImportCaptureArchive']
 $script:CreateImportRecordCommand = $script:ImportWorkflowModule.ExportedCommands['New-JatImportApplicationRecord']
@@ -71,7 +74,7 @@ $script:InvokeImportAnalysisCommand = $script:ImportWorkflowModule.ExportedComma
 $script:InvokeImportAssociationCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportAssociationWorkflow']
 $script:RemoveTemporaryCaptureFileCommand = $script:ImportWorkflowModule.ExportedCommands['Remove-JatTemporaryCaptureFile']
 $script:ResolveImportArchiveDestinationCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportArchiveDestinationPath']
-if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand -or $null -eq $script:ResolveImportPartnerEvidenceCommand -or $null -eq $script:InvokeImportPreflightExtractionCommand -or $null -eq $script:InvokeImportAnalysisCommand -or $null -eq $script:InvokeImportAssociationCommand -or $null -eq $script:RemoveTemporaryCaptureFileCommand -or $null -eq $script:ResolveImportArchiveDestinationCommand) {
+if ($null -eq $script:BuildImportTextPreviewCommand -or $null -eq $script:BuildImportFilePreviewCommand -or $null -eq $script:AnalyzeImportUrlPreviewCommand -or $null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand -or $null -eq $script:ResolveImportPartnerEvidenceCommand -or $null -eq $script:InvokeImportPreflightExtractionCommand -or $null -eq $script:InvokeImportAnalysisCommand -or $null -eq $script:InvokeImportAssociationCommand -or $null -eq $script:RemoveTemporaryCaptureFileCommand -or $null -eq $script:ResolveImportArchiveDestinationCommand) {
     throw 'ImportWorkflow entry points are not available.'
 }
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
@@ -3243,88 +3246,13 @@ function Show-ImportDialog {
         $tabs.SelectedIndex = 2
         $fileBox.Text = $FilePath
         try {
-            $previewHtml = [System.IO.File]::ReadAllText($FilePath, [System.Text.Encoding]::UTF8)
-            $previewHtml = Repair-Mojibake $previewHtml
-            $previewMeta = Get-SingleFileMetadata -Html $previewHtml
-            $previewUrl = [string]$previewMeta.Url
-            if (-not $previewUrl) { $previewUrl = Get-CanonicalUrlFromHtml $previewHtml }
-            $previewSource = if ($previewMeta.Url) { Get-SourceFromUrl $previewMeta.Url } elseif ($previewUrl) { Get-SourceFromUrl $previewUrl } else { '' }
-            $previewJob = Get-JobPostingFromHtml -Html $previewHtml -Url $previewUrl -Source $previewSource
-            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $previewJob
+            $preview = & $script:BuildImportFilePreviewCommand -FilePath $FilePath -Operations $importPreparationOperations
+            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $preview.Data
         } catch {
             & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $null -Placeholder "Preview unavailable: $($_.Exception.Message)"
         }
     }
 
-
-    $buildTextPreview = {
-        param($textValue, $urlValue)
-        $text = ([string]$textValue).Trim()
-        if (-not $text) { return $null }
-        $textSource = ''
-        if (-not [string]::IsNullOrWhiteSpace([string]$urlValue)) {
-            $textSource = Get-SourceFromUrl ([string]$urlValue).Trim()
-        }
-        return [pscustomobject]@{
-            Company = Get-CompanyFromText $text
-            JobTitle = Get-JobTitleFromText $text
-            Location = ''
-            Reference = ''
-            PublishedDate = ''
-            Source = $textSource
-        }
-    }.GetNewClosure()
-    & $script:ConnectGuiImportTextPreview -TextControl $pasteBox -UrlControl $pasteUrlBox -PreviewControl $previewBox -OnBuildPreview $buildTextPreview
-
-    $analyzeImportUrl = {
-        param($candidateUrl)
-        $uri = $null
-        if (-not [uri]::TryCreate([string]$candidateUrl, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -notin @('http','https')) {
-            throw 'Enter a valid HTTP or HTTPS URL.'
-        }
-        $response = Invoke-WebRequest -Uri ([string]$candidateUrl) -UseBasicParsing -TimeoutSec 25 -Headers @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36' }
-        $html = [string]$response.Content
-        $source = Get-SourceFromUrl ([string]$candidateUrl)
-        $job = Get-JobPostingFromHtml -Html $html -Url ([string]$candidateUrl) -Source $source
-        $script:ImportedData = $job
-        $script:ImportedUrl = [string]$candidateUrl
-        $script:ImportedHtml = $html
-        return $job
-    }.GetNewClosure()
-    & $script:ConnectGuiImportFetch -Button $fetchButton -UrlControl $urlBox -PreviewControl $previewBox -OnAnalyzeUrl $analyzeImportUrl
-
-    $previewSelectedImportFile = {
-        param($selectedPath)
-        try {
-            $previewHtml = [System.IO.File]::ReadAllText([string]$selectedPath, [System.Text.Encoding]::UTF8)
-            $previewHtml = Repair-Mojibake $previewHtml
-            if ([IO.Path]::GetExtension([string]$selectedPath).ToLowerInvariant() -in @('.html','.htm')) {
-                $previewMeta = Get-SingleFileMetadata -Html $previewHtml
-                $previewUrl = [string]$previewMeta.Url
-                if (-not $previewUrl) { $previewUrl = Get-CanonicalUrlFromHtml $previewHtml }
-                $previewSource = if ($previewMeta.Url) { Get-SourceFromUrl $previewMeta.Url } elseif ($previewUrl) { Get-SourceFromUrl $previewUrl } else { '' }
-                $previewJob = Get-JobPostingFromHtml -Html $previewHtml -Url $previewUrl -Source $previewSource
-                & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $previewJob
-            } else {
-                $textSource = ''
-                if ($fileUrlBox.Text.Trim()) { $textSource = Get-SourceFromUrl $fileUrlBox.Text.Trim() }
-                $textPreview = [pscustomobject]@{
-                    Company = Get-CompanyFromText $previewHtml
-                    JobTitle = Get-JobTitleFromText $previewHtml
-                    Location = ''
-                    Reference = ''
-                    PublishedDate = ''
-                    Source = $textSource
-                }
-                & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $textPreview
-            }
-        } catch {
-            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $null -Placeholder "Preview unavailable: $($_.Exception.Message)"
-        }
-    }.GetNewClosure()
-    & $script:ConnectGuiImportBrowse -Button $browseButton -Owner $dialog -FileControl $fileBox -InitialDirectory $script:SavedPagesPath -OnFileSelected $previewSelectedImportFile
-
-    & $script:ConnectGuiCancelButton -Button $cancelButton -Window $dialog
 
     $importPreparationOperations = @{
         GetJobTitleFromText = { param($Text) Get-JobTitleFromText $Text }.GetNewClosure()
@@ -3337,7 +3265,41 @@ function Show-ImportDialog {
             param($Html, $Url, $Source)
             Get-JobPostingFromHtml -Html $Html -Url $Url -Source $Source
         }.GetNewClosure()
+        FetchUrl = {
+            param($Url, $TimeoutSec, $Headers)
+            $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec $TimeoutSec -Headers $Headers
+            return [string]$response.Content
+        }.GetNewClosure()
     }
+
+    $buildTextPreview = {
+        param($textValue, $urlValue)
+        & $script:BuildImportTextPreviewCommand -Text ([string]$textValue) -Url ([string]$urlValue) -Operations $importPreparationOperations
+    }.GetNewClosure()
+    & $script:ConnectGuiImportTextPreview -TextControl $pasteBox -UrlControl $pasteUrlBox -PreviewControl $previewBox -OnBuildPreview $buildTextPreview
+
+    $analyzeImportUrl = {
+        param($candidateUrl)
+        $preview = & $script:AnalyzeImportUrlPreviewCommand -Url ([string]$candidateUrl) -Operations $importPreparationOperations
+        $script:ImportedData = $preview.Data
+        $script:ImportedUrl = [string]$preview.Url
+        $script:ImportedHtml = [string]$preview.Html
+        return $preview.Data
+    }.GetNewClosure()
+    & $script:ConnectGuiImportFetch -Button $fetchButton -UrlControl $urlBox -PreviewControl $previewBox -OnAnalyzeUrl $analyzeImportUrl
+
+    $previewSelectedImportFile = {
+        param($selectedPath)
+        try {
+            $preview = & $script:BuildImportFilePreviewCommand -FilePath ([string]$selectedPath) -FileUrl ([string]$fileUrlBox.Text) -Operations $importPreparationOperations
+            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $preview.Data
+        } catch {
+            & $script:SetGuiImportPreview -PreviewControl $previewBox -Data $null -Placeholder "Preview unavailable: $($_.Exception.Message)"
+        }
+    }.GetNewClosure()
+    & $script:ConnectGuiImportBrowse -Button $browseButton -Owner $dialog -FileControl $fileBox -InitialDirectory $script:SavedPagesPath -OnFileSelected $previewSelectedImportFile
+
+    & $script:ConnectGuiCancelButton -Button $cancelButton -Window $dialog
 
     $saveImportAction = {
         param($formData)
