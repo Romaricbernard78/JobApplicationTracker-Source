@@ -344,6 +344,69 @@ try {
         }
     }
 
+    Assert-JatImportWorkflow 'LinkedIn preflight extraction obtains partner URL through Master.Extraction' {
+        $state = [PSCustomObject]@{ Parameters = $null }
+        $analysisResult = [PSCustomObject]@{
+            Success = $true
+            RequiresLegacyFallback = $true
+            Error = $null
+            Diagnostics = @()
+            Results = @()
+        }
+        $operations = @{
+            InvokeEngineAnalysis = {
+                param($Parameters)
+                $state.Parameters = $Parameters
+                $analysisResult
+            }.GetNewClosure()
+            GetAnalysisModuleResult = {
+                param($AnalysisResult, $ModuleId)
+                if ($ModuleId -eq 'Extraction.LinkedIn') {
+                    return [PSCustomObject]@{
+                        Data = [PSCustomObject]@{
+                            PartnerUrl = 'https://careers.example.com/jobs/123'
+                            PartnerUrlKey = 'careers.example.com/jobs/123'
+                            PartnerHost = 'careers.example.com'
+                            LinkedInUrl = 'https://www.linkedin.com/jobs/view/123'
+                        }
+                    }
+                }
+                return $null
+            }
+        }
+        $result = Invoke-JatImportPreflightExtraction -Html '<html>LinkedIn capture</html>' -SourceUrl 'https://www.linkedin.com/jobs/view/123' -ProjectRoot $sourceRoot -Operations $operations
+        if ($result.LinkedInData.PartnerUrlKey -ne 'careers.example.com/jobs/123' -or
+            $state.Parameters.Html -ne '<html>LinkedIn capture</html>' -or
+            $state.Parameters.ExternalHtml) {
+            throw 'LinkedIn partner URL was not obtained through the Engine extraction preflight.'
+        }
+    }
+
+    Assert-JatImportWorkflow 'Import analysis reuses preflight result when no secondary capture is available' {
+        $preflightResult = [PSCustomObject]@{
+            Success = $true
+            RequiresLegacyFallback = $false
+            Error = $null
+            Diagnostics = @()
+            Results = @()
+        }
+        $state = [PSCustomObject]@{ EngineCalled = $false; MergeCalled = $false }
+        $record = [PSCustomObject]@{ Company = 'Legacy company'; JobTitle = 'Job' }
+        $operations = @{
+            InvokeEngineAnalysis = { param($Parameters) $state.EngineCalled = $true; throw 'Engine should not be called again.' }.GetNewClosure()
+            GetAnalysisModuleResult = { param($AnalysisResult, $ModuleId) $null }
+            InvokeRecordMerge = {
+                param($Record, $AnalysisResult)
+                $state.MergeCalled = $true
+                [PSCustomObject]@{ Record = $Record; Applied = $false; UpdatedFields = @(); IgnoredFields = @(); Diagnostics = @() }
+            }.GetNewClosure()
+        }
+        $result = Invoke-JatImportAnalysis -Html '<html>primary</html>' -PreflightAnalysisResult $preflightResult -ProjectRoot $sourceRoot -Record $record -Operations $operations
+        if ($state.EngineCalled -or -not $state.MergeCalled -or $result.AnalysisResult -ne $preflightResult) {
+            throw 'Import analysis reran Engine instead of reusing the preflight result.'
+        }
+    }
+
     Assert-JatImportWorkflow 'Modular analysis forwards primary and secondary capture context to Engine' {
         $originalRecord = [PSCustomObject]@{ Company = ''; JobTitle = 'Systems Administrator' }
         $analysisResult = [PSCustomObject]@{
