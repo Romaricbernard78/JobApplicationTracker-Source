@@ -1087,6 +1087,7 @@ function Resolve-JatImportAnalysisContext {
         [Parameter()][AllowNull()][object]$ExistingExternalApplication,
         [Parameter()][AllowNull()][object]$LinkedInExternalEvidence,
         [Parameter()][AllowNull()][object]$PendingLinkedInEvidence,
+        [Parameter()][object[]]$PreflightContentCandidates = @(),
         [Parameter(Mandatory)][hashtable]$Operations
     )
 
@@ -1154,9 +1155,7 @@ function Resolve-JatImportAnalysisContext {
         -not [string]::IsNullOrWhiteSpace($Html)
     ) {
         try {
-            $linkedInContentCandidates = @(
-                Invoke-JatImportOperation -Operations $Operations -Name 'FindExternalLinkedInContentCandidates' -Arguments @{ LinkedInHtml = $Html }
-            )
+            $linkedInContentCandidates = @($PreflightContentCandidates)
 
             if ($linkedInContentCandidates.Count -gt 0) {
                 Write-Host ("[JAT DEBUG] External application content candidates found: {0}" -f $linkedInContentCandidates.Count)
