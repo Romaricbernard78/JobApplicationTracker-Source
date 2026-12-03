@@ -98,7 +98,7 @@ Interface.GUI owns the WPF presentation and window lifecycle in Modules/Interfac
 - status, manual-entry and edit-application dialog presentation and interaction;
 - LinkedIn association confirmation, including the location-coherence warning;
 - archived HTML opening and user-facing message boxes;
-- import-dialog preview rendering, URL-fetch/browse/text-preview/cancel/save event subscriptions, and modal display lifecycle;
+- import-dialog control lookup, form-value collection, preview rendering, URL-fetch/browse/text-preview/cancel/save event subscriptions, owner assignment, modal display and close lifecycle;
 - the WPF DispatcherTimer that pumps Engine-delivered Chrome requests and activates the main window.
 
 SuiviCandidatures.ps1 remains the application host and dependency-wiring boundary. It supplies callbacks for SQLite reads/writes, source-specific evidence lookup, archive-path resolution, Engine requests and user-facing confirmations. Core/ImportWorkflow.psm1 now owns the reusable import use-case orchestration rather than leaving the full workflow inside the GUI event handler.
@@ -113,7 +113,7 @@ The import workflow module currently owns:
 - modular Engine analysis and validated record merging, while preserving legacy fallback;
 - manual LinkedIn and France Travail association workflows, including application creation/enrichment and pending-evidence linking.
 
-The host still supplies the concrete operations that depend on the running application (SQLite, file archive path resolution, extraction helpers and GUI confirmation callbacks). Interface.GUI remains presentation-only: it does not access SQLite, select business modules or call business children directly.
+The host receives plain import form data from Interface.GUI and supplies the concrete operations that depend on the running application (SQLite, file archive path resolution, extraction helpers and GUI confirmation callbacks). Interface.GUI remains presentation-only: it does not access SQLite, select business modules or call business children directly.
 
 The Chrome request pump checks both the host processing gate and the GUI's modal-dialog depth before dequeuing. A capture is not processed while any modal GUI dialog is active, preventing a second import from appearing over another user interaction. On shutdown, the host first freezes Chrome ingress, then snapshots pending capture paths; temporary-file cleanup preserves files that were still queued.
 
