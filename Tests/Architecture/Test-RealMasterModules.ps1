@@ -158,7 +158,7 @@ try {
 
     $externalHtml = @'
 <html>
-<head><title>Offre REEL</title></head>
+<head><title>Offre REEL</title><meta name="jat-partner-source" content="intervieweb"></head>
 <body><h1>Technicien Support N2</h1></body>
 </html>
 '@
@@ -240,6 +240,22 @@ try {
     Assert-JatMasterTest -Name 'The isolated runspace is released after real module execution' -Test {
         if (-not $analysis.RunspaceReleased) {
             throw 'Runspace was not released.'
+        }
+    }
+
+    $analysisJobModule = Import-Module -Name (Join-Path $corePath 'AnalysisJob.psm1') -Force -PassThru
+    $invokeAnalysisJobCommand = $analysisJobModule.ExportedCommands['Invoke-JatAnalysisJob']
+    $analysisJobResult = & $invokeAnalysisJobCommand -Html $linkedinHtml -SourcePath 'Annonces_test/linkedin/linkedin-capture.htm' -SourceUrl 'https://www.linkedin.com/jobs/view/4490746598/' -ExternalHtml $externalHtml -ExternalSourcePath 'Annonces_test/company_website/reel-capture.htm' -ExternalSourceUrl 'https://inrecruitingfr.intervieweb.it/reel/jobs/44574408/fr' -ProjectRoot $tempRoot
+
+    Assert-JatMasterTest -Name 'AnalysisJob calls Engine without force-reloading its active service module' -Test {
+        if (-not $analysisJobResult.Success) {
+            throw ('AnalysisJob failed: ' + $analysisJobResult.Error)
+        }
+        if (@($analysisJobResult.Results).Count -ne 2) {
+            throw 'AnalysisJob did not return the two master results.'
+        }
+        if (-not $analysisJobResult.RequiresLegacyFallback) {
+            throw 'The LinkedIn child fallback was not preserved through AnalysisJob.'
         }
     }
 }
