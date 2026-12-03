@@ -59,9 +59,6 @@ if ($guiText -notmatch 'function Connect-JatImportFetchButton' -or $guiText -not
 if ($appText -match '\$updatePreview' -or $appText -match '\$previewBox\.Text') {
     throw 'The application host must not format or write import preview content directly.'
 }
-if ($appText -match '\$updatePreview') {
-    throw 'The application host must not format import preview content directly.'
-}
 if ($guiText -notmatch 'function Show-JatLinkedInAssociationConfirmation' -or $guiText -notmatch 'ShowLinkedInAssociationConfirmation = \$showLinkedInAssociation' -or $appText -notmatch '\$script:ShowGuiLinkedInAssociationConfirmation') {
     throw 'LinkedIn association confirmation presentation is not delegated to Interface.GUI.'
 }
