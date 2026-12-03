@@ -510,6 +510,36 @@ function Show-JatEditApplicationDialog {
     $null = $dialog.ShowDialog()
 }
 
+
+function Open-JatArchivedHtml {
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][string]$Path,
+        [Parameter()][string]$SourceLabel = 'source'
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        [System.Windows.MessageBox]::Show(
+            "No archived HTML capture is available for $SourceLabel.",
+            'Saved posting unavailable',
+            'OK',
+            'Information'
+        ) | Out-Null
+        return
+    }
+
+    try {
+        Start-Process -FilePath $Path -ErrorAction Stop
+    } catch {
+        [System.Windows.MessageBox]::Show(
+            "Unable to open the archived HTML file:`n$Path`n`n$($_.Exception.Message)",
+            'Unable to open posting',
+            'OK',
+            'Warning'
+        ) | Out-Null
+    }
+}
+
 function Start-JatService {
     [CmdletBinding()]
     param([Parameter()][hashtable]$Context = @{})
@@ -544,6 +574,7 @@ function Start-JatService {
     $showStatusDialogCommand = Get-Command -Name 'Show-JatStatusDialog' -CommandType Function -ErrorAction Stop
     $showManualEntryDialogCommand = Get-Command -Name 'Show-JatManualEntryDialog' -CommandType Function -ErrorAction Stop
     $showEditApplicationDialogCommand = Get-Command -Name 'Show-JatEditApplicationDialog' -CommandType Function -ErrorAction Stop
+    $openArchivedHtmlCommand = Get-Command -Name 'Open-JatArchivedHtml' -CommandType Function -ErrorAction Stop
     $connectMainWindow = {
         param([System.Windows.Window]$Window, [hashtable]$Handlers)
         & $connectMainWindowCommand -Window $Window -Handlers $Handlers
@@ -564,6 +595,11 @@ function Start-JatService {
         & $showEditApplicationDialogCommand -Owner $Owner -Application $Application -OnSave $OnSave
     }.GetNewClosure()
 
+    $openArchivedHtml = {
+        param([AllowNull()][string]$Path, [string]$SourceLabel = 'source')
+        & $openArchivedHtmlCommand -Path $Path -SourceLabel $SourceLabel
+    }.GetNewClosure()
+
     $guiContext = @{
         ReceiveChromeRequest = $receiveChromeRequest
         SubmitEngineRequest = $submitEngineRequest
@@ -573,6 +609,7 @@ function Start-JatService {
         ShowStatusDialog = $showStatusDialog
         ShowManualEntryDialog = $showManualEntryDialog
         ShowEditApplicationDialog = $showEditApplicationDialog
+        OpenArchivedHtml = $openArchivedHtml
         PipeName = [string]$Context['PipeName']
         ProjectRoot = [string]$Context['ProjectRoot']
     }
@@ -730,5 +767,6 @@ Export-ModuleMember -Function @(
     'Connect-JatMainWindow',
     'Show-JatStatusDialog',
     'Show-JatManualEntryDialog',
-    'Show-JatEditApplicationDialog'
+    'Show-JatEditApplicationDialog',
+    'Open-JatArchivedHtml'
 )
