@@ -66,6 +66,10 @@ if (
     $appText -notmatch 'ProductionDbPath -PathType Leaf' -or
     $appText -notmatch '\$script:SavedPostingsPath = \$script:ProductionSavedPostingsPath' -or
     $appText -notmatch '\$script:SavedPostingsPath = \$script:TestSavedPostingsPath' -or
+    $appText -notmatch '\$script:ProductionExportPath = Join-Path \$script:AppRoot ''Exports\\Production''' -or
+    $appText -notmatch '\$script:TestExportPath = Join-Path \$script:AppRoot ''Exports\\Test''' -or
+    $appText -notmatch '\$script:ExportPath = \$script:ProductionExportPath' -or
+    $appText -notmatch '\$script:ExportPath = \$script:TestExportPath' -or
     $appText -notmatch 'Load-AppConfig\s+Initialize-Database'
 ) {
     throw 'Environment selection must validate fixed TEST/PROD database and archive paths before database initialization.'
