@@ -219,7 +219,8 @@ function Save-JatImportCaptureArchive {
             throw "An archive file with the same name already exists but has different content: $archivePath. The source file was not moved. Rename or archive the existing file manually, then retry."
         }
 
-        Remove-Item -LiteralPath $sourcePath -Force -ErrorAction Stop
+        # Reuse the existing archive, but preserve the user's selected source file.
+        # Temporary Chrome captures are cleaned separately after ingress has been frozen.
         return $archivePath
     }
 
