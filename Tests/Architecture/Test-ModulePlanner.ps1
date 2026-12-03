@@ -37,7 +37,7 @@ $registry = @{
             Role = 'Master'
             Path = 'Modules/Master/Extraction/Extraction.psm1'
             Enabled = $true
-            Priority = 10
+            Priority = 90
             Dependencies = @()
             ChildModules = @('Extraction.LinkedIn')
         },
@@ -48,7 +48,7 @@ $registry = @{
             ParentId = 'Master.Extraction'
             Path = 'Modules/Extraction/LinkedIn/LinkedIn.psm1'
             Enabled = $true
-            Priority = 10
+            Priority = 90
             Dependencies = @()
         },
         @{
@@ -57,8 +57,8 @@ $registry = @{
             Role = 'Master'
             Path = 'Modules/Master/Association/Association.psm1'
             Enabled = $true
-            Priority = 20
-            Dependencies = @()
+            Priority = 1
+            Dependencies = @('Master.Extraction')
             ChildModules = @('Association.ExternalSource', 'Association.intervieweb')
         },
         @{
@@ -68,7 +68,7 @@ $registry = @{
             ParentId = 'Master.Association'
             Path = 'Modules/Association/ExternalSource.psm1'
             Enabled = $true
-            Priority = 50
+            Priority = 1
             Dependencies = @()
         },
         @{
@@ -78,7 +78,7 @@ $registry = @{
             ParentId = 'Master.Association'
             Path = 'Modules/Association/Intervieweb.psm1'
             Enabled = $true
-            Priority = 40
+            Priority = 2
             Dependencies = @('Association.ExternalSource')
         }
     )
@@ -101,6 +101,14 @@ Assert-JatPlannerTest -Name 'Le plan schema 2 expose les maîtres et non les enf
     $plannedIds = @($script:Plan.ModuleIds)
     if ($plannedIds -contains 'Extraction.LinkedIn') {
         throw 'Child module exposed directly to Engine.'
+    }
+}
+
+Assert-JatPlannerTest -Name 'Les dépendances entre maîtres priment sur les priorités' -Test {
+    $extractionIndex = [array]::IndexOf(@($script:Plan.ModuleIds), 'Master.Extraction')
+    $associationIndex = [array]::IndexOf(@($script:Plan.ModuleIds), 'Master.Association')
+    if ($extractionIndex -lt 0 -or $associationIndex -lt 0 -or $extractionIndex -ge $associationIndex) {
+        throw 'Master.Extraction must execute before its dependent Master.Association.'
     }
 }
 
