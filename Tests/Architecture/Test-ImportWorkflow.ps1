@@ -599,6 +599,35 @@ try {
         }
     }
 
+    Assert-JatImportWorkflow 'Temporary capture cleanup deletes only HTML files inside the capture root' {
+        $captureRoot = Join-Path $tempRoot 'downloads'
+        $archiveRoot = Join-Path $tempRoot 'archives'
+        New-Item -ItemType Directory -Path $captureRoot -Force | Out-Null
+        New-Item -ItemType Directory -Path $archiveRoot -Force | Out-Null
+
+        $temporaryHtml = Join-Path $captureRoot 'temporary.htm'
+        $outsideHtml = Join-Path $tempRoot 'outside.htm'
+        $archivedHtml = Join-Path $archiveRoot 'archived.htm'
+        $temporaryText = Join-Path $captureRoot 'notes.txt'
+        [System.IO.File]::WriteAllText($temporaryHtml, '<html>temporary</html>')
+        [System.IO.File]::WriteAllText($outsideHtml, '<html>outside</html>')
+        [System.IO.File]::WriteAllText($archivedHtml, '<html>archive</html>')
+        [System.IO.File]::WriteAllText($temporaryText, 'not html')
+
+        $removed = Remove-JatTemporaryCaptureFile -Path $temporaryHtml -CaptureRoot $captureRoot -ArchiveRoot $archiveRoot
+        $outsideRemoved = Remove-JatTemporaryCaptureFile -Path $outsideHtml -CaptureRoot $captureRoot -ArchiveRoot $archiveRoot
+        $archiveRemoved = Remove-JatTemporaryCaptureFile -Path $archivedHtml -CaptureRoot $tempRoot -ArchiveRoot $archiveRoot
+        $textRemoved = Remove-JatTemporaryCaptureFile -Path $temporaryText -CaptureRoot $captureRoot -ArchiveRoot $archiveRoot
+
+        if (-not $removed -or
+            (Test-Path -LiteralPath $temporaryHtml) -or
+            $outsideRemoved -or -not (Test-Path -LiteralPath $outsideHtml) -or
+            $archiveRemoved -or -not (Test-Path -LiteralPath $archivedHtml) -or
+            $textRemoved -or -not (Test-Path -LiteralPath $temporaryText)) {
+            throw 'Temporary capture cleanup deleted a protected file or failed to remove a dedicated HTML capture.'
+        }
+    }
+
     Assert-JatImportWorkflow 'Invalid non-HTTP URL is rejected' {
         $thrown = $false
         try {
