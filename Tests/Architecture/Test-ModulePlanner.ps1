@@ -95,12 +95,12 @@ $script:Plan = $null
 Assert-JatPlannerTest -Name 'Le plan schema 2 expose les maîtres et non les enfants à l’Engine' -Test {
     $script:Plan = Get-JatModulePlan -Metadata $metadata -Registry $registry -HasExternalSource $true
     if ($script:Plan.RequiresLegacyFallback) { throw 'Fallback inattendu.' }
-    if (@($script:Plan.Modules).Count -ne 2) { throw "2 maîtres attendus, $(@($script:Plan.Modules).Count) reçus." }
+    if (@($script:Plan.Modules).Count -ne 2) { throw ('Expected 2 masters, received ' + @($script:Plan.Modules).Count) }
     if (@($script:Plan.ModuleIds) -notcontains 'Master.Extraction') { throw 'Master.Extraction absent du plan.' }
     if (@($script:Plan.ModuleIds) -notcontains 'Master.Association') { throw 'Master.Association absent du plan.' }
     $plannedIds = @($script:Plan.ModuleIds)
     if ($plannedIds -contains 'Extraction.LinkedIn') {
-        throw "Un enfant est directement exposé à l'Engine."
+        throw 'Child module exposed directly to Engine.'
     }
 }
 
