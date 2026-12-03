@@ -72,6 +72,15 @@ if (
     throw 'Chrome capture queue must remain paused while any GUI modal dialog is open, including nested confirmation dialogs.'
 }
 if (
+    $appText -notmatch 'function Remove-TemporaryCaptureFile' -or
+    $appText -notmatch '\$candidatePath\.StartsWith\(\$captureRoot' -or
+    $appText -notmatch '\$script:SavedPagesPath' -or
+    $appText -match '\$archiveRoot = \[System\.IO\.Path\]::GetFullPath\(\$script:SavedPostingsPath\)[\s\S]{0,250}Remove-Item -LiteralPath \$candidatePath'
+) {
+    throw 'Duplicate handling must never delete arbitrary files outside the dedicated capture folder.'
+}
+
+if (
     $appText -notmatch '\$script:GetPendingChromeCapturePaths\s*=\s*\$GetPendingChromeCapturePaths' -or
     $appText -notmatch '-GetPendingChromeCapturePaths \$GuiContext\.GetPendingChromeCapturePaths' -or
     $appText -notmatch '\$script:GetPendingChromeCapturePaths -is \[scriptblock\]' -or
