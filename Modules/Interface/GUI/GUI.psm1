@@ -911,6 +911,13 @@ function Show-JatModalDialog {
     }
 }
 
+
+function Show-JatMainWindow {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Windows.Window]$Window)
+    return $Window.ShowDialog()
+}
+
 function Start-JatService {
     [CmdletBinding()]
     param([Parameter()][hashtable]$Context = @{})
@@ -954,6 +961,7 @@ function Start-JatService {
     $connectCancelButtonCommand = Get-Command -Name 'Connect-JatDialogCancelButton' -CommandType Function -ErrorAction Stop
     $connectImportSaveCommand = Get-Command -Name 'Connect-JatImportSaveButton' -CommandType Function -ErrorAction Stop
     $showModalDialogCommand = Get-Command -Name 'Show-JatModalDialog' -CommandType Function -ErrorAction Stop
+    $showMainWindowCommand = Get-Command -Name 'Show-JatMainWindow' -CommandType Function -ErrorAction Stop
     $connectMainWindow = {
         param([System.Windows.Window]$Window, [hashtable]$Handlers)
         & $connectMainWindowCommand -Window $Window -Handlers $Handlers
@@ -1013,6 +1021,10 @@ function Start-JatService {
         param($Window, $OnOpening, $OnClosed)
         & $showModalDialogCommand -Window $Window -OnOpening $OnOpening -OnClosed $OnClosed
     }.GetNewClosure()
+    $showMainWindow = {
+        param($Window)
+        & $showMainWindowCommand -Window $Window
+    }.GetNewClosure()
 
     $guiContext = @{
         ReceiveChromeRequest = $receiveChromeRequest
@@ -1032,6 +1044,7 @@ function Start-JatService {
         ConnectCancelButton = $connectCancelButton
         ConnectImportSave = $connectImportSave
         ShowModalDialog = $showModalDialog
+        ShowMainWindow = $showMainWindow
         PipeName = [string]$Context['PipeName']
         ProjectRoot = [string]$Context['ProjectRoot']
     }
@@ -1198,5 +1211,6 @@ Export-ModuleMember -Function @(
     'Connect-JatImportBrowseButton',
     'Connect-JatDialogCancelButton',
     'Connect-JatImportSaveButton',
-    'Show-JatModalDialog'
+    'Show-JatModalDialog',
+    'Show-JatMainWindow'
 )
