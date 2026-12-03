@@ -753,6 +753,36 @@ If you decline, the LinkedIn evidence will remain pending and separate.
     return [bool]$associationDialog.ShowDialog()
 }
 
+
+function Set-JatImportPreview {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Windows.Controls.TextBox]$PreviewControl,
+        [Parameter()][AllowNull()][object]$Data,
+        [Parameter()][string]$Placeholder = 'No extraction available yet.'
+    )
+
+    if (-not $Data) {
+        $PreviewControl.Text = $Placeholder
+        return
+    }
+
+    $PreviewControl.Text = @(
+        "Company: $($Data.Company)",
+        "Job title: $($Data.JobTitle)",
+        "Location: $($Data.Location)",
+        "Reference: $($Data.Reference)",
+        "Published date: $($Data.PublishedDate)",
+        "Source: $($Data.Source)",
+        "LinkedInUrl: $($Data.LinkedInUrl)",
+        "ApplyUrl: $($Data.ApplyUrl)",
+        "PartnerUrl: $($Data.PartnerUrl)",
+        "PartnerUrlKey: $($Data.PartnerUrlKey)",
+        "Partner host: $($Data.PartnerHost)",
+        "Extraction warning: $($Data.ExtractionWarning)"
+    ) -join [Environment]::NewLine
+}
+
 function Start-JatService {
     [CmdletBinding()]
     param([Parameter()][hashtable]$Context = @{})
@@ -789,6 +819,7 @@ function Start-JatService {
     $showEditApplicationDialogCommand = Get-Command -Name 'Show-JatEditApplicationDialog' -CommandType Function -ErrorAction Stop
     $openArchivedHtmlCommand = Get-Command -Name 'Open-JatArchivedHtml' -CommandType Function -ErrorAction Stop
     $showLinkedInAssociationCommand = Get-Command -Name 'Show-JatLinkedInAssociationConfirmation' -CommandType Function -ErrorAction Stop
+    $setImportPreviewCommand = Get-Command -Name 'Set-JatImportPreview' -CommandType Function -ErrorAction Stop
     $connectMainWindow = {
         param([System.Windows.Window]$Window, [hashtable]$Handlers)
         & $connectMainWindowCommand -Window $Window -Handlers $Handlers
@@ -819,6 +850,11 @@ function Start-JatService {
         & $showLinkedInAssociationCommand @Parameters
     }.GetNewClosure()
 
+    $setImportPreview = {
+        param([System.Windows.Controls.TextBox]$PreviewControl, [AllowNull()][object]$Data, [string]$Placeholder = 'No extraction available yet.')
+        & $setImportPreviewCommand -PreviewControl $PreviewControl -Data $Data -Placeholder $Placeholder
+    }.GetNewClosure()
+
     $guiContext = @{
         ReceiveChromeRequest = $receiveChromeRequest
         SubmitEngineRequest = $submitEngineRequest
@@ -830,6 +866,7 @@ function Start-JatService {
         ShowEditApplicationDialog = $showEditApplicationDialog
         OpenArchivedHtml = $openArchivedHtml
         ShowLinkedInAssociationConfirmation = $showLinkedInAssociation
+        SetImportPreview = $setImportPreview
         PipeName = [string]$Context['PipeName']
         ProjectRoot = [string]$Context['ProjectRoot']
     }
@@ -989,5 +1026,6 @@ Export-ModuleMember -Function @(
     'Show-JatManualEntryDialog',
     'Show-JatEditApplicationDialog',
     'Open-JatArchivedHtml',
-    'Show-JatLinkedInAssociationConfirmation'
+    'Show-JatLinkedInAssociationConfirmation',
+    'Set-JatImportPreview'
 )
