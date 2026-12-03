@@ -283,6 +283,100 @@ finally {
     Remove-Item -LiteralPath $undeclaredChildPath -Force -ErrorAction SilentlyContinue
 }
 
+$crossParentDependencyRegistry = @{
+    SchemaVersion = 2
+    Modules = @(
+        @{
+            Id = 'Master.One'
+            Type = 'Master'
+            Role = 'Master'
+            Path = 'Modules/Master.One.psm1'
+            Enabled = $true
+            Priority = 1
+            Dependencies = @()
+            ChildModules = @('Child.One', 'Child.Two')
+        },
+        @{
+            Id = 'Master.Two'
+            Type = 'Master'
+            Role = 'Master'
+            Path = 'Modules/Master.Two.psm1'
+            Enabled = $true
+            Priority = 2
+            Dependencies = @()
+            ChildModules = @()
+        },
+        @{
+            Id = 'Child.One'
+            Type = 'Extraction'
+            Role = 'Child'
+            ParentId = 'Master.One'
+            Path = 'Modules/Child.One.psm1'
+            Enabled = $true
+            Priority = 1
+            Dependencies = @('Child.Two')
+        },
+        @{
+            Id = 'Child.Two'
+            Type = 'Extraction'
+            Role = 'Child'
+            ParentId = 'Master.Two'
+            Path = 'Modules/Child.Two.psm1'
+            Enabled = $true
+            Priority = 1
+            Dependencies = @()
+        }
+    )
+}
+$crossParentDependencyPath = New-JatTemporaryRegistry -Registry $crossParentDependencyRegistry
+try {
+    Assert-JatTest -Name 'Une dépendance enfant vers un autre maître est refusée' -Test {
+        Assert-JatThrows -ExpectedMessage 'appartient à un autre maître' -Test {
+            Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $crossParentDependencyPath | Out-Null
+        }
+    }
+}
+finally {
+    Remove-Item -LiteralPath $crossParentDependencyPath -Force -ErrorAction SilentlyContinue
+}
+
+$masterChildDependencyRegistry = @{
+    SchemaVersion = 2
+    Modules = @(
+        @{
+            Id = 'Master.Invalid'
+            Type = 'Master'
+            Role = 'Master'
+            Path = 'Modules/Master.Invalid.psm1'
+            Enabled = $true
+            Priority = 1
+            Dependencies = @('Child.Invalid')
+            ChildModules = @('Child.Invalid')
+        },
+        @{
+            Id = 'Child.Invalid'
+            Type = 'Extraction'
+            Role = 'Child'
+            ParentId = 'Master.Invalid'
+            Path = 'Modules/Child.Invalid.psm1'
+            Enabled = $true
+            Priority = 1
+            Dependencies = @()
+        }
+    )
+}
+$masterChildDependencyPath = New-JatTemporaryRegistry -Registry $masterChildDependencyRegistry
+try {
+    Assert-JatTest -Name 'Un maître ne peut pas dépendre directement de son enfant' -Test {
+        Assert-JatThrows -ExpectedMessage 'doit dépendre d''un autre maître' -Test {
+            Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $masterChildDependencyPath | Out-Null
+        }
+    }
+}
+finally {
+    Remove-Item -LiteralPath $masterChildDependencyPath -Force -ErrorAction SilentlyContinue
+}
+
 Write-Host ''
 Write-Host "Résultat : $script:Passed réussi(s), $script:Failed échec(s)." -ForegroundColor Cyan
 
