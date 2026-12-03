@@ -1088,15 +1088,16 @@ function Invoke-JatImportPreflightExtraction {
             }
         }
 
-        $analysisResult = Invoke-JatImportOperation -Operations $Operations -Name 'InvokeEngineAnalysis' -Arguments @{ Parameters = $parameters }
-        $linkedinResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
-            AnalysisResult = $analysisResult
-            ModuleId = 'Extraction.LinkedIn'
+        $invokeEngineAnalysisOperation = $Operations['InvokeEngineAnalysis']
+        $getAnalysisModuleResultOperation = $Operations['GetAnalysisModuleResult']
+        if ($invokeEngineAnalysisOperation -isnot [scriptblock] -or
+            $getAnalysisModuleResultOperation -isnot [scriptblock]) {
+            throw 'LinkedIn preflight requires Engine analysis and module-result operations.'
         }
-        $associationMasterResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
-            AnalysisResult = $analysisResult
-            ModuleId = 'Master.Association'
-        }
+
+        $analysisResult = & $invokeEngineAnalysisOperation -Parameters $parameters
+        $linkedinResult = & $getAnalysisModuleResultOperation -AnalysisResult $analysisResult -ModuleId 'Extraction.LinkedIn'
+        $associationMasterResult = & $getAnalysisModuleResultOperation -AnalysisResult $analysisResult -ModuleId 'Master.Association'
         $contentCandidates = @()
         if ($null -ne $associationMasterResult -and $null -ne $associationMasterResult.Data) {
             $contentCandidates = @($associationMasterResult.Data.ExternalContentCandidates)
