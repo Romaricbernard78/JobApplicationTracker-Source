@@ -57,6 +57,16 @@ if (
     throw 'LinkedIn partner URL discovery must use the Engine extraction preflight before external-page lookup.'
 }
 if (
+    $appText -notmatch 'function Get-ExternalLinkedInContentCandidateInputs' -or
+    $appText -notmatch 'Get-ExternalLinkedInContentCandidateInputs\)' -or
+    $appText -notmatch '-ExternalCandidates \$externalContentCandidateInputs' -or
+    $appText -notmatch '-PreflightContentCandidates \$preflightContentCandidates' -or
+    $importWorkflowText -notmatch 'ModuleId = ''Master\.Association''' -or
+    $importWorkflowText -notmatch 'ContentMatchCandidates'
+) {
+    throw 'Content comparison inputs and results must flow through the Engine and Master.Association, not be compared in the application host.'
+}
+if (
     $importWorkflowText -notmatch 'function Invoke-JatImportAnalysis' -or
     $appText -notmatch "Invoke-JatImportAnalysis" -or
     $appText -notmatch '\$script:InvokeImportAnalysisCommand' -or
