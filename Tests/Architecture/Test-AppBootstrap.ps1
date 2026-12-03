@@ -59,6 +59,18 @@ if ($appText -match '\[System\.Windows\.MessageBox\]::Show' -and ([regex]::Match
 if ($guiText -notmatch 'function Start-JatChromeRequestPump' -or $guiText -notmatch 'function Stop-JatChromeRequestPump' -or $guiText -notmatch 'StartChromeRequestPump = \$startChromePump' -or $appText -notmatch '\$script:StartGuiChromeRequestPump' -or $appText -match 'Windows\.Threading\.DispatcherTimer') {
     throw 'Chrome request-pump WPF lifecycle is not delegated to Interface.GUI.'
 }
+if (
+    $guiText -notmatch '\$script:JatGuiModalDepth\s*=\s*0' -or
+    $guiText -notmatch 'function Enter-JatGuiModalScope' -or
+    $guiText -notmatch 'function Exit-JatGuiModalScope' -or
+    $guiText -notmatch 'if \(\$script:JatGuiModalDepth -gt 0\) \{ return \}' -or
+    $guiText -notmatch 'Enter-JatGuiModalScope[\s\S]*?\$window\.ShowDialog\(\)[\s\S]*?Exit-JatGuiModalScope' -or
+    $guiText -notmatch 'Enter-JatGuiModalScope[\s\S]*?\$dialog\.ShowDialog\(\)[\s\S]*?Exit-JatGuiModalScope' -or
+    $guiText -notmatch 'Enter-JatGuiModalScope[\s\S]*?\$associationDialog\.ShowDialog\(\)[\s\S]*?Exit-JatGuiModalScope' -or
+    $guiText -notmatch 'Enter-JatGuiModalScope[\s\S]*?\$Window\.ShowDialog\(\)[\s\S]*?Exit-JatGuiModalScope'
+) {
+    throw 'Chrome capture queue must remain paused while any GUI modal dialog is open, including nested confirmation dialogs.'
+}
 if ($guiText -notmatch 'function Show-JatMessageBox' -or $guiText -notmatch 'ShowMessageBox = \$showMessageBox' -or $appText -notmatch '\$script:ShowGuiMessageBox') {
     throw 'Application message-box presentation is not delegated to Interface.GUI.'
 }
