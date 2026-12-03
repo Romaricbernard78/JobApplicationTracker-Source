@@ -962,6 +962,62 @@ try {
         }
     }
 
+    Assert-JatImportWorkflow 'Save workflow confirms extraction warning then resolves partners and completes import' {
+        $captureRoot = Join-Path $tempRoot 'save-workflow-downloads'
+        $archiveRoot = Join-Path $tempRoot 'save-workflow-archives'
+        New-Item -ItemType Directory -Path $captureRoot -Force | Out-Null
+        New-Item -ItemType Directory -Path $archiveRoot -Force | Out-Null
+        $capturePath = Join-Path $captureRoot 'confirmed.html'
+        [System.IO.File]::WriteAllText($capturePath, '<html>confirmed</html>')
+        $archivePath = Join-Path (Join-Path $archiveRoot 'company') 'confirmed.html'
+        $state = [PSCustomObject]@{ WarningPrompted = $false; Added = $false; DialogResult = $null }
+        $operations = @{
+            PartnerEvidence = @{}
+            DuplicateAssessment = @{
+                FindApplicationDuplicate = { param($Data) $null }
+                FindPotentialApplicationDuplicate = { param($Data) $null }
+            }
+            Archive = @{
+                GetArchivePath = {
+                    param($Source, $Company, $FileName)
+                    New-Item -ItemType Directory -Path (Split-Path -Parent $archivePath) -Force | Out-Null
+                    $archivePath
+                }.GetNewClosure()
+            }
+            AnalysisContext = @{}
+            Analysis = @{}
+            Association = @{
+                AddApplication = { param($Data) $state.Added = $true; 18 }.GetNewClosure()
+                ShowMessage = { param($Arguments) $null }
+            }
+            UI = @{
+                ConfirmYesNo = { param($Arguments) $state.WarningPrompted = $true; $true }.GetNewClosure()
+                ShowMessage = { param($Arguments) $null }
+                CloseDialog = { param($DialogResult) $state.DialogResult = $DialogResult }.GetNewClosure()
+            }
+        }
+        $prepared = [PSCustomObject]@{
+            ExtractionWarning = 'The published date could not be extracted.'
+            JobTitle = 'Systems Administrator'
+            Source = 'Employer website'
+            Url = ''
+            LinkedInUrl = ''
+            Extension = '.html'
+            Raw = '<html>confirmed</html>'
+            HtmlFilePath = $capturePath
+        }
+        $record = [PSCustomObject]@{ Company = 'Example Ltd'; JobTitle = 'Systems Administrator'; HtmlFilePath = '' }
+        $result = Invoke-JatImportSaveWorkflow -PreparedImport $prepared -Record $record -SelectedTabIndex 2 -ProjectRoot $sourceRoot -CaptureRoot $captureRoot -ArchiveRoot $archiveRoot -Operations $operations
+        if ($result.Status -ne 'Completed' -or
+            -not $state.WarningPrompted -or
+            -not $state.Added -or
+            $state.DialogResult -ne $true -or
+            $result.PartnerEvidence.IsLinkedInExternalPartner -or
+            -not (Test-Path -LiteralPath $archivePath)) {
+            throw 'The save workflow did not confirm the extraction warning and complete the normal import path.'
+        }
+    }
+
     Assert-JatImportWorkflow 'Import completion workflow blocks duplicate persistence and removes only temporary capture' {
         $captureRoot = Join-Path $tempRoot 'completion-downloads'
         $archiveRoot = Join-Path $tempRoot 'completion-archives'
