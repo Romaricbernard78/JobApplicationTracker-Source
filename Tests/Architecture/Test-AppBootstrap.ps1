@@ -89,7 +89,7 @@ if (
     $appText -notmatch 'Get-ExternalLinkedInContentCandidateInputs' -or
     $importWorkflowText -notmatch '-ExternalCandidates \$externalContentCandidateInputs' -or
     $appText -notmatch '-PreflightContentCandidates \$preflightContentCandidates' -or
-    $importWorkflowText -notmatch '-ModuleId ''Master\.Association''' -or
+    -not $importWorkflowText.Contains("-ModuleId 'Master.Association'") -or
     $importWorkflowText -notmatch 'ContentMatchCandidates'
 ) {
     throw 'Content comparison inputs and results must flow through the Engine and Master.Association, not be compared in the application host.'
