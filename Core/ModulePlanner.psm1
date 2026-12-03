@@ -373,8 +373,69 @@ function Get-JatModulePlan {
             }
         }
 
-        # Preserve the topological order produced above. Sorting masters
-        # by priority here could place a consumer before its dependency.
+        # Resolve master-to-master dependencies independently from child
+        # dependencies. The Engine executes masters sequentially and exposes
+        # earlier master results through its shared context.
+        $orderedMasterIds = [System.Collections.Generic.List[string]]::new()
+        $completedMasters = @{}
+        $visitingMasters = @{}
+
+        function Add-JatMasterInDependencyOrder {
+            param([Parameter(Mandatory)][string]$MasterId)
+
+            if ($completedMasters.ContainsKey($MasterId)) {
+                return
+            }
+            if ($visitingMasters.ContainsKey($MasterId)) {
+                throw "Circular master dependency detected: $MasterId"
+            }
+            if (-not $masterDefinitions.ContainsKey($MasterId)) {
+                throw "Master dependency is not registered for execution: $MasterId"
+            }
+
+            $visitingMasters[$MasterId] = $true
+            $masterDefinition = $masterDefinitions[$MasterId]
+
+            foreach ($dependencyIdValue in @($masterDefinition.Dependencies)) {
+                $dependencyId = [string]$dependencyIdValue
+                if ([string]::IsNullOrWhiteSpace($dependencyId)) {
+                    continue
+                }
+
+                $dependencyDefinition = @(
+                    $registryModules | Where-Object {
+                        [string]$_.Id -ieq $dependencyId -and
+                        $_.Enabled -eq $true
+                    }
+                ) | Select-Object -First 1
+
+                if ($null -eq $dependencyDefinition) {
+                    throw "Master dependency missing or disabled: $dependencyId (required by $MasterId)"
+                }
+                if ([string]$dependencyDefinition.Role -ne 'Master') {
+                    throw "Master '$MasterId' must depend on another Master, not '$dependencyId'."
+                }
+
+                if (-not $masterDefinitions.ContainsKey($dependencyId)) {
+                    $masterDefinitions[$dependencyId] = $dependencyDefinition
+                }
+
+                Add-JatMasterInDependencyOrder -MasterId $dependencyId
+            }
+
+            $visitingMasters.Remove($MasterId)
+            $completedMasters[$MasterId] = $true
+            $orderedMasterIds.Add($MasterId)
+        }
+
+        foreach ($masterId in @($masterOrder.ToArray())) {
+            Add-JatMasterInDependencyOrder -MasterId $masterId
+        }
+
+        $masterOrder = $orderedMasterIds
+
+        # Preserve the topological order. Sorting masters by priority here
+        # could place a consumer before its dependency.
         $planModules = @(
             foreach ($masterId in $masterOrder) {
                 $masterDefinitions[$masterId]
