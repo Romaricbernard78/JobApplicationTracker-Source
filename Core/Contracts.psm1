@@ -190,8 +190,154 @@ function Test-JatModuleResult {
 }
 
 
+function New-JatModuleCallRequest {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$CallerModuleId,
+        [Parameter(Mandatory)]
+        [string]$TargetModuleId,
+        [Parameter(Mandatory)]
+        [string]$Operation,
+        [Parameter()]
+        [AllowNull()]
+        [object]$Payload = $null,
+        [Parameter()]
+        [string]$RequestId = ([Guid]::NewGuid().ToString())
+    )
+
+    $request = [PSCustomObject]@{
+        ContractVersion = 1
+        RequestId = $RequestId
+        CallerModuleId = $CallerModuleId
+        TargetModuleId = $TargetModuleId
+        Operation = $Operation
+        Payload = ConvertTo-JatPlainData -InputObject $Payload
+        CreatedAt = [DateTimeOffset]::Now.ToString('o')
+    }
+
+    if (-not (Test-JatModuleCallRequest -Request $request)) {
+        throw 'Invalid JAT module call request.'
+    }
+
+    return $request
+}
+
+
+function Test-JatModuleCallRequest {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [object]$Request
+    )
+
+    $requiredProperties = @(
+        'ContractVersion',
+        'RequestId',
+        'CallerModuleId',
+        'TargetModuleId',
+        'Operation',
+        'Payload'
+    )
+
+    foreach ($propertyName in $requiredProperties) {
+        if ($null -eq $Request.PSObject.Properties[$propertyName]) {
+            return $false
+        }
+    }
+
+    if ($Request.ContractVersion -ne 1) { return $false }
+    if ([string]::IsNullOrWhiteSpace([string]$Request.RequestId)) { return $false }
+    if ([string]::IsNullOrWhiteSpace([string]$Request.CallerModuleId)) { return $false }
+    if ([string]::IsNullOrWhiteSpace([string]$Request.TargetModuleId)) { return $false }
+    if ([string]::IsNullOrWhiteSpace([string]$Request.Operation)) { return $false }
+
+    $parsedGuid = [Guid]::Empty
+    if (-not [Guid]::TryParse([string]$Request.RequestId, [ref]$parsedGuid)) {
+        return $false
+    }
+
+    return $true
+}
+
+
+function New-JatModuleCallResponse {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$RequestId,
+        [Parameter(Mandatory)]
+        [string]$TargetModuleId,
+        [Parameter()]
+        [ValidateSet('Success', 'Partial', 'Failed', 'Rejected')]
+        [string]$Status = 'Success',
+        [Parameter()]
+        [AllowNull()]
+        [object]$Data = $null,
+        [Parameter()]
+        [string[]]$Diagnostics = @()
+    )
+
+    $response = [PSCustomObject]@{
+        ContractVersion = 1
+        RequestId = $RequestId
+        TargetModuleId = $TargetModuleId
+        Status = $Status
+        Data = ConvertTo-JatPlainData -InputObject $Data
+        Diagnostics = @($Diagnostics)
+        CompletedAt = [DateTimeOffset]::Now.ToString('o')
+    }
+
+    if (-not (Test-JatModuleCallResponse -Response $response)) {
+        throw 'Invalid JAT module call response.'
+    }
+
+    return $response
+}
+
+
+function Test-JatModuleCallResponse {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [object]$Response
+    )
+
+    $requiredProperties = @(
+        'ContractVersion',
+        'RequestId',
+        'TargetModuleId',
+        'Status',
+        'Data',
+        'Diagnostics'
+    )
+
+    foreach ($propertyName in $requiredProperties) {
+        if ($null -eq $Response.PSObject.Properties[$propertyName]) {
+            return $false
+        }
+    }
+
+    if ($Response.ContractVersion -ne 1) { return $false }
+    if ([string]::IsNullOrWhiteSpace([string]$Response.RequestId)) { return $false }
+    if ([string]::IsNullOrWhiteSpace([string]$Response.TargetModuleId)) { return $false }
+    if ($Response.Status -notin @('Success', 'Partial', 'Failed', 'Rejected')) { return $false }
+
+    $parsedGuid = [Guid]::Empty
+    if (-not [Guid]::TryParse([string]$Response.RequestId, [ref]$parsedGuid)) {
+        return $false
+    }
+
+    return $true
+}
+
+
 Export-ModuleMember -Function @(
     'New-JatModuleResult'
     'ConvertTo-JatPlainData'
     'Test-JatModuleResult'
+    'New-JatModuleCallRequest'
+    'Test-JatModuleCallRequest'
+    'New-JatModuleCallResponse'
+    'Test-JatModuleCallResponse'
 )
