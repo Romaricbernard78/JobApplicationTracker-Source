@@ -1,76 +1,64 @@
 # Communication avec l’extension Chrome
 
-## État de l’implémentation
+## Composants présents dans le dépôt
 
-Le module applicatif `Communication.Chrome` est un service du noyau. Il démarre un serveur nommé Windows Pipe local, limité à la session de l’utilisateur courant. Le service ne réalise pas la capture des pages : cette responsabilité appartient à l’extension Chrome.
+L’intégration Chrome existe déjà dans le dépôt, sous `ChromeExtension/ChromeExtension_JobTracker`. Elle comprend :
 
-Le flux applicatif actuellement implémenté est le suivant :
+- l’extension Chrome Manifest V3 (`manifest.json`, `popup.html`, `popup.js`) ;
+- l’hôte Native Messaging Windows (`NativeMessagingHost.cs`) ;
+- le script d’installation et de compilation (`Install-NativeMessagingHost.ps1`) ;
+- le module applicatif `Modules/Communication/Chrome/Chrome.psm1`.
 
-1. Le moteur démarre `Communication.Chrome`.
-2. Un composant externe autorisé à utiliser le pipe se connecte comme client et transmet un message JSON.
-3. Le service vérifie que le message n’est pas vide, qu’il respecte la limite de taille et que la file n’est pas pleine.
-4. Le service place le message dans une file d’attente.
-5. Le GUI récupère les messages au moyen du callback fourni par le moteur.
-6. Le GUI transmet les opérations nécessaires au noyau via `SubmitEngineRequest`.
+Le module `Communication.Chrome` reste un service du noyau : il ne capture pas les pages et ne contient pas de logique métier. La capture est effectuée par l’extension ; l’hôte Native Messaging fait le relais local vers le Named Pipe ; le GUI consomme ensuite la demande via le callback fourni par le moteur.
 
-Le module de communication ne connaît donc ni les règles de capture ni les règles métier d’extraction et d’association.
+## Flux de capture réellement implémenté
 
-## Contrat de transport actuel
+1. L’utilisateur clique sur l’action de l’extension Chrome.
+2. `popup.js` lit l’onglet HTTP/HTTPS actif et sérialise le DOM. Le code conserve les blocs JSON-LD, retire les scripts exécutables, nettoie plusieurs champs personnels et sérialise les Shadow DOM ouverts accessibles.
+3. L’extension ajoute les métadonnées `jat-source-url` et `jat-captured-at`, puis enregistre le HTML dans le sous-dossier Chrome Downloads `JobApplicationTracker`.
+4. L’extension attend la fin effective du téléchargement et récupère le chemin local du fichier.
+5. Elle appelle `chrome.runtime.sendNativeMessage` avec le nom d’hôte `com.jobapplicationtracker.bridge` et le message `{ action: "capture", path: "..." }`.
+6. `NativeMessagingHost.cs` lit le protocole Native Messaging (longueur binaire sur 4 octets, puis JSON UTF-8), vérifie l’action, le chemin autorisé et l’extension `.htm/.html`.
+7. L’hôte se connecte au Named Pipe `JobApplicationTracker_<SID utilisateur normalisé>` et transmet le message JSON sur une ligne.
+8. Si le pipe n’est pas disponible, l’hôte démarre le script PowerShell configuré après quelques tentatives, puis réessaie la connexion.
+9. `Communication.Chrome` reçoit le message, contrôle sa taille et la capacité de la file, puis répond `{"status":"queued"}`.
+10. Le GUI récupère la demande et la transmet au moteur. L’analyse métier reste ensuite orchestrée par les modules maîtres.
 
-- Nom du pipe par défaut : `JobApplicationTracker_<SID utilisateur normalisé>`.
-- Transport : Windows Named Pipes, mode octet.
-- Accès : `PipeOptions.CurrentUserOnly`.
-- Une connexion transporte un message JSON terminé par un saut de ligne.
-- Une connexion est traitée pour un seul message, puis fermée.
-- Taille maximale d’un message : 1 Mio.
-- Capacité maximale de la file : 100 messages.
-- Le message doit être un objet JSON et contenir une propriété `action` non vide.
-- Accusé de réception positif : `{"status":"queued"}`.
-- Les erreurs de transport renvoient un objet JSON avec `status: "error"` et un message explicatif.
+Si le Native Messaging Host est indisponible ou échoue, l’extension conserve le fichier HTML téléchargé et affiche l’erreur à l’utilisateur.
 
-Exemple de message minimal :
+## Contrats et paramètres à maintenir cohérents
 
-```json
-{"action":"capture","path":"C:\\captures\\annonce.htm"}
-```
-
-La propriété `path` de cet exemple n’est pas imposée par le transport : elle doit être définie par le contrat fonctionnel partagé avec le composant externe.
-
-## Limite importante : le pont avec Chrome n’est pas livré ici
-
-Le JavaScript d’une extension Chrome ne peut pas ouvrir directement un Windows Named Pipe. Il faut donc un composant intermédiaire exécuté sur Windows pour relier l’extension au pipe applicatif. Deux solutions envisageables sont :
-
-- un hôte Native Messaging déclaré dans le manifeste de l’extension ;
-- un petit service local HTTP/WebSocket qui relaie les messages vers le pipe.
-
-Aucun de ces ponts, ni le code source de l’extension Chrome, n’est inclus dans cette implémentation applicative. Le fonctionnement de bout en bout avec Chrome n’est donc pas encore validé.
-
-## Sens des échanges
-
-À ce stade, le transport reçoit des messages externes et les remet au GUI. L’accusé `queued` confirme uniquement la mise en file : il ne confirme ni le traitement de la capture ni son enregistrement.
-
-La fonction applicative `Send-JatEngineChromeMessage` utilise actuellement le même pipe pour injecter un message dans la file consommée par le GUI. Malgré son nom, elle ne constitue pas un canal sortant vers l’extension Chrome.
-
-Un véritable échange bidirectionnel — notamment une réponse métier du GUI vers l’extension — nécessitera un protocole complémentaire avec identifiant de corrélation, réponse différée et gestion des délais/erreurs. Il ne faut pas considérer cette capacité comme implémentée aujourd’hui.
-
-## Responsabilités
-
-| Composant | Responsabilité |
+| Élément | Valeur / règle |
 | --- | --- |
-| Extension Chrome (externe) | Détecter la page et effectuer la capture selon son propre code |
-| Pont Windows (à intégrer) | Relayer les messages entre l’extension et le Named Pipe |
-| `Communication.Chrome` | Transport IPC local, validation minimale et mise en file |
-| `Engine` | Démarrage/arrêt des services et routage des demandes vers le noyau |
-| `Interface.GUI` | Interaction utilisateur et transmission des demandes au noyau |
-| Modules métier | Extraction, analyse et association des annonces |
+| Native Messaging host name | `com.jobapplicationtracker.bridge` |
+| Named Pipe | `JobApplicationTracker_<SID utilisateur normalisé>` |
+| Action actuelle | `capture` |
+| Chemin transmis | Chemin absolu du HTML téléchargé |
+| Dossier de téléchargement attendu | Dossier `JobApplicationTracker` configuré dans l’installateur |
+| Extensions de fichier autorisées par l’hôte | `.htm`, `.html` |
+| Taille maximale d’un message Native Messaging | 1 Mio |
+| Taille maximale d’un message Named Pipe | 1 Mio |
+| Capacité de la file applicative | 100 messages |
+| Accusé positif | `{"status":"queued"}` |
 
-## Critères de validation de l’intégration complète
+L’installateur génère `host-config.json` avec le chemin du script principal, le dossier de téléchargement autorisé et le chemin de `pwsh.exe`. Il compile ensuite `NativeMessagingHost.cs`, génère le manifeste Native Messaging avec l’ID réel de l’extension dans `allowed_origins`, puis enregistre ce manifeste dans la clé Chrome du registre utilisateur.
 
-L’intégration ne pourra être déclarée terminée qu’après avoir :
+## Limites fonctionnelles connues
 
-1. récupéré le code et le manifeste réels de l’extension ;
-2. choisi le mécanisme de pont compatible avec cette extension ;
-3. défini précisément les messages, leurs identifiants et les réponses attendues ;
-4. testé une capture réelle depuis Chrome jusqu’au GUI ;
-5. vérifié le comportement en cas de doublon, de file pleine, de fermeture de l’application et de délai dépassé ;
-6. testé, si nécessaire, le trajet retour de l’application vers l’extension.
+- Le contenu des Shadow DOM fermés n’est pas accessible à l’extension et peut donc manquer dans la capture.
+- Le nettoyage des données personnelles couvre des champs et paramètres identifiés par le code ; il ne constitue pas une garantie d’anonymisation exhaustive.
+- L’accusé `queued` confirme uniquement la mise en file dans l’application. Il ne garantit pas que l’analyse soit terminée ni que la capture ait été enregistrée en base.
+- Le transport actuel est principalement entrant (extension vers application). `Send-JatEngineChromeMessage` pousse un message dans la file consommée par le GUI ; ce n’est pas une réponse sortante vers Chrome.
+- Le protocole actuel ne définit pas d’identifiant de corrélation ni de réponse métier différée vers l’extension. Une communication réellement bidirectionnelle demandera une évolution explicite du protocole.
+
+## Validation à effectuer sur une installation réelle
+
+Les tests d’architecture du dépôt vérifient le démarrage du service, le Named Pipe, la mise en file et le routage GUI/moteur. Ils ne remplacent pas un test réel dans Chrome avec l’extension déployée et le Native Messaging Host compilé et inscrit dans le registre.
+
+La validation de bout en bout doit notamment couvrir :
+1. l’installation de l’extension non empaquetée et la récupération de son ID ;
+2. l’exécution de `Install-NativeMessagingHost.ps1` avec cet ID et les chemins réels de l’application et du dossier de téléchargement ;
+3. une capture Chrome avec l’application déjà ouverte ;
+4. une capture Chrome alors que l’application est fermée, afin de vérifier son démarrage automatique ;
+5. les erreurs de téléchargement, de Native Messaging, de pipe indisponible et de file pleine ;
+6. la prise en charge effective de la capture par le GUI et le lancement de l’analyse.
