@@ -109,7 +109,7 @@ The import workflow module currently owns:
 - SingleFile/canonical URL precedence and JAT capture metadata stamping;
 - normalized application-record construction and exact/potential duplicate assessment;
 - HTML archive creation, move/copy behavior, enrichment preservation, collision checks and safe temporary-file deletion;
-- LinkedIn/external-source analysis-context resolution;
+- LinkedIn partner-destination preflight through Master.Extraction, followed by external-source lookup and analysis-context resolution (the old HTML parser remains only as a compatibility fallback);
 - modular Engine analysis and validated record merging, while preserving legacy fallback;
 - manual LinkedIn and France Travail association workflows, including application creation/enrichment and pending-evidence linking.
 
