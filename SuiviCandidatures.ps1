@@ -4897,10 +4897,11 @@ function Show-StatusDialog {
         throw 'Interface.GUI did not provide the status dialog presenter.'
     }
 
-    $null = & $script:ShowGuiStatusDialog -Owner $script:Window -Application $selected -OnSave {
+    $onSave = {
         param($selection)
         Update-ApplicationStatus -Id ([int]$selected.Id) -Status $selection.Status -RefusalBy $selection.RefusalBy
     }.GetNewClosure()
+    $null = & $script:ShowGuiStatusDialog -Owner $script:Window -Application $selected -OnSave $onSave
 
     Refresh-Grid
 }
