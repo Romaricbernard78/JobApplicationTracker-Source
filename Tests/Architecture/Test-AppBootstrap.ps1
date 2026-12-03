@@ -152,7 +152,7 @@ if (
     $appText -notmatch '-GetPendingChromeCapturePaths \$GuiContext\.GetPendingChromeCapturePaths' -or
     $appText -notmatch '\$script:GetPendingChromeCapturePaths -is \[scriptblock\]' -or
     $appText -notmatch '\$preservedPaths\.Contains\(\$fullPath\)' -or
-    $appText -notmatch 'Remove-Item -LiteralPath \$fullPath'
+    $appText -notmatch '\$script:RemoveTemporaryCaptureFileCommand -Path \$fullPath'
 ) {
     throw 'Shutdown cleanup must preserve HTML capture files that are still queued by Chrome.'
 }
