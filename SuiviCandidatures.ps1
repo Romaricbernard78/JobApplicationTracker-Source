@@ -64,8 +64,9 @@ $script:PrepareImportCommand = $script:ImportWorkflowModule.ExportedCommands['In
 $script:SaveImportCaptureArchiveCommand = $script:ImportWorkflowModule.ExportedCommands['Save-JatImportCaptureArchive']
 $script:CreateImportRecordCommand = $script:ImportWorkflowModule.ExportedCommands['New-JatImportApplicationRecord']
 $script:AssessImportDuplicatesCommand = $script:ImportWorkflowModule.ExportedCommands['Get-JatImportDuplicateAssessment']
+$script:ResolveImportAnalysisContextCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportAnalysisContext']
 $script:AddImportCaptureMetadataCommand = $script:ImportWorkflowModule.ExportedCommands['Add-JatImportCaptureMetadata']
-if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:AddImportCaptureMetadataCommand) {
+if ($null -eq $script:PrepareImportCommand -or $null -eq $script:SaveImportCaptureArchiveCommand -or $null -eq $script:CreateImportRecordCommand -or $null -eq $script:AssessImportDuplicatesCommand -or $null -eq $script:ResolveImportAnalysisContextCommand -or $null -eq $script:AddImportCaptureMetadataCommand) {
     throw 'ImportWorkflow entry points are not available.'
 }
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
@@ -3546,191 +3547,36 @@ function Show-ImportDialog {
 							-Force `
 							-ErrorAction Stop
 							
-                        $analysisExternalHtml = ''
-                        $analysisExternalPath = ''
-                        $analysisExternalUrl = ''
-
-                        $isCurrentLinkedIn = (
-                            $source -eq 'LinkedIn' -or
-                            $url -match '(?i)^https?://(?:[a-z0-9-]+\.)?linkedin\.com/'
-                        )
-
-                        # --------------------------------------------------
-                        # Case 1: LinkedIn imported after the external source.
-                        # --------------------------------------------------
-
-                        if (
-                            $isCurrentLinkedIn -and
-                            $isLinkedInExternalPartner -and
-                            $null -ne $existingExternalApplication
-                        ) {
-
-                            $analysisExternalPath = [string]$existingExternalApplication.HtmlFilePath
-                            $analysisExternalUrl = [string]$linkedInExternalEvidence.PartnerUrl
-
-                            if (
-                                -not [string]::IsNullOrWhiteSpace($analysisExternalPath) -and
-                                (Test-Path -LiteralPath $analysisExternalPath -PathType Leaf)
-                            ) {
-                                $analysisExternalHtml = [System.IO.File]::ReadAllText(
-                                    $analysisExternalPath,
-                                    [System.Text.Encoding]::UTF8
-                                )
-
-                                Write-Host "[JAT DEBUG] Existing external archive found."
-                                Write-Host "[JAT DEBUG] External source URL: $analysisExternalUrl"
-                            }
+                        $analysisContextOperations = @{
+                            GetNormalizedAnnouncementUrlKey = {
+                                param($Url)
+                                Get-NormalizedAnnouncementUrlKey $Url
+                            }.GetNewClosure()
+                            FindPendingLinkedInEvidence = {
+                                param($PartnerUrlKey)
+                                Invoke-DbQuery -Query "SELECT Id, SecondaryUrl, EvidenceHtmlPath, PartnerUrl FROM AnnouncementLinks WHERE PartnerUrlKey=@key AND SecondarySource='LinkedIn' AND Status='Pending' ORDER BY Id DESC;" -Parameters @{ key = $PartnerUrlKey }
+                            }.GetNewClosure()
+                            FindExternalLinkedInContentCandidates = {
+                                param($LinkedInHtml)
+                                Find-ExternalLinkedInContentCandidates -LinkedInHtml $LinkedInHtml
+                            }.GetNewClosure()
+                            GetSingleFileMetadata = {
+                                param($Html)
+                                Get-SingleFileMetadata -Html $Html
+                            }.GetNewClosure()
+                            GetCanonicalUrlFromHtml = {
+                                param($Html)
+                                Get-CanonicalUrlFromHtml $Html
+                            }.GetNewClosure()
                         }
 
-                        # --------------------------------------------------
-                        # Case 2: External source imported after LinkedIn.
-                        # --------------------------------------------------
-
-                        elseif (
-                            -not $isCurrentLinkedIn -and
-                            -not $isFranceTravailPartner -and
-                            -not [string]::IsNullOrWhiteSpace($url)
-                        ) {
-
-                            $currentUrlKey = Get-NormalizedAnnouncementUrlKey $url
-
-                            if (-not [string]::IsNullOrWhiteSpace($currentUrlKey)) {
-
-                                $pendingLinkedIn = @(
-                                    Invoke-DbQuery `
-                                        -Query "SELECT Id, SecondaryUrl, EvidenceHtmlPath, PartnerUrl FROM AnnouncementLinks WHERE PartnerUrlKey=@key AND SecondarySource='LinkedIn' AND Status='Pending' ORDER BY Id DESC;" `
-                                        -Parameters @{ key = $currentUrlKey }
-                                )
-
-                                if ($pendingLinkedIn.Count -eq 1) {
-									$pendingLinkedInEvidence = $pendingLinkedIn[0]
-                                    $pendingEvidencePath = [string]$pendingLinkedIn[0].EvidenceHtmlPath
-
-                                    if (
-                                        -not [string]::IsNullOrWhiteSpace($pendingEvidencePath) -and
-                                        (Test-Path -LiteralPath $pendingEvidencePath -PathType Leaf)
-                                    ) {
-
-                                        $analysisExternalHtml = [System.IO.File]::ReadAllText(
-                                            $pendingEvidencePath,
-                                            [System.Text.Encoding]::UTF8
-                                        )
-
-                                        $analysisExternalPath = $pendingEvidencePath
-                                        $analysisExternalUrl = [string]$pendingLinkedIn[0].SecondaryUrl
-
-                                        Write-Host "[JAT DEBUG] Pending LinkedIn archive found."
-                                        Write-Host "[JAT DEBUG] LinkedIn source URL: $analysisExternalUrl"
-                                    }
-                                    else {
-                                        Write-Warning "[JAT Analysis] Pending LinkedIn archive was not found: $pendingEvidencePath"
-                                    }
-                                }
-                            }
-                        }
-						
-						# --------------------------------------------------
-                        # Search external applications by LinkedIn description content
-                        # when no exact URL archive was loaded.
-                        # --------------------------------------------------
-
-                        $linkedInContentCandidates = @()
-
-                        if (
-                            $isCurrentLinkedIn -and
-                            [string]::IsNullOrWhiteSpace($analysisExternalHtml) -and
-                            -not [string]::IsNullOrWhiteSpace($jatHtml)
-                        ) {
-                            try {
-                                $linkedInContentCandidates = @(
-                                    Find-ExternalLinkedInContentCandidates `
-                                        -LinkedInHtml $jatHtml
-                                )
-
-                                if ($linkedInContentCandidates.Count -gt 0) {
-
-                                    Write-Host (
-                                        "[JAT DEBUG] External application content candidates found: {0}" -f
-                                        $linkedInContentCandidates.Count
-                                    )
-
-                                    foreach ($candidate in $linkedInContentCandidates) {
-                                        Write-Host (
-                                            "  Application ID: {0} | Company: {1} | Job title: {2} | Common passages: {3}" -f
-                                            $candidate.ApplicationId,
-                                            $candidate.Company,
-                                            $candidate.JobTitle,
-                                            @($candidate.CommonPassages).Count
-                                        )
-                                    }
-
-                                    if ($linkedInContentCandidates.Count -eq 1) {
-
-                                        $candidate = $linkedInContentCandidates[0]
-                                        $candidatePath = [string]$candidate.HtmlFilePath
-
-                                        if (
-                                            -not [string]::IsNullOrWhiteSpace($candidatePath) -and
-                                            (Test-Path -LiteralPath $candidatePath -PathType Leaf)
-                                        ) {
-                                            $analysisExternalHtml = [System.IO.File]::ReadAllText(
-                                                $candidatePath,
-                                                [System.Text.Encoding]::UTF8
-                                            )
-
-                                            $analysisExternalPath = $candidatePath
-
-                                            $externalMetadata = Get-SingleFileMetadata `
-                                                -Html $analysisExternalHtml
-
-                                            $analysisExternalUrl = [string]$externalMetadata.Url
-
-                                            if ([string]::IsNullOrWhiteSpace($analysisExternalUrl)) {
-                                                $analysisExternalUrl = Get-CanonicalUrlFromHtml `
-                                                    $analysisExternalHtml
-                                            }
-
-                                            if ([string]::IsNullOrWhiteSpace($analysisExternalUrl)) {
-                                                $analysisExternalUrl = [string]$candidate.ApplyUrl
-                                            }
-
-                                            Write-Host (
-                                                "[JAT DEBUG] Unique external content candidate loaded. Application ID: {0}" -f
-                                                $candidate.ApplicationId
-                                            )
-                                        }
-                                        else {
-                                            Write-Warning (
-                                                "[JAT Analysis] External application archive not found: {0}" -f
-                                                $candidatePath
-                                            )
-                                        }
-                                    }
-                                    else {
-                                        Write-Warning (
-                                            "[JAT Analysis] Multiple external content candidates found. No secondary capture loaded."
-                                        )
-                                    }
-                                }
-                            }
-                            catch {
-                                Write-Warning (
-                                    "[JAT Analysis] External content comparison failed: $($_.Exception.Message)"
-                                )
-                            }
-                        }
-						
-                        # --------------------------------------------------
-                        # Prepare metadata for the secondary capture.
-                        # The archived file itself is never modified.
-                        # --------------------------------------------------
-
-                        if (-not [string]::IsNullOrWhiteSpace($analysisExternalHtml)) {
-                            if ($script:AddImportCaptureMetadataCommand -isnot [System.Management.Automation.CommandInfo]) {
-                                throw 'ImportWorkflow metadata helper is not available.'
-                            }
-                            $analysisExternalHtml = & $script:AddImportCaptureMetadataCommand -Html $analysisExternalHtml -Source '' -Url $analysisExternalUrl
-                        }
+                        $analysisContext = & $script:ResolveImportAnalysisContextCommand -Source $source -SourceUrl $url -Html $jatHtml -IsFranceTravailPartner:([bool]$isFranceTravailPartner) -IsLinkedInExternalPartner:([bool]$isLinkedInExternalPartner) -ExistingExternalApplication $existingExternalApplication -LinkedInExternalEvidence $linkedInExternalEvidence -PendingLinkedInEvidence $pendingLinkedInEvidence -Operations $analysisContextOperations
+                        $analysisExternalHtml = [string]$analysisContext.AnalysisExternalHtml
+                        $analysisExternalPath = [string]$analysisContext.AnalysisExternalPath
+                        $analysisExternalUrl = [string]$analysisContext.AnalysisExternalUrl
+                        $linkedInContentCandidates = @($analysisContext.LinkedInContentCandidates)
+                        $pendingLinkedInEvidence = $analysisContext.PendingLinkedInEvidence
+                        $isCurrentLinkedIn = [bool]$analysisContext.IsCurrentLinkedIn
 
                         # --------------------------------------------------
                         # Execute modular analysis.
