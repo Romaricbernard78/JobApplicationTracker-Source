@@ -853,19 +853,14 @@ function Send-JatEngineChromeMessage {
     }
 
     $modulePath = Resolve-JatModulePath -ModuleId 'Communication.Chrome' -ProjectRoot $ProjectRoot -Registry $registry -RequireExists
-    $serviceModule = Import-Module -Name $modulePath -Force -PassThru -ErrorAction Stop
-    try {
-        $pipeNameCommand = $serviceModule.ExportedCommands['Get-JatChromePipeName']
-        $sendCommand = $serviceModule.ExportedCommands['Send-JatChromeRequest']
-        if ($null -eq $pipeNameCommand -or $null -eq $sendCommand) {
-            throw 'Communication.Chrome does not expose its client transport API.'
-        }
-        $pipeName = [string](& $pipeNameCommand)
-        return & $sendCommand -PipeName $pipeName -Message $Message -TimeoutMilliseconds $TimeoutMilliseconds
+    $serviceModule = Import-Module -Name $modulePath -PassThru -ErrorAction Stop
+    $pipeNameCommand = $serviceModule.ExportedCommands['Get-JatChromePipeName']
+    $sendCommand = $serviceModule.ExportedCommands['Send-JatChromeRequest']
+    if ($null -eq $pipeNameCommand -or $null -eq $sendCommand) {
+        throw 'Communication.Chrome does not expose its client transport API.'
     }
-    finally {
-        Remove-Module -Name $serviceModule.Name -Force -ErrorAction SilentlyContinue
-    }
+    $pipeName = [string](& $pipeNameCommand)
+    return & $sendCommand -PipeName $pipeName -Message $Message -TimeoutMilliseconds $TimeoutMilliseconds
 }
 
 Export-ModuleMember -Function @(
