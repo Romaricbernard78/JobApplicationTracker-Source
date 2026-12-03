@@ -1,4 +1,35 @@
 ﻿#requires -Version 7.0
+
+function Show-AppMessage {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object[]]$Arguments)
+
+    if ($script:ShowGuiMessageBox -is [scriptblock]) {
+        return & $script:ShowGuiMessageBox -Arguments $Arguments
+    }
+
+    switch ($Arguments.Count) {
+        1 { return Show-AppMessage -Arguments @([string]$Arguments[0]) }
+        2 { return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1]) }
+        3 {
+            $buttons = [System.Windows.MessageBoxButton][Enum]::Parse([System.Windows.MessageBoxButton], [string]$Arguments[2])
+            return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1], $buttons)
+        }
+        4 {
+            $buttons = [System.Windows.MessageBoxButton][Enum]::Parse([System.Windows.MessageBoxButton], [string]$Arguments[2])
+            $icon = [System.Windows.MessageBoxImage][Enum]::Parse([System.Windows.MessageBoxImage], [string]$Arguments[3])
+            return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1], $buttons, $icon)
+        }
+        5 {
+            $buttons = [System.Windows.MessageBoxButton][Enum]::Parse([System.Windows.MessageBoxButton], [string]$Arguments[2])
+            $icon = [System.Windows.MessageBoxImage][Enum]::Parse([System.Windows.MessageBoxImage], [string]$Arguments[3])
+            $default = [System.Windows.MessageBoxResult][Enum]::Parse([System.Windows.MessageBoxResult], [string]$Arguments[4])
+            return [System.Windows.MessageBox]::Show([string]$Arguments[0], [string]$Arguments[1], $buttons, $icon, $default)
+        }
+        default { throw "Unsupported MessageBox argument count: $($Arguments.Count)." }
+    }
+}
+
 <#
 .SYNOPSIS
     Local job application tracker - PowerShell 7 / WPF / SQLite (v0.4.62-LinkedInSafetyUrlExtractionFix).
@@ -4712,7 +4743,8 @@ function Start-Application {
         [Parameter()][scriptblock]$ConnectCancelButton,
         [Parameter()][scriptblock]$ConnectImportSave,
         [Parameter()][scriptblock]$ShowModalDialog,
-        [Parameter()][scriptblock]$ShowMainWindow
+        [Parameter()][scriptblock]$ShowMainWindow,
+        [Parameter()][scriptblock]$ShowMessageBox
     )
 
     if ($CreateMainWindow -isnot [scriptblock]) {
@@ -4747,6 +4779,8 @@ function Start-Application {
     $script:ShowGuiModalDialog = $ShowModalDialog
     if ($ShowMainWindow -isnot [scriptblock]) { throw 'Interface.GUI did not provide the main-window presenter.' }
     $script:ShowGuiMainWindow = $ShowMainWindow
+    if ($ShowMessageBox -isnot [scriptblock]) { throw 'Interface.GUI did not provide the message-box presenter.' }
+    $script:ShowGuiMessageBox = $ShowMessageBox
 
     # Restore the last explicitly selected environment from EnvProdHomol.json.
     # A missing/invalid config never silently falls back to production.
@@ -4869,7 +4903,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse -ConnectCancelButton $GuiContext.ConnectCancelButton -ConnectImportSave $GuiContext.ConnectImportSave -ShowModalDialog $GuiContext.ShowModalDialog -ShowMainWindow $GuiContext.ShowMainWindow
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse -ConnectCancelButton $GuiContext.ConnectCancelButton -ConnectImportSave $GuiContext.ConnectImportSave -ShowModalDialog $GuiContext.ShowModalDialog -ShowMainWindow $GuiContext.ShowMainWindow -ShowMessageBox $GuiContext.ShowMessageBox
     }.GetNewClosure()
 
     RequestHandler = {
