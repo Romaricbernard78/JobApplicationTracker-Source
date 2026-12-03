@@ -33,9 +33,9 @@ function Get-JatModuleRegistry {
         if ([string]::IsNullOrWhiteSpace([string]$module.Type)) { throw "Le module '$moduleId' ne possède pas de type." }
 
         if ($registry.SchemaVersion -eq 2) {
-            $role = [string]$module.Role
+            $role = [string]$module['Role']
             if ($role -notin @('Master', 'Child', 'Service')) { throw "Rôle invalide pour le module '$moduleId' : '$role'." }
-            if ($role -eq 'Child' -and [string]::IsNullOrWhiteSpace([string]$module.ParentId)) { throw "Le module enfant '$moduleId' doit déclarer ParentId." }
+            if ($role -eq 'Child' -and [string]::IsNullOrWhiteSpace([string]$module['ParentId'])) { throw "Le module enfant '$moduleId' doit déclarer ParentId." }
             if ($role -ne 'Child' -and -not [string]::IsNullOrWhiteSpace([string]$module.ParentId)) { throw "Seul un module Child peut déclarer ParentId : $moduleId." }
         }
     }
@@ -47,19 +47,19 @@ function Get-JatModuleRegistry {
             if ([string]$module.Role -eq 'Child') {
                 $parentId = [string]$module.ParentId
                 if (-not $ids.ContainsKey($parentId)) { throw "Module parent introuvable : '$parentId' (enfant : '$moduleId')." }
-                if ([string]$ids[$parentId].Role -ne 'Master') { throw "Le parent '$parentId' du module '$moduleId' n'est pas un Master." }
+                if ([string]$ids[$parentId]['Role'] -ne 'Master') { throw "Le parent '$parentId' du module '$moduleId' n'est pas un Master." }
             }
 
             if ([string]$module.Role -eq 'Master') {
-                foreach ($childId in @($module.ChildModules)) {
+                foreach ($childId in @($module['ChildModules'])) {
                     if ([string]::IsNullOrWhiteSpace([string]$childId)) { continue }
                     if (-not $ids.ContainsKey([string]$childId)) { throw "Module enfant déclaré mais introuvable : '$childId' (maître : '$moduleId')." }
                     $child = $ids[[string]$childId]
-                    if ([string]$child.Role -ne 'Child' -or [string]$child.ParentId -ine $moduleId) { throw "Relation maître/enfant incohérente entre '$moduleId' et '$childId'." }
+                    if ([string]$child['Role'] -ne 'Child' -or [string]$child['ParentId'] -ine $moduleId) { throw "Relation maître/enfant incohérente entre '$moduleId' et '$childId'." }
                 }
             }
 
-            foreach ($dependencyId in @($module.Dependencies)) {
+            foreach ($dependencyId in @($module['Dependencies'])) {
                 if ([string]::IsNullOrWhiteSpace([string]$dependencyId)) { continue }
                 if (-not $ids.ContainsKey([string]$dependencyId)) { throw "Dépendance inconnue '$dependencyId' déclarée par '$moduleId'." }
             }
@@ -128,7 +128,7 @@ function Get-JatEnabledModuleDefinitions {
     if ($null -eq $Registry) { $Registry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot }
     $modules = @($Registry.Modules | Where-Object { $_.Enabled -eq $true })
     if (-not [string]::IsNullOrWhiteSpace($Type)) { $modules = @($modules | Where-Object { [string]$_.Type -ieq $Type }) }
-    if (-not [string]::IsNullOrWhiteSpace($Role)) { $modules = @($modules | Where-Object { [string]$_.Role -ieq $Role }) }
+    if (-not [string]::IsNullOrWhiteSpace($Role)) { $modules = @($modules | Where-Object { [string]$_['Role'] -ieq $Role }) }
     return @($modules | Sort-Object -Property Priority, Id)
 }
 
@@ -143,11 +143,11 @@ function Get-JatChildModuleDefinitions {
 
     if ($null -eq $Registry) { $Registry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot }
     $parent = Resolve-JatModuleDefinition -ModuleId $ParentId -ProjectRoot $ProjectRoot -Registry $Registry
-    if ($Registry.SchemaVersion -lt 2 -or [string]$parent.Role -ne 'Master') { throw "Le module '$ParentId' n'est pas un module maître d'un registre hiérarchique." }
+    if ($Registry.SchemaVersion -lt 2 -or [string]$parent['Role'] -ne 'Master') { throw "Le module '$ParentId' n'est pas un module maître d'un registre hiérarchique." }
 
     return @(
         $Registry.Modules |
-            Where-Object { $_.Enabled -eq $true -and [string]$_.Role -eq 'Child' -and [string]$_.ParentId -ieq $ParentId } |
+            Where-Object { $_.Enabled -eq $true -and [string]$_.Role -eq 'Child' -and [string]$_['ParentId'] -ieq $ParentId } |
             Sort-Object -Property Priority, Id
     )
 }
