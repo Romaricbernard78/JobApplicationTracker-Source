@@ -329,6 +329,7 @@ function Get-JatModulePlan {
     if ($Registry.SchemaVersion -eq 2) {
 
         $masterDefinitions = @{}
+        $masterOrder = [System.Collections.Generic.List[string]]::new()
 
         foreach ($selectedModule in $orderedModules) {
 
@@ -351,7 +352,10 @@ function Get-JatModulePlan {
                     throw "Master parent missing or disabled for selected child '$childId': '$parentId'."
                 }
 
-                $masterDefinitions[$parentId] = $parentDefinition
+                if (-not $masterDefinitions.ContainsKey($parentId)) {
+                    $masterDefinitions[$parentId] = $parentDefinition
+                    $masterOrder.Add($parentId)
+                }
                 $selectedChildIds += $childId
 
                 if (-not $masterChildMap.Contains($parentId)) {
@@ -361,12 +365,20 @@ function Get-JatModulePlan {
                 $masterChildMap[$parentId].Add($childId)
             }
             elseif ($selectedRole -eq 'Master') {
-                $masterDefinitions[[string]$selectedModule.Id] = $selectedModule
+                $selectedMasterId = [string]$selectedModule.Id
+                if (-not $masterDefinitions.ContainsKey($selectedMasterId)) {
+                    $masterDefinitions[$selectedMasterId] = $selectedModule
+                    $masterOrder.Add($selectedMasterId)
+                }
             }
         }
 
+        # Preserve the topological order produced above. Sorting masters
+        # by priority here could place a consumer before its dependency.
         $planModules = @(
-            $masterDefinitions.Values | Sort-Object -Property Priority, Id
+            foreach ($masterId in $masterOrder) {
+                $masterDefinitions[$masterId]
+            }
         )
 
         $normalizedMasterChildMap = [ordered]@{}
