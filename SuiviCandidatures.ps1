@@ -4426,13 +4426,12 @@ If you decline, the application and LinkedIn evidence will remain separate.
     }.GetNewClosure()
     & $script:ConnectGuiImportSave -Button $saveButton -OnSave $saveImportAction
 
-    $script:ImportDialogActive = $true
-    try {
-        $null = $dialog.ShowDialog()
+    if ($script:ShowGuiModalDialog -isnot [scriptblock]) {
+        throw 'Interface.GUI did not provide the modal-dialog presenter.'
     }
-    finally {
-        $script:ImportDialogActive = $false
-    }
+    $onImportDialogOpening = { $script:ImportDialogActive = $true }.GetNewClosure()
+    $onImportDialogClosed = { $script:ImportDialogActive = $false }.GetNewClosure()
+    $null = & $script:ShowGuiModalDialog -Window $dialog -OnOpening $onImportDialogOpening -OnClosed $onImportDialogClosed
     Refresh-Grid
 }
 
@@ -4711,7 +4710,8 @@ function Start-Application {
         [Parameter()][scriptblock]$ConnectImportTextPreview,
         [Parameter()][scriptblock]$ConnectImportBrowse,
         [Parameter()][scriptblock]$ConnectCancelButton,
-        [Parameter()][scriptblock]$ConnectImportSave
+        [Parameter()][scriptblock]$ConnectImportSave,
+        [Parameter()][scriptblock]$ShowModalDialog
     )
 
     if ($CreateMainWindow -isnot [scriptblock]) {
@@ -4742,6 +4742,8 @@ function Start-Application {
     $script:ConnectGuiCancelButton = $ConnectCancelButton
     if ($ConnectImportSave -isnot [scriptblock]) { throw 'Interface.GUI did not provide the import-save connector.' }
     $script:ConnectGuiImportSave = $ConnectImportSave
+    if ($ShowModalDialog -isnot [scriptblock]) { throw 'Interface.GUI did not provide the modal-dialog presenter.' }
+    $script:ShowGuiModalDialog = $ShowModalDialog
 
     # Restore the last explicitly selected environment from EnvProdHomol.json.
     # A missing/invalid config never silently falls back to production.
@@ -4864,7 +4866,7 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $engineContext = @{
     StartGui = {
         param($GuiContext)
-        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse -ConnectCancelButton $GuiContext.ConnectCancelButton -ConnectImportSave $GuiContext.ConnectImportSave
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -SetImportPreview $GuiContext.SetImportPreview -ConnectImportFetch $GuiContext.ConnectImportFetch -ConnectImportTextPreview $GuiContext.ConnectImportTextPreview -ConnectImportBrowse $GuiContext.ConnectImportBrowse -ConnectCancelButton $GuiContext.ConnectCancelButton -ConnectImportSave $GuiContext.ConnectImportSave -ShowModalDialog $GuiContext.ShowModalDialog
     }.GetNewClosure()
 
     RequestHandler = {
