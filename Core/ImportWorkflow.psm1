@@ -352,7 +352,10 @@ function New-JatImportFilePreview {
         if (-not [string]::IsNullOrWhiteSpace($FileUrl)) {
             $source = [string](Invoke-JatImportOperation -Operations $Operations -Name 'GetSourceFromUrl' -Arguments @{ Url = $FileUrl.Trim() })
         }
-        $previewData = New-JatImportTextPreview -Text $content -Url $FileUrl -Operations $Operations
+        $previewData = New-JatImportTextPreview -Text $content -Operations $Operations
+        if ($null -ne $previewData) {
+            $previewData.Source = $source
+        }
         $url = $FileUrl
     }
 
