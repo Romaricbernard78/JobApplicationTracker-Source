@@ -85,12 +85,22 @@ if (
 if (
     $appText -notmatch 'function Get-ExternalLinkedInContentCandidateInputs' -or
     $appText -notmatch 'Get-ExternalLinkedInContentCandidateInputs\)' -or
-    $appText -notmatch '-ExternalCandidates \$externalContentCandidateInputs' -or
+    $importWorkflowText -notmatch '-ExternalCandidates \$externalContentCandidateInputs' -or
     $appText -notmatch '-PreflightContentCandidates \$preflightContentCandidates' -or
     $importWorkflowText -notmatch 'ModuleId = ''Master\.Association''' -or
     $importWorkflowText -notmatch 'ContentMatchCandidates'
 ) {
     throw 'Content comparison inputs and results must flow through the Engine and Master.Association, not be compared in the application host.'
+}
+if (
+    $importWorkflowText -notmatch 'function Resolve-JatImportPartnerEvidence' -or
+    $appText -notmatch '\$script:ResolveImportPartnerEvidenceCommand' -or
+    $appText -notmatch 'ResolveImportPartnerEvidenceCommand -Source \$source' -or
+    $importWorkflowText -notmatch 'GetFranceTravailPartnerEvidence' -or
+    $importWorkflowText -notmatch 'GetLinkedInExternalPartnerEvidence' -or
+    $importWorkflowText -notmatch 'FindExternalLinkedInTargetApplication'
+) {
+    throw 'France Travail and LinkedIn partner evidence resolution must be orchestrated by Core, with host-only I/O supplied through operations.'
 }
 if (
     $importWorkflowText -notmatch 'function Invoke-JatImportAnalysis' -or
