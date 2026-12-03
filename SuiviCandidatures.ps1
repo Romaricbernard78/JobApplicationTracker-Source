@@ -303,7 +303,7 @@ function Get-SingleFilePages {
 }
 
 function Clear-TemporaryCaptureFiles {
-    # Remove only temporary .htm captures from the dedicated Downloads folder.
+    # Remove only temporary .htm/.html captures from the dedicated Downloads folder.
     # Archived postings are stored elsewhere and are never touched.
     if ([string]::IsNullOrWhiteSpace([string]$script:SavedPagesPath)) { return }
     if (-not (Test-Path -LiteralPath $script:SavedPagesPath -PathType Container)) { return }
@@ -319,7 +319,10 @@ function Clear-TemporaryCaptureFiles {
             }
         }
 
-        $temporaryFiles = @(Get-ChildItem -LiteralPath $script:SavedPagesPath -File -Filter '*.htm' -Recurse -ErrorAction Stop)
+        $temporaryFiles = @(
+            Get-ChildItem -LiteralPath $script:SavedPagesPath -File -Recurse -ErrorAction Stop |
+                Where-Object { [System.IO.Path]::GetExtension($_.Name) -in @('.htm', '.html') }
+        )
         foreach ($file in $temporaryFiles) {
             $fullPath = [System.IO.Path]::GetFullPath($file.FullName)
             if ($preservedPaths.Contains($fullPath)) {
