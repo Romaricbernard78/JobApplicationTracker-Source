@@ -381,6 +381,175 @@ function Invoke-JatImportPreparation {
     }
 }
 
+function Invoke-JatImportAnalysis {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Html,
+        [Parameter()][AllowEmptyString()][string]$SourcePath = '',
+        [Parameter()][AllowEmptyString()][string]$SourceUrl = '',
+        [Parameter()][AllowEmptyString()][string]$ExternalHtml = '',
+        [Parameter()][AllowEmptyString()][string]$ExternalSourcePath = '',
+        [Parameter()][AllowEmptyString()][string]$ExternalSourceUrl = '',
+        [Parameter(Mandatory)][string]$ProjectRoot,
+        [Parameter(Mandatory)][object]$Record,
+        [Parameter(Mandatory)][hashtable]$Operations
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Html)) {
+        return [PSCustomObject]@{
+            AnalysisResult = $null
+            Record = $Record
+        }
+    }
+
+    $analysisJobPath = Join-Path $ProjectRoot 'Core/AnalysisJob.psm1'
+    if (-not (Test-Path -LiteralPath $analysisJobPath -PathType Leaf)) {
+        Write-Warning "[JAT Analysis] AnalysisJob.psm1 not found: $analysisJobPath"
+        return [PSCustomObject]@{
+            AnalysisResult = $null
+            Record = $Record
+        }
+    }
+
+    try {
+        $analysisParameters = @{
+            Html = $Html
+            SourcePath = $SourcePath
+            SourceUrl = $SourceUrl
+            ProjectRoot = $ProjectRoot
+        }
+
+        if (-not [string]::IsNullOrWhiteSpace($ExternalHtml)) {
+            $analysisParameters.ExternalHtml = $ExternalHtml
+            $analysisParameters.ExternalSourcePath = $ExternalSourcePath
+            $analysisParameters.ExternalSourceUrl = $ExternalSourceUrl
+        }
+
+        Write-Host "[JAT DEBUG] Invoke-JatAnalysisJob called at $(Get-Date -Format 'HH:mm:ss')"
+        Write-Host "[JAT DEBUG] Current source URL: $SourceUrl"
+        Write-Host "[JAT DEBUG] Secondary capture available: $(-not [string]::IsNullOrWhiteSpace($ExternalHtml))"
+
+        $analysisResult = Invoke-JatImportOperation -Operations $Operations -Name 'InvokeEngineAnalysis' -Arguments @{ Parameters = $analysisParameters }
+
+        Write-Host "`n[JAT DEBUG] External association decision:" -ForegroundColor Cyan
+        $externalAssociationResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
+            AnalysisResult = $analysisResult
+            ModuleId = 'Association.ExternalSource'
+        }
+        if ($null -ne $externalAssociationResult) {
+            $externalAssociationResult.Data | ConvertTo-Json -Depth 20 | Write-Host
+        }
+        else {
+            Write-Host 'No external association result.'
+        }
+
+        $linkedinResult = Invoke-JatImportOperation -Operations $Operations -Name 'GetAnalysisModuleResult' -Arguments @{
+            AnalysisResult = $analysisResult
+            ModuleId = 'Extraction.LinkedIn'
+        }
+        $externalAssociationResult = Invoke-JatImportOperation -Operations -Name 'GetAnalysisModuleResult' -Arguments @{
+            AnalysisResult = $analysisResult
+            ModuleId = 'Association.ExternalSource'
+        }
+
+        Write-Host "`n[JAT DEBUG] Complete LinkedIn data:" -ForegroundColor Cyan
+        if ($null -ne $linkedinResult) {
+            $linkedinResult.Data | ConvertTo-Json -Depth 20 | Write-Host
+        }
+        else {
+            Write-Host 'No LinkedIn extraction result.'
+        }
+
+        Write-Host "`n[JAT DEBUG] External association data:" -ForegroundColor Cyan
+        if ($null -ne $externalAssociationResult) {
+            $externalAssociationResult.Data | ConvertTo-Json -Depth 20 | Write-Host
+        }
+        else {
+            Write-Host 'No external association result.'
+        }
+
+        Write-Host '[JAT DEBUG] Analysis result:'
+        $analysisResult | Format-List * | Out-String | Write-Host
+
+        Write-Host "`n[JAT DEBUG] Full error details:" -ForegroundColor Yellow
+        if ($null -ne $analysisResult.Error) {
+            $analysisResult.Error | Format-List * -Force | Out-String | Write-Host
+            Write-Host '[JAT DEBUG] Error type:'
+            Write-Host $analysisResult.Error.GetType().FullName
+
+            if ($analysisResult.Error.Exception) {
+                Write-Host '[JAT DEBUG] Exception details:'
+                $analysisResult.Error.Exception | Format-List * -Force | Out-String | Write-Host
+            }
+        }
+        else {
+            Write-Host 'No error object returned.'
+        }
+
+        Write-Host "`n[JAT DEBUG] Full diagnostics:" -ForegroundColor Yellow
+        foreach ($diagnostic in $analysisResult.Diagnostics) {
+            Write-Host $diagnostic
+        }
+        Write-Host '[JAT DEBUG] Module results:'
+        $analysisResult.Results | Format-List * | Out-String | Write-Host
+
+        foreach ($diagnostic in $analysisResult.Diagnostics) {
+            Write-Verbose "[JAT Analysis] $diagnostic"
+        }
+
+        if (-not $analysisResult.Success) {
+            Write-Warning "[JAT Analysis] Modular analysis was unsuccessful: $($analysisResult.Error)"
+        }
+        if ($analysisResult.RequiresLegacyFallback) {
+            Write-Verbose '[JAT Analysis] Legacy extraction remains authoritative.'
+        }
+
+        if (-not $analysisResult.RequiresLegacyFallback) {
+            try {
+                $mergeResult = Invoke-JatImportOperation -Operations $Operations -Name 'InvokeRecordMerge' -Arguments @{
+                    Record = $Record
+                    AnalysisResult = $analysisResult
+                }
+
+                if ($null -ne $mergeResult -and $null -ne $mergeResult.Record) {
+                    $Record = $mergeResult.Record
+
+                    if ($mergeResult.Applied) {
+                        Write-Host '[JAT MERGE] Modular data applied.' -ForegroundColor Green
+                        Write-Host "[JAT MERGE] Updated fields: $($mergeResult.UpdatedFields -join ', ')"
+                    }
+                    else {
+                        Write-Host '[JAT MERGE] No modular data applied.'
+                    }
+
+                    if ($mergeResult.IgnoredFields.Count -gt 0) {
+                        Write-Host "[JAT MERGE] Ignored fields: $($mergeResult.IgnoredFields -join ', ')"
+                    }
+
+                    foreach ($diagnostic in $mergeResult.Diagnostics) {
+                        Write-Verbose "[JAT MERGE] $diagnostic"
+                    }
+                }
+            }
+            catch {
+                Write-Warning "[JAT MERGE] Merge failed. Legacy record remains authoritative. $($_.Exception.Message)"
+            }
+        }
+
+        return [PSCustomObject]@{
+            AnalysisResult = $analysisResult
+            Record = $Record
+        }
+    }
+    catch {
+        Write-Warning "[JAT Analysis] Parallel analysis failed. Legacy import will continue. $($_.Exception.Message)"
+        return [PSCustomObject]@{
+            AnalysisResult = $null
+            Record = $Record
+        }
+    }
+}
+
 function Resolve-JatImportAnalysisContext {
     [CmdletBinding()]
     param(
@@ -532,6 +701,7 @@ Export-ModuleMember -Function @(
     'New-JatImportApplicationRecord',
     'Get-JatImportDuplicateAssessment',
     'Resolve-JatImportAnalysisContext',
+    'Invoke-JatImportAnalysis',
     'Save-JatImportCaptureArchive',
     'Add-JatImportCaptureMetadata',
     'ConvertTo-JatImportHttpUrl'
