@@ -16,6 +16,24 @@ $script:FrenchCulture = [Globalization.CultureInfo]::GetCultureInfo('fr-FR')
 [Globalization.CultureInfo]::DefaultThreadCurrentCulture = $script:FrenchCulture
 [Globalization.CultureInfo]::DefaultThreadCurrentUICulture = $script:FrenchCulture
 
+$script:AppRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$script:EnginePath = Join-Path $script:AppRoot 'Core/Engine.psm1'
+if (-not (Test-Path -LiteralPath $script:EnginePath -PathType Leaf)) {
+    throw "Engine module not found: $script:EnginePath"
+}
+$script:EngineModule = Import-Module -Name $script:EnginePath -Force -PassThru -ErrorAction Stop
+$script:StartEngineCommand = $script:EngineModule.ExportedCommands['Start-JatEngine']
+$script:SendChromeMessageCommand = $script:EngineModule.ExportedCommands['Send-JatEngineChromeMessage']
+if ($null -eq $script:StartEngineCommand -or $null -eq $script:SendChromeMessageCommand) {
+    throw 'Engine service entry points are not available.'
+}
+$script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
+$script:InvokeAnalysisJobCommand = $script:AnalysisJobModule.ExportedCommands['Invoke-JatAnalysisJob']
+if ($null -eq $script:InvokeAnalysisJobCommand) {
+    throw 'AnalysisJob entry point is not available.'
+}
+$script:ImportDialogActive = $false
+
 function ConvertTo-StorageDate {
     param(
         [AllowNull()][string]$DateText,
@@ -79,118 +97,8 @@ function ConvertTo-FrenchDisplayDate {
     return $DateText
 }
 
-# Single-instance coordination and local IPC used by the future Chrome Native Messaging host.
-if (-not ('JobTrackerIpc' -as [type])) {
-    Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Concurrent;
-using System.IO;
-using System.IO.Pipes;
-using System.Text;
-using System.Threading;
-
-public static class JobTrackerIpc
-{
-    private static readonly ConcurrentQueue<string> Messages = new ConcurrentQueue<string>();
-    private static readonly object Sync = new object();
-    private static Thread Worker;
-    private static volatile bool Running;
-    private static NamedPipeServerStream CurrentPipe;
-
-    public static void Start(string pipeName)
-    {
-        lock (Sync)
-        {
-            if (Running) return;
-            Running = true;
-            Worker = new Thread(() => Listen(pipeName));
-            Worker.IsBackground = true;
-            Worker.Name = "JobApplicationTracker IPC";
-            Worker.Start();
-        }
-    }
-
-    private static void Listen(string pipeName)
-    {
-        while (Running)
-        {
-            NamedPipeServerStream pipe = null;
-            try
-            {
-                pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1,
-                    PipeTransmissionMode.Byte, PipeOptions.None);
-                lock (Sync) CurrentPipe = pipe;
-                pipe.WaitForConnection();
-                using (pipe)
-                using (var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 1024, true))
-                using (var writer = new StreamWriter(pipe, new UTF8Encoding(false), 1024, true) { AutoFlush = true })
-                {
-                    string message = reader.ReadLine();
-                    if (!String.IsNullOrWhiteSpace(message))
-                    {
-                        Messages.Enqueue(message);
-                        writer.WriteLine("{\"status\":\"queued\"}");
-                    }
-                    else
-                    {
-                        writer.WriteLine("{\"status\":\"error\",\"message\":\"empty request\"}");
-                    }
-                }
-            }
-            catch (ObjectDisposedException) { }
-            catch (IOException) { }
-            catch (Exception) { }
-            finally
-            {
-                lock (Sync)
-                {
-                    if (Object.ReferenceEquals(CurrentPipe, pipe)) CurrentPipe = null;
-                }
-                if (pipe != null) pipe.Dispose();
-            }
-        }
-    }
-
-    public static string Dequeue()
-    {
-        string message;
-        return Messages.TryDequeue(out message) ? message : null;
-    }
-
-    public static string Send(string pipeName, string message, int timeoutMilliseconds)
-    {
-        using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.None))
-        {
-            client.Connect(timeoutMilliseconds);
-            using (var writer = new StreamWriter(client, new UTF8Encoding(false), 1024, true) { AutoFlush = true })
-            using (var reader = new StreamReader(client, new UTF8Encoding(false), false, 1024, true))
-            {
-                writer.WriteLine(message);
-                return reader.ReadLine();
-            }
-        }
-    }
-
-    public static void Stop()
-    {
-        Thread worker;
-        lock (Sync)
-        {
-            Running = false;
-            if (CurrentPipe != null) CurrentPipe.Dispose();
-            worker = Worker;
-            Worker = null;
-        }
-        if (worker != null && worker.IsAlive) worker.Join(1500);
-        string ignored;
-        while (Messages.TryDequeue(out ignored)) { }
-    }
-}
-'@
-}
-
+# The Engine owns the Chrome communication service.
 $script:CurrentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$script:PipeName = 'JobApplicationTracker_' + ($script:CurrentSid -replace '[^A-Za-z0-9]', '_')
 $script:MutexName = 'Local\JobApplicationTracker_' + ($script:CurrentSid -replace '[^A-Za-z0-9]', '_')
 $script:InstanceMutex = [Threading.Mutex]::new($false, $script:MutexName)
 $script:OwnsInstanceMutex = $false
@@ -206,7 +114,7 @@ if (-not $script:OwnsInstanceMutex) {
     # The retry covers the short interval between mutex acquisition and pipe startup.
     for ($attempt = 0; $attempt -lt 10; $attempt++) {
         try {
-            [JobTrackerIpc]::Send($script:PipeName, '{"action":"activate"}', 500) | Out-Null
+            & $script:SendChromeMessageCommand -Message @{ action = 'activate' } -ProjectRoot $script:AppRoot -TimeoutMilliseconds 500 | Out-Null
             break
         } catch {
             Start-Sleep -Milliseconds 200
@@ -216,7 +124,6 @@ if (-not $script:OwnsInstanceMutex) {
     exit 0
 }
 
-$script:AppRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 # Configuration files.
 $script:ConfigPath = Join-Path $script:AppRoot 'Config\EnvProdHomol.json'
 $script:SchemaPath = Join-Path $script:AppRoot 'Config\schema.json'
@@ -3850,10 +3757,9 @@ function Show-ImportDialog {
 
                     if (Test-Path -LiteralPath $analysisJobPath -PathType Leaf) {
 
-                        Import-Module `
-                            -Name $analysisJobPath `
-                            -Force `
-                            -ErrorAction Stop
+                        if ($null -eq $script:InvokeAnalysisJobCommand) {
+                            throw 'AnalysisJob entry point is not available.'
+                        }
 							
 						$recordMergerPath = Join-Path $PSScriptRoot 'Core\RecordMerger.psm1'
 						
@@ -4132,25 +4038,23 @@ function Show-ImportDialog {
                             $analysisParameters.ExternalSourceUrl = $analysisExternalUrl
                         }
 
-                        $jatAnalysisResult = Invoke-JatAnalysisJob @analysisParameters
+                        if ($script:SubmitEngineRequest -isnot [scriptblock]) {
+                            throw 'The GUI has no Engine request channel for modular analysis.'
+                        }
+                        $jatAnalysisResult = & $script:SubmitEngineRequest -Request @{
+                            Action = 'AnalyzeCapture'
+                            Parameters = $analysisParameters
+                        }
 						
 Write-Host "`n[JAT DEBUG] External association decision:" -ForegroundColor Cyan
 
-$debugExternalResult = $jatAnalysisResult.Results |
-    Where-Object { $_.ModuleId -eq 'Association.ExternalSource' } |
-    Select-Object -First 1
+$debugExternalResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Association.ExternalSource'
 
 if ($null -ne $debugExternalResult) {
     $debugExternalResult.Data | ConvertTo-Json -Depth 20 | Write-Host
 }else {    Write-Host "No external association result." }
-
-						$linkedinResult = $jatAnalysisResult.Results |
-							Where-Object { $_.ModuleId -eq 'Extraction.LinkedIn' } |
-							Select-Object -First 1
-
-						$externalAssociationResult = $jatAnalysisResult.Results |
-							Where-Object { $_.ModuleId -eq 'Association.ExternalSource' } |
-							Select-Object -First 1
+$linkedinResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Extraction.LinkedIn'
+                        $externalAssociationResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Association.ExternalSource'
 
 						Write-Host "`n[JAT DEBUG] Complete LinkedIn data:" -ForegroundColor Cyan
 
@@ -4286,17 +4190,11 @@ if ($null -ne $debugExternalResult) {
 				
 				$jatAnalysisResult | Format-List * -Force
 				$jatAnalysisResult.Results.GetType().FullName
-				$jatAnalysisResult.Results.Values | Select-Object ModuleId, Status
+				$jatAnalysisResult.Results | Select-Object ModuleId, Status
 				
 				if ($null -ne $jatAnalysisResult) {
-
-					$linkedinResult = $jatAnalysisResult.Results |
-						Where-Object { $_['ModuleId'] -eq 'Extraction.LinkedIn' } |
-						Select-Object -First 1
-
-					$externalAssociationResult = $jatAnalysisResult.Results |
-						Where-Object { $_['ModuleId'] -eq 'Association.ExternalSource' } |
-						Select-Object -First 1
+$linkedinResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Extraction.LinkedIn'
+                    $externalAssociationResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Association.ExternalSource'
 
 					$associationDecision = ''
 
@@ -4720,14 +4618,8 @@ $contentAssociationConfirmed = [bool]$associationDialog.ShowDialog()
         # --------------------------------------------------
 
                 if ($null -ne $jatAnalysisResult) {
-
-            $linkedinResult = $jatAnalysisResult.Results |
-                Where-Object { $_['ModuleId'] -eq 'Extraction.LinkedIn' } |
-                Select-Object -First 1
-
-            $externalAssociationResult = $jatAnalysisResult.Results |
-                Where-Object { $_['ModuleId'] -eq 'Association.ExternalSource' } |
-                Select-Object -First 1
+$linkedinResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Extraction.LinkedIn'
+            $externalAssociationResult = Get-JatAnalysisModuleResult -AnalysisResult $jatAnalysisResult -ModuleId 'Association.ExternalSource'
 
             $associationDecision = ''
 
@@ -4870,7 +4762,13 @@ If you decline, the application and LinkedIn evidence will remain separate.
         }
     })
 
-    $null = $dialog.ShowDialog()
+    $script:ImportDialogActive = $true
+    try {
+        $null = $dialog.ShowDialog()
+    }
+    finally {
+        $script:ImportDialogActive = $false
+    }
     Refresh-Grid
 }
 
@@ -5246,100 +5144,83 @@ function Show-ApplicationDetails {
     Open-ArchivedHtml -Path $pagePath -SourceLabel ([string]$selected.Source)
 }
 
+function Get-JatAnalysisObjectValue {
+    param([Parameter()][AllowNull()][object]$Object,[Parameter(Mandatory)][string]$Name)
+    if ($null -eq $Object) { return $null }
+    if ($Object -is [System.Collections.IDictionary]) {
+        if ($Object.Contains($Name)) { return $Object[$Name] }
+        return $null
+    }
+    $property = $Object.PSObject.Properties[$Name]
+    if ($null -ne $property) { return $property.Value }
+    return $null
+}
+
+function Get-JatAnalysisModuleResult {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$AnalysisResult,[Parameter(Mandatory)][string]$ModuleId)
+
+    $results = @($AnalysisResult.Results)
+    $directResult = @($results | Where-Object { [string]$_.ModuleId -ieq $ModuleId } | Select-Object -First 1)
+    if ($directResult.Count -gt 0) { return $directResult[0] }
+
+    $masterId = ''
+    $dataKey = ''
+    switch ($ModuleId) {
+        'Extraction.LinkedIn' { $masterId = 'Master.Extraction'; $dataKey = 'LinkedIn' }
+        'Extraction.GenericHtml' { $masterId = 'Master.Extraction'; $dataKey = 'ExtractedData' }
+        'Association.ExternalSource' { $masterId = 'Master.Association'; $dataKey = 'ExternalAssociation' }
+        'Association.intervieweb' { $masterId = 'Master.Association'; $dataKey = 'Intervieweb' }
+        default { return $null }
+    }
+
+    $masterResult = @($results | Where-Object { [string]$_.ModuleId -ieq $masterId } | Select-Object -First 1)
+    if ($masterResult.Count -eq 0) { return $null }
+
+    $masterData = Get-JatAnalysisObjectValue -Object $masterResult[0] -Name 'Data'
+    $childData = Get-JatAnalysisObjectValue -Object $masterData -Name $dataKey
+    if ($ModuleId -eq 'Extraction.LinkedIn' -and $null -eq $childData) {
+        $captureSource = [string](Get-JatAnalysisObjectValue -Object $masterData -Name 'CaptureSource')
+        if ($captureSource -ieq 'linkedin') {
+            $childData = Get-JatAnalysisObjectValue -Object $masterData -Name 'ExtractedData'
+        }
+    }
+    if ($null -eq $childData) { return $null }
+
+    return [PSCustomObject]@{
+        ModuleId = $ModuleId
+        Status = [string](Get-JatAnalysisObjectValue -Object $masterResult[0] -Name 'Status')
+        Data = $childData
+        NeedsLegacyFallback = [bool](Get-JatAnalysisObjectValue -Object $masterResult[0] -Name 'NeedsLegacyFallback')
+        Diagnostics = @(Get-JatAnalysisObjectValue -Object $masterResult[0] -Name 'Diagnostics')
+    }
+}
+
 function Start-Application {
+    param(
+        [Parameter()][scriptblock]$ReceiveChromeRequest,
+        [Parameter()][scriptblock]$SubmitEngineRequest,
+        [Parameter()][scriptblock]$CreateMainWindow
+    )
+
+    if ($CreateMainWindow -isnot [scriptblock]) {
+        throw 'Interface.GUI did not provide a main-window factory.'
+    }
+
+    $script:ReceiveChromeRequest = $ReceiveChromeRequest
+    $script:SubmitEngineRequest = $SubmitEngineRequest
+
     # Restore the last explicitly selected environment from EnvProdHomol.json.
     # A missing/invalid config never silently falls back to production.
     Load-AppConfig
     Initialize-Database
 
-    $xaml = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Job Tracker" Height="760" Width="1250"
-        MinHeight="560" MinWidth="1200" WindowStartupLocation="CenterScreen"
-        Background="#F3F5F8" FontFamily="Segoe UI">
-  <DockPanel x:Name="RootDockPanel" Background="#F3F5F8">
-    <Border x:Name="HeaderBorder" DockPanel.Dock="Top" Background="#202B3C" Padding="18">
-      <DockPanel>
-        <StackPanel>
-          <TextBlock Text="JOB TRACKER" Foreground="White" FontSize="20" FontWeight="SemiBold"/>
-          <TextBlock Text="Simple job tracking" Foreground="#C8D2E0" FontSize="12" Margin="0,3,0,0"/>
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-          <Border x:Name="EnvironmentBadge" Background="#D7F5E5" CornerRadius="4" Padding="10,7" Margin="0,0,10,0">
-            <TextBlock x:Name="EnvironmentBadgeText" Text="PROD" Foreground="#14532D" FontWeight="Bold" FontSize="11"/>
-          </Border>
-          <Button x:Name="SwitchDatabaseButton" Content="Switch HOMOL" Padding="12,8" Margin="0,0,12,0"/>
-          <Button x:Name="AddButton" Content="+ Add job posting" Padding="14,8" Margin="0,0,8,0"/>
-          <Button x:Name="ManualAddButton" Content="Add manually" Padding="14,8" Margin="0,0,8,0"/>
-          <Button x:Name="EditButton" Content="Edit selected" Padding="14,8" Margin="0,0,8,0"/>
-          <Button x:Name="SavedPageButton" Content="Import saved page" Padding="14,8" Margin="0,0,8,0"/>
-          <Button x:Name="DeleteSelectedTestButton" Content="Delete selected (HOMOL)" Padding="14,8" Margin="0,0,8,0" Visibility="Collapsed" Background="#FDE2E2" Foreground="#991B1B" ToolTip="Deletes only the selected row from the TEST database. Archived HTML files are preserved."/>
-          <Button x:Name="StatusButton" Content="Change status" Padding="14,8" Margin="0,0,8,0"/>
-          <Button x:Name="ExportButton" Content="Export to Excel" Padding="14,8"/>
-        </StackPanel>
-      </DockPanel>
-    </Border>
-    <Grid x:Name="MainContentGrid" Margin="18" Background="#F3F5F8">
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <UniformGrid Columns="4" Margin="0,0,0,14">
-        <Border Background="White" CornerRadius="6" Padding="14" Margin="0,0,10,0">
-          <StackPanel><TextBlock Text="TOTAL" Foreground="#667085" FontSize="11"/><TextBlock x:Name="TotalText" Text="0" FontSize="16" FontWeight="SemiBold"/></StackPanel>
-        </Border>
-        <Border Background="White" CornerRadius="6" Padding="14" Margin="0,0,10,0">
-          <StackPanel><TextBlock Text="ACTIVE" Foreground="#667085" FontSize="11"/><TextBlock x:Name="ActiveText" Text="0" FontSize="16" FontWeight="SemiBold"/></StackPanel>
-        </Border>
-        <Border Background="White" CornerRadius="6" Padding="14" Margin="0,0,10,0">
-          <StackPanel><TextBlock Text="INTERVIEWS" Foreground="#667085" FontSize="11"/><TextBlock x:Name="InterviewText" Text="0" FontSize="16" FontWeight="SemiBold"/></StackPanel>
-        </Border>
-        <Border Background="White" CornerRadius="6" Padding="14">
-          <StackPanel><TextBlock Text="REJECTED" Foreground="#667085" FontSize="11"/><TextBlock x:Name="RejectedText" Text="0" FontSize="16" FontWeight="SemiBold"/></StackPanel>
-        </Border>
-      </UniformGrid>
-      <Border Grid.Row="1" Background="White" CornerRadius="6" Padding="10">
-        <DataGrid x:Name="ApplicationsGrid" AutoGenerateColumns="False" IsReadOnly="True"
-                  CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
-                  HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                  AlternatingRowBackground="#F7F9FC" RowHeight="34">
-          <DataGrid.Columns>
-            <DataGridTextColumn Header="Company" Binding="{Binding Company}" Width="1.2*"/>
-            <DataGridTextColumn Header="Job title" Binding="{Binding JobTitle}" Width="1.5*"/>
-            <DataGridTextColumn Header="Location" Binding="{Binding Location}" Width="*"/>
-            <DataGridTextColumn Header="Location check" Binding="{Binding LocationReview}" Width="105"/>
-            <DataGridTextColumn Header="Reference" Binding="{Binding Reference}" Width="110"/>
-            <DataGridTextColumn Header="Published" Binding="{Binding PublishedDateDisplay}" Width="105"/>
-            <DataGridTextColumn Header="Candidate date" Binding="{Binding CandidateDateDisplay}" Width="105"/>
-            <DataGridTemplateColumn Header="Source" Width="105">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate>
-                  <Button Content="{Binding Source}" Tag="PrimarySource" Padding="3,1"
-                          Background="Transparent" BorderThickness="0" Foreground="#1769AA"
-                          Cursor="Hand" HorizontalAlignment="Left" ToolTip="Open the archived primary-source HTML page"/>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="Secondary source" Width="125">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate>
-                  <Button Content="{Binding SourceSecondary}" Tag="SecondarySource" Padding="3,1"
-                          Background="Transparent" BorderThickness="0" Foreground="#1769AA"
-                          Cursor="Hand" HorizontalAlignment="Left" ToolTip="Open the archived secondary-source HTML page"/>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="150"/>
-          </DataGrid.Columns>
-        </DataGrid>
-      </Border>
-      <TextBlock Grid.Row="2" Text="Double-click a row to view the full job posting." Foreground="#667085" Margin="2,10,0,0"/>
-    </Grid>
-  </DockPanel>
-</Window>
-'@
-    $reader = New-Object System.Xml.XmlNodeReader ([xml]$xaml)
-    $script:Window = [Windows.Markup.XamlReader]::Load($reader)
+    $script:Window = & $CreateMainWindow
+    if ($null -eq $script:Window) {
+        throw 'Interface.GUI failed to create the main WPF window.'
+    }
     $script:Grid = $script:Window.FindName('ApplicationsGrid')
-$script:Grid.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Windows.RoutedEventHandler]{
+    $script:Grid.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Windows.RoutedEventHandler]{
         param($sender, $eventArgs)
         $sourceButton = $eventArgs.OriginalSource
         if (-not ($sourceButton -is [System.Windows.Controls.Button])) { return }
@@ -5377,16 +5258,27 @@ $script:Grid.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Wi
 
     Refresh-Grid
 
-    # The pipe listener runs on a background .NET thread. Requests are queued and
-    # consumed on the WPF dispatcher so all UI work stays on the UI thread.
-    [JobTrackerIpc]::Start($script:PipeName)
+    # Chrome communication is owned by Engine. The GUI only consumes
+    # requests through the callback supplied by Interface.GUI.
     $script:PipeTimer = New-Object Windows.Threading.DispatcherTimer
     $script:PipeTimer.Interval = [TimeSpan]::FromMilliseconds(300)
     $script:PipeTimer.Add_Tick({
-        $message = [JobTrackerIpc]::Dequeue()
-        if ([string]::IsNullOrWhiteSpace($message)) { return }
+        # A modal import dialog is also a validation gate. Do not dequeue
+        # another capture until the current dialog has closed.
+        if ($script:ImportDialogActive) { return }
+
+        $message = $null
+        if ($script:ReceiveChromeRequest -is [scriptblock]) {
+            $message = & $script:ReceiveChromeRequest
+        }
+        if ($null -eq $message) { return }
         try {
-            $request = ConvertFrom-Json -InputObject $message -ErrorAction Stop
+            if ($message -is [string]) {
+                $request = ConvertFrom-Json -InputObject $message -ErrorAction Stop
+            }
+            else {
+                $request = $message
+            }
             switch ([string]$request.action) {
                 'activate' {
                     if ($script:Window.WindowState -eq [Windows.WindowState]::Minimized) {
@@ -5427,13 +5319,50 @@ $script:Grid.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Wi
         $null = $script:Window.ShowDialog()
     } finally {
         if ($script:PipeTimer) { $script:PipeTimer.Stop() }
-        [JobTrackerIpc]::Stop()
         Clear-TemporaryCaptureFiles
     }
 }
 
+$analysisCommand = $script:InvokeAnalysisJobCommand
+$startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Function -ErrorAction Stop
+
+$engineContext = @{
+    StartGui = {
+        param($GuiContext)
+        & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow
+    }.GetNewClosure()
+
+    RequestHandler = {
+        param($Request)
+
+        switch ([string]$Request.Action) {
+            'AnalyzeCapture' {
+                $parameters = $Request.Parameters
+                if ($parameters -isnot [System.Collections.IDictionary]) {
+                    throw 'AnalyzeCapture requests must contain a parameter dictionary.'
+                }
+                return & $analysisCommand @parameters
+            }
+            default {
+                return [PSCustomObject]@{
+                    Status = 'Rejected'
+                    Data = $null
+                    Diagnostics = @('Unknown Engine request action.')
+                }
+            }
+        }
+    }.GetNewClosure()
+}
+
 try {
-    Start-Application
+    $engineResult = & $script:StartEngineCommand -ProjectRoot $script:AppRoot -Context $engineContext
+    if (-not $engineResult.Success) {
+        $message = [string]$engineResult.Error
+        if ([string]::IsNullOrWhiteSpace($message)) {
+            $message = (@($engineResult.Diagnostics) -join [Environment]::NewLine)
+        }
+        [System.Windows.MessageBox]::Show($message, 'Job Tracker startup failed', 'OK', 'Error') | Out-Null
+    }
 } finally {
     if ($script:OwnsInstanceMutex -and $script:InstanceMutex) {
         try { $script:InstanceMutex.ReleaseMutex() } catch { }

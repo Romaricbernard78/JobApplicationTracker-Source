@@ -139,18 +139,23 @@ function Get-JatModulePlan {
     # Specialized extraction
     # --------------------------------------------------
 
-    if (
+    $linkedinCaptureDetected = (
         $extractionHint -ieq 'linkedin' -or
         $captureSource -ieq 'linkedin'
-    ) {
+    )
+
+    if ($linkedinCaptureDetected) {
         Add-JatSelectedModule `
             -ModuleId 'Extraction.LinkedIn' `
             -Reason 'LinkedIn capture identified by metadata.'
     }
+    elseif ($Registry.SchemaVersion -eq 2) {
+        Add-JatSelectedModule `
+            -ModuleId 'Extraction.GenericHtml' `
+            -Reason 'Generic HTML extraction selected as the schema 2 fallback.'
+    }
 
-    # GenericHtml remains a fallback extraction module.
-    # It is not automatically loaded when a specialized
-    # extraction module has already been identified.
+    # Schema 1 keeps its historical module selection behavior.
 
     # --------------------------------------------------
     # External source identification

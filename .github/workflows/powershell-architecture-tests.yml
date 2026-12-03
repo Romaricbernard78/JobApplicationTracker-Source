@@ -4,11 +4,17 @@ on:
   push:
     paths:
       - 'Core/**'
+      - 'Modules/Communication/Chrome/**'
+      - 'ChromeExtension/**'
+      - 'Docs/Architecture/**'
       - 'Tests/Architecture/**'
       - '.github/workflows/powershell-architecture-tests.yml'
   pull_request:
     paths:
       - 'Core/**'
+      - 'Modules/Communication/Chrome/**'
+      - 'ChromeExtension/**'
+      - 'Docs/Architecture/**'
       - 'Tests/Architecture/**'
       - '.github/workflows/powershell-architecture-tests.yml'
 
@@ -34,3 +40,19 @@ jobs:
       - name: Test hierarchical engine execution
         shell: pwsh
         run: ./Tests/Architecture/Test-HierarchicalExecutor.ps1
+
+      - name: Test real master modules
+        shell: pwsh
+        run: ./Tests/Architecture/Test-RealMasterModules.ps1
+
+      - name: Test Engine-managed services
+        shell: pwsh
+        run: ./Tests/Architecture/Test-EngineServices.ps1
+
+      - name: Test Chrome extension Native Messaging integration contract
+        shell: pwsh
+        run: ./Tests/Architecture/Test-ChromeExtensionIntegration.ps1
+
+      - name: Parse application bootstrap
+        shell: pwsh
+        run: ./Tests/Architecture/Test-AppBootstrap.ps1

@@ -82,7 +82,6 @@ function Invoke-JatAnalysisJob {
 
         Import-Module `
             -Name $modulePath `
-            -Force `
             -ErrorAction Stop
     }
 
@@ -218,104 +217,53 @@ function Invoke-JatAnalysisJob {
             )
         }
 
-               # Identify the external source using its specialized descriptor.
+        # Lightweight source naming only. Platform-specific interpretation
+        # is performed later by the selected association master and children.
         $externalSourceName = $null
 
         if (-not [string]::IsNullOrWhiteSpace($normalizedExternalSourceUrl)) {
-
-            $moduleRegistry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot
-
-            $interviewebDefinition = Resolve-JatModuleDefinition `
-                -ModuleId 'Association.intervieweb' `
-                -ProjectRoot $ProjectRoot `
-                -Registry $moduleRegistry
-
-            if (
-                $null -ne $interviewebDefinition -and
-                $interviewebDefinition.Enabled -eq $true
-            ) {
-
-                $interviewebModulePath = Resolve-JatModulePath `
-                    -ModuleId 'Association.intervieweb' `
-                    -ProjectRoot $ProjectRoot `
-                    -Registry $moduleRegistry `
-                    -RequireExists
-
-                Import-Module `
-                    -Name $interviewebModulePath `
-                    -Scope Local `
-                    -Force `
-                    -ErrorAction Stop
-
-                $interviewebDescriptor = Get-JatInterviewebDescriptor `
-                    -Url $normalizedExternalSourceUrl
-
-                if (
-                    $null -ne $interviewebDescriptor -and
-                    $interviewebDescriptor.IsKnownTenant -eq $true -and
-                    -not [string]::IsNullOrWhiteSpace(
-                        [string]$interviewebDescriptor.Company
-                    )
-                ) {
-                    $externalSourceName = [string]$interviewebDescriptor.Company
-
-                    $diagnostics.Add(
-                        "Source externe identifiée : $externalSourceName."
-                    )
+            try {
+                $externalUri = [Uri]$normalizedExternalSourceUrl
+                if ($externalUri.Scheme -notin @('http', 'https')) {
+                    throw 'Unsupported external source URL scheme.'
                 }
-				# Generic domain-based source identification.
-				# Specialized module identification always takes priority.
-				if ([string]::IsNullOrWhiteSpace($externalSourceName)) {
 
-					try {
-						$externalUri = [Uri]$normalizedExternalSourceUrl
+                if ($externalUri.IdnHost -match '(?i)(^|\.)intervieweb\.it$') {
+                    if (
+                        $externalUri.IdnHost -ieq 'inrecruitingfr.intervieweb.it' -and
+                        $externalUri.AbsolutePath -match '(?i)^/reel/jobs/'
+                    ) {
+                        $externalSourceName = 'REEL'
+                    }
+                    else {
+                        $externalSourceName = 'Intervieweb'
+                    }
+                }
+                else {
+                    $hostLabels = @($externalUri.Host.ToLowerInvariant().Split('.'))
+                    $knownSubdomains = @(
+                        'www', 'jobs', 'job', 'careers', 'career',
+                        'recruitment', 'recrutement', 'recruit', 'apply',
+                        'candidats', 'candidate'
+                    )
 
-						$hostLabels = @(
-							$externalUri.Host.ToLowerInvariant().Split('.')
-						)
+                    while ($hostLabels.Count -gt 2 -and $hostLabels[0] -in $knownSubdomains) {
+                        $hostLabels = @($hostLabels | Select-Object -Skip 1)
+                    }
 
-						$knownSubdomains = @(
-							'www',
-							'jobs',
-							'job',
-							'careers',
-							'career',
-							'recruitment',
-							'recrutement',
-							'recruit',
-							'apply',
-							'candidats',
-							'candidate'
-						)
+                    $domainLabel = $hostLabels[0]
+                    if (-not [string]::IsNullOrWhiteSpace($domainLabel)) {
+                        $textInfo = [System.Globalization.CultureInfo]::InvariantCulture.TextInfo
+                        $externalSourceName = $textInfo.ToTitleCase($domainLabel)
+                    }
+                }
 
-						while (
-							$hostLabels.Count -gt 2 -and
-							$hostLabels[0] -in $knownSubdomains
-						) {
-							$hostLabels = @($hostLabels | Select-Object -Skip 1)
-						}
-
-						$domainLabel = $hostLabels[0]
-
-						if (-not [string]::IsNullOrWhiteSpace($domainLabel)) {
-
-							$textInfo = [System.Globalization.CultureInfo]::InvariantCulture.TextInfo
-
-							$externalSourceName = $textInfo.ToTitleCase(
-								$domainLabel
-							)
-
-							$diagnostics.Add(
-								"Source externe identifiée depuis le domaine : $externalSourceName."
-							)
-						}
-					}
-					catch {
-						$diagnostics.Add(
-							"Impossible de déterminer le nom de la source externe depuis son URL."
-						)
-					}
-				}
+                if (-not [string]::IsNullOrWhiteSpace($externalSourceName)) {
+                    $diagnostics.Add("Source externe identifiée : $externalSourceName.")
+                }
+            }
+            catch {
+                $diagnostics.Add("Impossible de déterminer le nom de la source externe depuis son URL : $($_.Exception.Message)")
             }
         }
 

@@ -65,11 +65,48 @@ function New-JatTemporaryRegistry {
     return $path
 }
 
-$legacyRegistry = $null
-Assert-JatTest -Name 'Le registre actuel schema 1 reste compatible' -Test {
-    $script:LegacyRegistry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot
-    if ($script:LegacyRegistry.SchemaVersion -ne 1) { throw 'Le registre historique devrait rester en schema 1 pendant cette première étape.' }
-    if (@($script:LegacyRegistry.Modules).Count -lt 1) { throw 'Aucun module historique détecté.' }
+$legacyRegistry = @{
+    SchemaVersion = 1
+    Modules = @(
+        @{
+            Id = 'Extraction.LinkedIn'
+            Name = 'LinkedIn'
+            Type = 'Extraction'
+            Path = 'Modules/Extraction/LinkedIn/LinkedIn.psm1'
+            Enabled = $true
+            Priority = 10
+            Dependencies = @()
+        },
+        @{
+            Id = 'Association.ExternalSource'
+            Name = 'ExternalSource'
+            Type = 'Association'
+            Path = 'Modules/Association/ExternalSource.psm1'
+            Enabled = $true
+            Priority = 50
+            Dependencies = @()
+        }
+    )
+}
+$legacyPath = New-JatTemporaryRegistry -Registry $legacyRegistry
+try {
+    Assert-JatTest -Name 'Le registre schema 1 historique reste compatible' -Test {
+        $loadedLegacyRegistry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $legacyPath
+        if ($loadedLegacyRegistry.SchemaVersion -ne 1) { throw 'SchemaVersion 1 was not preserved.' }
+        if (@($loadedLegacyRegistry.Modules).Count -ne 2) { throw 'Legacy module definitions were not loaded.' }
+    }
+}
+finally {
+    Remove-Item -LiteralPath $legacyPath -Force -ErrorAction SilentlyContinue
+}
+
+Assert-JatTest -Name 'Le registre actif de l application utilise le schema hierarchique' -Test {
+    $activeRegistry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot
+    if ($activeRegistry.SchemaVersion -ne 2) { throw 'The active registry is not schema 2.' }
+    $masters = @($activeRegistry.Modules | Where-Object { [string]$_.Role -eq 'Master' })
+    $services = @($activeRegistry.Modules | Where-Object { [string]$_.Role -eq 'Service' })
+    if ($masters.Count -ne 2) { throw 'Expected two master modules in the active registry.' }
+    if ($services.Count -ne 2) { throw 'Expected two service modules in the active registry.' }
 }
 
 $validRegistry = @{
@@ -281,6 +318,100 @@ try {
 }
 finally {
     Remove-Item -LiteralPath $undeclaredChildPath -Force -ErrorAction SilentlyContinue
+}
+
+$crossParentDependencyRegistry = @{
+    SchemaVersion = 2
+    Modules = @(
+        @{
+            Id = 'Master.One'
+            Type = 'Master'
+            Role = 'Master'
+            Path = 'Modules/Master.One.psm1'
+            Enabled = $true
+            Priority = 1
+            Dependencies = @()
+            ChildModules = @('Child.One')
+        },
+        @{
+            Id = 'Master.Two'
+            Type = 'Master'
+            Role = 'Master'
+            Path = 'Modules/Master.Two.psm1'
+            Enabled = $true
+            Priority = 2
+            Dependencies = @()
+            ChildModules = @('Child.Two')
+        },
+        @{
+            Id = 'Child.One'
+            Type = 'Extraction'
+            Role = 'Child'
+            ParentId = 'Master.One'
+            Path = 'Modules/Child.One.psm1'
+            Enabled = $true
+            Priority = 1
+            Dependencies = @('Child.Two')
+        },
+        @{
+            Id = 'Child.Two'
+            Type = 'Extraction'
+            Role = 'Child'
+            ParentId = 'Master.Two'
+            Path = 'Modules/Child.Two.psm1'
+            Enabled = $true
+            Priority = 1
+            Dependencies = @()
+        }
+    )
+}
+$crossParentDependencyPath = New-JatTemporaryRegistry -Registry $crossParentDependencyRegistry
+try {
+    Assert-JatTest -Name 'Une dépendance enfant vers un autre maître est refusée' -Test {
+        Assert-JatThrows -ExpectedMessage 'appartient à un autre maître' -Test {
+            Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $crossParentDependencyPath | Out-Null
+        }
+    }
+}
+finally {
+    Remove-Item -LiteralPath $crossParentDependencyPath -Force -ErrorAction SilentlyContinue
+}
+
+$masterChildDependencyRegistry = @{
+    SchemaVersion = 2
+    Modules = @(
+        @{
+            Id = 'Master.Invalid'
+            Type = 'Master'
+            Role = 'Master'
+            Path = 'Modules/Master.Invalid.psm1'
+            Enabled = $true
+            Priority = 1
+            Dependencies = @('Child.Invalid')
+            ChildModules = @('Child.Invalid')
+        },
+        @{
+            Id = 'Child.Invalid'
+            Type = 'Extraction'
+            Role = 'Child'
+            ParentId = 'Master.Invalid'
+            Path = 'Modules/Child.Invalid.psm1'
+            Enabled = $true
+            Priority = 1
+            Dependencies = @()
+        }
+    )
+}
+$masterChildDependencyPath = New-JatTemporaryRegistry -Registry $masterChildDependencyRegistry
+try {
+    Assert-JatTest -Name 'Un maître ne peut pas dépendre directement de son enfant' -Test {
+        Assert-JatThrows -ExpectedMessage 'doit dépendre d''un autre maître' -Test {
+            Get-JatModuleRegistry -ProjectRoot $ProjectRoot -RegistryPath $masterChildDependencyPath | Out-Null
+        }
+    }
+}
+finally {
+    Remove-Item -LiteralPath $masterChildDependencyPath -Force -ErrorAction SilentlyContinue
 }
 
 Write-Host ''

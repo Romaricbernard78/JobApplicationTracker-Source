@@ -1,0 +1,65 @@
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$projectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+
+$files = @(
+    (Join-Path $projectRoot 'Core/AnalysisJob.psm1'),
+    (Join-Path $projectRoot 'Core/Engine.psm1'),
+    (Join-Path $projectRoot 'Modules/Interface/GUI/GUI.psm1'),
+    (Join-Path $projectRoot 'SuiviCandidatures.ps1')
+)
+
+foreach ($path in $files) {
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw ('Required application file is missing: ' + $path)
+    }
+
+    $tokens = $null
+    $errors = $null
+    [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors) | Out-Null
+    if (@($errors).Count -gt 0) {
+        $messages = @($errors | ForEach-Object { $_.Message + ' at line ' + $_.Extent.StartLineNumber })
+        throw (($path + ' parse errors: ') + ($messages -join ' | '))
+    }
+}
+
+$analysisJobText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/AnalysisJob.psm1') -Raw -Encoding UTF8
+if ($analysisJobText -match 'Modules[/\\]Association[/\\]Intervieweb\.psm1') {
+    throw 'AnalysisJob still invokes an association child directly.'
+}
+
+$engineText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/Engine.psm1') -Raw -Encoding UTF8
+if ($engineText -match 'Extraction\.LinkedIn|LinkedInSource') {
+    throw 'Engine still contains platform-specific LinkedIn context coupling.'
+}
+
+$guiText = Get-Content -LiteralPath (Join-Path $projectRoot 'Modules/Interface/GUI/GUI.psm1') -Raw -Encoding UTF8
+if ($guiText -notmatch 'function New-JatMainWindow' -or $guiText -notmatch 'XamlReader') {
+    throw 'Interface.GUI does not own the main WPF window layout and creation.'
+}
+
+$appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
+if ($appText -notmatch 'CreateMainWindow') {
+    throw 'The application host does not obtain its main window from Interface.GUI.'
+}
+if ($appText -match '\[JobTrackerIpc\]') {
+    throw 'The application still owns a direct Chrome IPC transport implementation.'
+}
+if ($appText -notmatch 'Start-JatEngine') {
+    throw 'The application does not start its services through Engine.'
+}
+if ($appText -notmatch 'ReceiveChromeRequest') {
+    throw 'The GUI does not receive Chrome messages through the Engine callback.'
+}
+if ($appText -notmatch 'SubmitEngineRequest') {
+    throw 'The GUI does not submit requests through Engine.'
+}
+if ($appText -notmatch 'ImportDialogActive') {
+    throw 'The GUI does not serialize capture dialogs while awaiting user validation.'
+}
+
+Write-Host '[PASS] AnalysisJob and the WPF application parse without errors.'
+Write-Host '[PASS] GUI startup and Chrome communication are delegated to Engine services.'

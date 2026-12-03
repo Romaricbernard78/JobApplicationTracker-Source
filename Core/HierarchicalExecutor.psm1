@@ -131,9 +131,36 @@ function Invoke-JatHierarchicalAnalysis {
                 }
             }
         )
-        foreach ($selectedChildId in @($Plan.SelectedChildIds)) {
+        $plannedChildIds = @($Plan.SelectedChildIds)
+        if ($allSelectedChildIds.Count -ne $plannedChildIds.Count) {
+            throw 'The child module map does not match SelectedChildIds.'
+        }
+        foreach ($selectedChildId in $plannedChildIds) {
             if ($allSelectedChildIds -notcontains [string]$selectedChildId) {
                 throw "Selected child '$selectedChildId' is not assigned to an executed master."
+            }
+        }
+
+        # Validate that the plan respects master dependencies. This prevents
+        # a consumer master from running before its required producer.
+        $masterPositions = @{}
+        for ($masterIndex = 0; $masterIndex -lt $masterDefinitions.Count; $masterIndex++) {
+            $masterPositions[[string]$masterDefinitions[$masterIndex].Id] = $masterIndex
+        }
+        for ($masterIndex = 0; $masterIndex -lt $masterDefinitions.Count; $masterIndex++) {
+            $masterDefinition = $masterDefinitions[$masterIndex]
+            $registryMaster = Resolve-JatModuleDefinition -ModuleId ([string]$masterDefinition.Id) -ProjectRoot $ProjectRoot -Registry $registry
+            foreach ($dependencyIdValue in @($registryMaster['Dependencies'])) {
+                $dependencyId = [string]$dependencyIdValue
+                if ([string]::IsNullOrWhiteSpace($dependencyId)) {
+                    continue
+                }
+                if (-not $masterPositions.ContainsKey($dependencyId)) {
+                    throw "Master dependency '$dependencyId' is missing from the execution plan."
+                }
+                if ($masterPositions[$dependencyId] -ge $masterIndex) {
+                    throw "Master dependency '$dependencyId' must execute before '$($masterDefinition.Id)'."
+                }
             }
         }
 
@@ -201,10 +228,10 @@ function Invoke-JatHierarchicalAnalysis {
                     if ($childResults.Contains($TargetModuleId)) {
                         $cachedResult = $childResults[$TargetModuleId]
                         $cachedStatus = [string]$cachedResult.Status
-                        if ($cachedStatus -notin @('Success', 'Partial', 'Failed')) {
+                        if ($cachedStatus -notin @('Success', 'Partial', 'Failed', 'Skipped')) {
                             $cachedStatus = 'Failed'
                         }
-                        return New-JatModuleCallResponse -RequestId $request.RequestId -TargetModuleId $TargetModuleId -Status $cachedStatus -Data $cachedResult.Data -Diagnostics @($cachedResult.Diagnostics)
+                        return New-JatModuleCallResponse -RequestId $request.RequestId -TargetModuleId $TargetModuleId -Status $cachedStatus -Data $cachedResult.Data -Diagnostics @($cachedResult.Diagnostics) -NeedsLegacyFallback ([bool]$cachedResult.NeedsLegacyFallback)
                     }
 
                     foreach ($dependencyIdValue in @($definition.Dependencies)) {
@@ -275,14 +302,14 @@ function Invoke-JatHierarchicalAnalysis {
                         $plainChildResult = ConvertTo-JatPlainData -InputObject $childResult
                         $childResults[$TargetModuleId] = $plainChildResult
                         $status = [string]$plainChildResult.Status
-                        if ($status -notin @('Success', 'Partial', 'Failed')) {
+                        if ($status -notin @('Success', 'Partial', 'Failed', 'Skipped')) {
                             $status = 'Failed'
                         }
 
-                        return New-JatModuleCallResponse -RequestId $request.RequestId -TargetModuleId $TargetModuleId -Status $status -Data $plainChildResult.Data -Diagnostics @($plainChildResult.Diagnostics)
+                        return New-JatModuleCallResponse -RequestId $request.RequestId -TargetModuleId $TargetModuleId -Status $status -Data $plainChildResult.Data -Diagnostics @($plainChildResult.Diagnostics) -NeedsLegacyFallback ([bool]$plainChildResult.NeedsLegacyFallback)
                     }
                     catch {
-                        return New-JatModuleCallResponse -RequestId $request.RequestId -TargetModuleId $TargetModuleId -Status 'Failed' -Diagnostics @($_.Exception.Message)
+                        return New-JatModuleCallResponse -RequestId $request.RequestId -TargetModuleId $TargetModuleId -Status 'Failed' -Diagnostics @($_.Exception.Message) -NeedsLegacyFallback $true
                     }
                     finally {
                         if ($null -ne $loadedModule) {

@@ -732,6 +732,29 @@ function Invoke-JatModule {
 			-Object $Context `
 			-Names @('LinkedInSource')
 
+        # Legacy flat plans provide previous results through the generic
+        # ModuleResults dictionary. Resolve LinkedIn data here, not in Engine.
+        if ($null -eq $linkedInData) {
+            $moduleResults = Get-JatExternalValue -Object $Context -Names @('ModuleResults')
+            if ($moduleResults -is [System.Collections.IDictionary] -and $moduleResults.Contains('Extraction.LinkedIn')) {
+                $linkedinResult = $moduleResults['Extraction.LinkedIn']
+                $linkedInData = Get-JatExternalValue -Object $linkedinResult -Names @('Data')
+            }
+        }
+
+        if ($null -eq $linkedInSource -and $null -ne $linkedInData) {
+            $sourceUrl = [string](Get-JatExternalValue -Object $Context -Names @('SourceUrl'))
+            $sourcePath = [string](Get-JatExternalValue -Object $Context -Names @('SourcePath'))
+            $sourceMetadata = Get-JatExternalValue -Object $Context -Names @('Metadata')
+            $linkedInSource = @{
+                Source = 'LinkedIn'
+                SourceUrl = $sourceUrl
+                StableUrlKey = ConvertTo-JatStableUrlKey -Url $sourceUrl
+                ArchivePath = $sourcePath
+                Metadata = $sourceMetadata
+            }
+        }
+
 		$externalSource = Get-JatExternalValue `
 			-Object $Context `
 			-Names @('ExternalSource', 'External')

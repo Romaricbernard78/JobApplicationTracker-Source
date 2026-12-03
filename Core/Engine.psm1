@@ -21,6 +21,8 @@ if (-not (Test-Path -LiteralPath $hierarchicalExecutorPath -PathType Leaf)) {
 }
 Import-Module -Name $hierarchicalExecutorPath -Force -ErrorAction Stop
 
+$script:JatEngineServices = [System.Collections.Generic.List[object]]::new()
+
 function Invoke-JatIsolatedAnalysis {
     [CmdletBinding()]
     param(
@@ -233,68 +235,8 @@ function Invoke-JatIsolatedAnalysis {
 
                         $moduleContext['ModuleResults'] = $moduleResultsById
 
-                        # ----------------------------------
-						# Transmission du résultat LinkedIn
-						# ----------------------------------
+                        # Module results are handed off generically by module ID.
 
-						# ExternalSource needs two distinct objects:
-						# - LinkedIn contains the extracted job data.
-						# - LinkedInSource describes the original HTML capture.
-
-						if (
-							$moduleResultsById.Contains('Extraction.LinkedIn') -and
-							-not $moduleContext.ContainsKey('LinkedIn')
-						) {
-
-							$linkedinResult = $moduleResultsById['Extraction.LinkedIn']
-
-							if (
-								$null -ne $linkedinResult -and
-								$null -ne $linkedinResult.Data
-							) {
-								$moduleContext['LinkedIn'] = $linkedinResult.Data
-							}
-						}
-
-						if (
-							$moduleResultsById.Contains('Extraction.LinkedIn') -and
-							-not $moduleContext.ContainsKey('LinkedInSource')
-						) {
-
-							$linkedinCaptureUrl = [string]$moduleContext['SourceUrl']
-							$linkedinCapturePath = [string]$moduleContext['SourcePath']
-
-							$linkedinCaptureKey = ''
-
-							if (-not [string]::IsNullOrWhiteSpace($linkedinCaptureUrl)) {
-
-								try {
-									$linkedinCaptureUri = [Uri]$linkedinCaptureUrl
-
-									if ($linkedinCaptureUri.IsAbsoluteUri) {
-
-										$linkedinCaptureKey = (
-											$linkedinCaptureUri.Host.ToLowerInvariant() +
-											$linkedinCaptureUri.AbsolutePath.TrimEnd('/')
-										)
-									}
-								}
-								catch {
-									$linkedinCaptureKey = ''
-								}
-							}
-
-							$moduleContext['LinkedInSource'] = @{
-								Source = 'LinkedIn'
-								SourceUrl = $linkedinCaptureUrl
-								StableUrlKey = $linkedinCaptureKey
-								ArchivePath = $linkedinCapturePath
-								Metadata = $moduleContext['Metadata']
-							}
-						}
-
-                        # ----------------------------------
-                        # Chargement du module
                         # ----------------------------------
 
                         $null = Import-Module `
@@ -635,6 +577,236 @@ function Invoke-JatIsolatedAnalysis {
     }
 }
 
+function Invoke-JatEngineRequest {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Request,
+        [Parameter()][hashtable]$Context = @{}
+    )
+
+    $handler = $Context['RequestHandler']
+    if ($handler -isnot [scriptblock]) {
+        return [PSCustomObject]@{
+            Status = 'Rejected'
+            Data = $null
+            Diagnostics = @('No kernel request handler is registered with Engine.')
+        }
+    }
+
+    return & $handler -Request $Request
+}
+
+function Stop-JatEngine {
+    [CmdletBinding()]
+    param()
+
+    $stopErrors = [System.Collections.Generic.List[string]]::new()
+    $services = @($script:JatEngineServices)
+
+    for ($index = $services.Count - 1; $index -ge 0; $index--) {
+        $service = $services[$index]
+        try {
+            if ($null -ne $service.StopCommand) {
+                & $service.StopCommand -Context $service.Context
+            }
+        }
+        catch {
+            $stopErrors.Add(([string]$service.Id + ': ' + $_.Exception.Message))
+        }
+
+        try {
+            if ($null -ne $service.Module) {
+                Remove-Module -Name $service.Module.Name -Force -ErrorAction SilentlyContinue
+            }
+        }
+        catch {
+            $stopErrors.Add(([string]$service.Id + ' module cleanup: ' + $_.Exception.Message))
+        }
+    }
+
+    $script:JatEngineServices = [System.Collections.Generic.List[object]]::new()
+
+    return [PSCustomObject]@{
+        Success = ($stopErrors.Count -eq 0)
+        Diagnostics = @($stopErrors.ToArray())
+    }
+}
+
+function Start-JatEngine {
+    [CmdletBinding()]
+    param(
+        [Parameter()][string]$ProjectRoot,
+        [Parameter()][hashtable]$Context = @{}
+    )
+
+    if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
+        $ProjectRoot = Split-Path -Parent $PSScriptRoot
+    }
+    $ProjectRoot = [System.IO.Path]::GetFullPath($ProjectRoot)
+
+    $script:JatEngineServices = [System.Collections.Generic.List[object]]::new()
+    $serviceResults = [System.Collections.Generic.List[object]]::new()
+    $success = $false
+    $errorMessage = $null
+    $stopResult = $null
+
+    try {
+        $registry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot
+        if ($registry.SchemaVersion -ne 2) {
+            throw 'Engine services require registry schema 2.'
+        }
+
+        $serviceDefinitions = @(Get-JatEnabledModuleDefinitions -Role 'Service' -ProjectRoot $ProjectRoot -Registry $registry)
+        $guiDefinitions = @($serviceDefinitions | Where-Object { [string]$_.Id -eq 'Interface.GUI' })
+        $otherDefinitions = @($serviceDefinitions | Where-Object { [string]$_.Id -ne 'Interface.GUI' })
+
+        if ($guiDefinitions.Count -gt 1) {
+            throw 'Only one Interface.GUI service may be registered.'
+        }
+
+        # Communication and other background services start before the GUI.
+        $orderedServices = @($otherDefinitions + $guiDefinitions)
+
+        $servicePositions = @{}
+        for ($serviceIndex = 0; $serviceIndex -lt $orderedServices.Count; $serviceIndex++) {
+            $servicePositions[[string]$orderedServices[$serviceIndex].Id] = $serviceIndex
+        }
+        for ($serviceIndex = 0; $serviceIndex -lt $orderedServices.Count; $serviceIndex++) {
+            $serviceDefinition = $orderedServices[$serviceIndex]
+            foreach ($dependencyIdValue in @($serviceDefinition.Dependencies)) {
+                $dependencyId = [string]$dependencyIdValue
+                if ([string]::IsNullOrWhiteSpace($dependencyId)) { continue }
+                if (-not $servicePositions.ContainsKey($dependencyId)) {
+                    throw "Service dependency '$dependencyId' is not enabled or is not registered as a service."
+                }
+                if ($servicePositions[$dependencyId] -ge $serviceIndex) {
+                    throw "Service dependency '$dependencyId' must start before '$($serviceDefinition.Id)'."
+                }
+            }
+        }
+
+        $engineContext = @{}
+        foreach ($key in $Context.Keys) {
+            $engineContext[[string]$key] = $Context[$key]
+        }
+        $engineContext['ProjectRoot'] = $ProjectRoot
+
+        $receiveChromeRequest = $null
+        $submitEngineRequest = {
+            param([Parameter(Mandatory)][object]$Request)
+            Invoke-JatEngineRequest -Request $Request -Context $engineContext
+        }.GetNewClosure()
+
+        foreach ($definition in $orderedServices) {
+            $serviceId = [string]$definition.Id
+            $servicePath = Resolve-JatModulePath -ModuleId $serviceId -ProjectRoot $ProjectRoot -Registry $registry -RequireExists
+            $serviceModule = Import-Module -Name $servicePath -Force -PassThru -ErrorAction Stop
+            $startCommand = $serviceModule.ExportedCommands['Start-JatService']
+            $stopCommand = $serviceModule.ExportedCommands['Stop-JatService']
+
+            if ($null -eq $startCommand) {
+                Remove-Module -Name $serviceModule.Name -Force -ErrorAction SilentlyContinue
+                throw "Service '$serviceId' does not export Start-JatService."
+            }
+
+            $serviceContext = @{}
+            foreach ($key in $engineContext.Keys) {
+                $serviceContext[[string]$key] = $engineContext[$key]
+            }
+            $serviceContext['SubmitEngineRequest'] = $submitEngineRequest
+
+            if ($serviceId -eq 'Communication.Chrome') {
+                $pipeName = [string]$engineContext['PipeName']
+                if ([string]::IsNullOrWhiteSpace($pipeName)) {
+                    $pipeNameCommand = $serviceModule.ExportedCommands['Get-JatChromePipeName']
+                    if ($null -ne $pipeNameCommand) {
+                        $pipeName = [string](& $pipeNameCommand)
+                        $serviceContext['PipeName'] = $pipeName
+                        $engineContext['PipeName'] = $pipeName
+                    }
+                }
+                $receiveCommand = $serviceModule.ExportedCommands['Receive-JatChromeRequest']
+                if ($null -ne $receiveCommand) {
+                    $receiveChromeRequest = {
+                        & $receiveCommand
+                    }.GetNewClosure()
+                }
+            }
+
+            if ($serviceId -eq 'Interface.GUI') {
+                if ($null -eq $receiveChromeRequest) {
+                    $receiveChromeRequest = { return $null }
+                }
+                $serviceContext['ReceiveChromeRequest'] = $receiveChromeRequest
+            }
+
+            $script:JatEngineServices.Add([PSCustomObject]@{
+                Id = $serviceId
+                Module = $serviceModule
+                StopCommand = $stopCommand
+                Context = $serviceContext
+            })
+
+            $startResult = & $startCommand -Context $serviceContext
+            $serviceResults.Add([PSCustomObject]@{
+                ServiceId = $serviceId
+                Result = $startResult
+            })
+        }
+
+        $success = $true
+    }
+    catch {
+        $errorMessage = $_.Exception.Message
+        $success = $false
+    }
+    finally {
+        $stopResult = Stop-JatEngine
+    }
+
+    return [PSCustomObject]@{
+        Success = $success
+        Services = @($serviceResults.ToArray())
+        ServicesStopped = ($null -ne $stopResult -and $stopResult.Success)
+        Diagnostics = if ($null -ne $stopResult) { @($stopResult.Diagnostics) } else { @() }
+        Error = $errorMessage
+    }
+}
+
+function Send-JatEngineChromeMessage {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Message,
+        [Parameter()][string]$ProjectRoot,
+        [Parameter()][ValidateRange(100, 30000)][int]$TimeoutMilliseconds = 2000
+    )
+
+    if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
+        $ProjectRoot = Split-Path -Parent $PSScriptRoot
+    }
+    $ProjectRoot = [System.IO.Path]::GetFullPath($ProjectRoot)
+    $registry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot
+
+    $definition = Resolve-JatModuleDefinition -ModuleId 'Communication.Chrome' -ProjectRoot $ProjectRoot -Registry $registry
+    if ($definition.Enabled -ne $true -or [string]$definition['Role'] -ne 'Service') {
+        throw 'Communication.Chrome is not enabled as a service.'
+    }
+
+    $modulePath = Resolve-JatModulePath -ModuleId 'Communication.Chrome' -ProjectRoot $ProjectRoot -Registry $registry -RequireExists
+    $serviceModule = Import-Module -Name $modulePath -PassThru -ErrorAction Stop
+    $pipeNameCommand = $serviceModule.ExportedCommands['Get-JatChromePipeName']
+    $sendCommand = $serviceModule.ExportedCommands['Send-JatChromeRequest']
+    if ($null -eq $pipeNameCommand -or $null -eq $sendCommand) {
+        throw 'Communication.Chrome does not expose its client transport API.'
+    }
+    $pipeName = [string](& $pipeNameCommand)
+    return & $sendCommand -PipeName $pipeName -Message $Message -TimeoutMilliseconds $TimeoutMilliseconds
+}
+
 Export-ModuleMember -Function @(
-    'Invoke-JatIsolatedAnalysis'
+    'Invoke-JatIsolatedAnalysis',
+    'Invoke-JatEngineRequest',
+    'Start-JatEngine',
+    'Stop-JatEngine',
+    'Send-JatEngineChromeMessage'
 )

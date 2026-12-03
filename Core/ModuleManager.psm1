@@ -67,6 +67,30 @@ function Get-JatModuleRegistry {
             foreach ($dependencyId in @($module['Dependencies'])) {
                 if ([string]::IsNullOrWhiteSpace([string]$dependencyId)) { continue }
                 if (-not $ids.ContainsKey([string]$dependencyId)) { throw "Dépendance inconnue '$dependencyId' déclarée par '$moduleId'." }
+
+                $dependency = $ids[[string]$dependencyId]
+                $moduleRole = [string]$module['Role']
+                $dependencyRole = [string]$dependency['Role']
+
+                if ($moduleRole -eq 'Master' -and $dependencyRole -ne 'Master') {
+                    throw "Le maître '$moduleId' doit dépendre d'un autre maître, pas de '$dependencyId'."
+                }
+
+                if ($moduleRole -eq 'Service' -and $dependencyRole -ne 'Service') {
+                    throw "Le service '$moduleId' doit dépendre d'un autre service, pas de '$dependencyId'."
+                }
+
+                if ($moduleRole -eq 'Child') {
+                    if ($dependencyRole -eq 'Service') {
+                        throw "Le module enfant '$moduleId' ne peut pas dépendre du service '$dependencyId'."
+                    }
+                    if (
+                        $dependencyRole -eq 'Child' -and
+                        [string]$dependency['ParentId'] -ine [string]$module['ParentId']
+                    ) {
+                        throw "La dépendance enfant '$dependencyId' appartient à un autre maître. Déclare une dépendance vers le maître correspondant."
+                    }
+                }
             }
         }
     }

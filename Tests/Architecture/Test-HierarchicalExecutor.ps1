@@ -11,6 +11,7 @@ $script:Failed = 0
 $script:Failures = [System.Collections.Generic.List[string]]::new()
 $script:PersistCalled = $false
 $script:PersistResultCount = 0
+$engine = $null
 
 function Assert-JatHierarchyTest {
     param([string]$Name, [scriptblock]$Test)
@@ -275,8 +276,8 @@ Export-ModuleMember -Function 'Invoke-JatModule'
     }
 }
 finally {
-    if (Get-Module | Where-Object { $_.Path -eq (Join-Path $sourceRoot 'Core/Engine.psm1') }) {
-        Remove-Module -Name Engine -Force -ErrorAction SilentlyContinue
+    if ($null -ne $engine) {
+        Remove-Module -Name $engine.Name -Force -ErrorAction SilentlyContinue
     }
     if (Test-Path -LiteralPath $tempRoot) {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
@@ -284,7 +285,7 @@ finally {
 }
 
 Write-Host ''
-Write-Host ('Result: ' + $script:Passed + ' passed, ' + $script:Failed + ' failed.')
+Write-Host "Result: $($script:Passed) passed, $($script:Failed) failed."
 if ($script:Failures.Count -gt 0) {
     foreach ($failure in $script:Failures) {
         Write-Host $failure
