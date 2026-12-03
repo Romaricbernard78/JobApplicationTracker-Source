@@ -34,6 +34,7 @@ $testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('JatNativeHostRuntime_'
 $downloadRoot = Join-Path $testRoot 'downloads/JobApplicationTracker'
 New-Item -ItemType Directory -Path $downloadRoot -Force | Out-Null
 $hostExe = Join-Path $testRoot 'NativeMessagingHost.exe'
+$serverProcess = $null
 $hostConfig = Join-Path $testRoot 'host-config.json'
 $dummyApplication = Join-Path $testRoot 'SuiviCandidatures.ps1'
 $pwshPath = (Get-Process -Id $PID).Path
@@ -105,7 +106,11 @@ try {
         $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
         $pipeName = 'JobApplicationTracker_'
         foreach ($character in $sid.ToCharArray()) {
-            $pipeName += if ([char]::IsLetterOrDigit($character)) { [string]$character } else { '_' }
+            if ([char]::IsLetterOrDigit($character)) {
+                $pipeName += [string]$character
+            } else {
+                $pipeName += '_'
+            }
         }
 
         $readyPath = Join-Path $testRoot 'pipe-ready.txt'
@@ -145,7 +150,9 @@ finally {
         ConvertTo-NativeMessagingInputFile -Path $capturePath -Action 'capture' -OutputPath $inputPath
 
         $hostProcess = Start-Process -FilePath $hostExe -WorkingDirectory $testRoot -RedirectStandardInput $inputPath -RedirectStandardOutput $outputPath -RedirectStandardError $errorPath -NoNewWindow -Wait -PassThru
-        $serverProcess.WaitForExit(10000) | Out-Null
+        if (-not $serverProcess.WaitForExit(10000)) {
+            throw 'Named-pipe test server did not exit after the Native Messaging request.'
+        }
 
         if ($hostProcess.ExitCode -ne 0) {
             $errorText = if (Test-Path -LiteralPath $errorPath) { Get-Content -LiteralPath $errorPath -Raw } else { '' }
@@ -179,9 +186,9 @@ finally {
     }
 }
 finally {
-    Get-Process -Name 'pwsh' -ErrorAction SilentlyContinue |
-        Where-Object { $_.StartTime -gt (Get-Date).AddMinutes(-2) -and $_.Id -ne $PID } |
-        ForEach-Object { try { $_.CloseMainWindow() | Out-Null } catch { } }
+    if ($null -ne $serverProcess -and -not $serverProcess.HasExited) {
+        try { Stop-Process -Id $serverProcess.Id -Force -ErrorAction SilentlyContinue } catch { }
+    }
 
     if (Test-Path -LiteralPath $testRoot) {
         Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
