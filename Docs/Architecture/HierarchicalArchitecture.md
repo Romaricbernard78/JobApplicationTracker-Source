@@ -103,6 +103,8 @@ The named-pipe transport:
 - returns a queued acknowledgement;
 - exposes a receiver to the GUI only through Engine.
 
+The current wire contract is deliberately transport-only (request plus acknowledgement). The communication module is the extension boundary for a later correlated response/outbound-message channel; capture and extraction logic will remain outside this service.
+
 The GUI does not dequeue messages while an import dialog is open. This preserves the required sequential capture/validation workflow: a second capture remains queued until the first modal import dialog closes.
 
 ## Association safety
