@@ -53,6 +53,9 @@ if ($guiText -notmatch 'SetEnvironment = \$setEnvironment' -or $appText -notmatc
 if ($guiText -notmatch 'function Set-JatImportPreview' -or $guiText -notmatch 'SetImportPreview = \$setImportPreview' -or $appText -notmatch '\$script:SetGuiImportPreview') {
     throw 'Import preview presentation is not delegated to Interface.GUI.'
 }
+if ($guiText -notmatch 'function Connect-JatImportSaveButton' -or $guiText -notmatch 'ConnectImportSave = \$connectImportSave' -or $appText -notmatch '\$script:ConnectGuiImportSave') {
+    throw 'Import-save button event wiring is not delegated to Interface.GUI.'
+}
 if ($guiText -notmatch 'function Connect-JatDialogCancelButton' -or $guiText -notmatch 'ConnectCancelButton = \$connectCancelButton' -or $appText -notmatch '\$script:ConnectGuiCancelButton') {
     throw 'Import dialog cancellation is not delegated to Interface.GUI.'
 }
