@@ -80,6 +80,7 @@ Requests contain a correlation GUID, caller ID, target ID, operation and normali
 The hierarchical executor runs modules sequentially in an isolated PowerShell runspace. Each master receives previous master results through ModuleResults. Its children are invoked sequentially through the dispatcher. Only master results return to the kernel/persistence layer.
 
 Schema 1 remains supported by the legacy flat execution path for compatibility tests and migration scenarios.
+In that compatibility path, Engine exposes prior outputs only through the generic ModuleResults dictionary. A consuming module resolves the specific prior result it needs; Engine contains no LinkedIn-specific context injection.
 
 ## GUI and Chrome lifecycle
 
