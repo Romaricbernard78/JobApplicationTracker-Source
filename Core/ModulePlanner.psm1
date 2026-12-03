@@ -403,3 +403,9 @@ function Get-JatModulePlan {
         Metadata = $Metadata
     }
 }
+
+
+Export-ModuleMember -Function @(
+    'Get-JatHtmlMetadata'
+    'Get-JatModulePlan'
+)
