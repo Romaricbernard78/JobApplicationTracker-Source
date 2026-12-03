@@ -149,7 +149,11 @@ finally {
         $errorPath = Join-Path $testRoot 'valid-error.txt'
         ConvertTo-NativeMessagingInputFile -Path $capturePath -Action 'capture' -OutputPath $inputPath
 
-        $hostProcess = Start-Process -FilePath $hostExe -WorkingDirectory $testRoot -RedirectStandardInput $inputPath -RedirectStandardOutput $outputPath -RedirectStandardError $errorPath -NoNewWindow -Wait -PassThru
+        $hostProcess = Start-Process -FilePath $hostExe -WorkingDirectory $testRoot -RedirectStandardInput $inputPath -RedirectStandardOutput $outputPath -RedirectStandardError $errorPath -NoNewWindow -PassThru
+        if (-not $hostProcess.WaitForExit(20000)) {
+            Stop-Process -Id $hostProcess.Id -Force -ErrorAction SilentlyContinue
+            throw 'Native Messaging Host timed out while forwarding a valid capture.'
+        }
         if (-not $state.ServerProcess.WaitForExit(10000)) {
             throw 'Named-pipe test server did not exit after the Native Messaging request.'
         }
@@ -176,7 +180,11 @@ finally {
         $errorPath = Join-Path $testRoot 'invalid-error.txt'
         ConvertTo-NativeMessagingInputFile -Path $outsidePath -Action 'capture' -OutputPath $inputPath
 
-        $hostProcess = Start-Process -FilePath $hostExe -WorkingDirectory $testRoot -RedirectStandardInput $inputPath -RedirectStandardOutput $outputPath -RedirectStandardError $errorPath -NoNewWindow -Wait -PassThru
+        $hostProcess = Start-Process -FilePath $hostExe -WorkingDirectory $testRoot -RedirectStandardInput $inputPath -RedirectStandardOutput $outputPath -RedirectStandardError $errorPath -NoNewWindow -PassThru
+        if (-not $hostProcess.WaitForExit(5000)) {
+            Stop-Process -Id $hostProcess.Id -Force -ErrorAction SilentlyContinue
+            throw 'Native Messaging Host timed out while rejecting an invalid capture path.'
+        }
         $response = Read-NativeMessagingOutputFile -Path $outputPath
         if ($hostProcess.ExitCode -eq 0 -or
             $response.status -ne 'error' -or
