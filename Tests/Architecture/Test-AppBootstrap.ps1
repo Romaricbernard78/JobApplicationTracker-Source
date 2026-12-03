@@ -40,6 +40,14 @@ if ($engineText -match 'Extraction\.LinkedIn|LinkedInSource') {
 $appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
 $importWorkflowText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/ImportWorkflow.psm1') -Raw -Encoding UTF8
 if (
+    $importWorkflowText -notmatch 'function Invoke-JatImportAnalysis' -or
+    $appText -notmatch "Invoke-JatImportAnalysis" -or
+    $appText -notmatch '\$script:InvokeImportAnalysisCommand' -or
+    $appText -notmatch '\$analysisOperations'
+) {
+    throw 'Modular capture analysis and record merging must be orchestrated by Core/ImportWorkflow.psm1.'
+}
+if (
     $importWorkflowText -notmatch 'function Resolve-JatImportAnalysisContext' -or
     $appText -notmatch "Resolve-JatImportAnalysisContext" -or
     $appText -notmatch '\$script:ResolveImportAnalysisContextCommand' -or
