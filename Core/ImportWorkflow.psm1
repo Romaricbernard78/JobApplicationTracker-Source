@@ -513,16 +513,29 @@ function Invoke-JatImportAssociationWorkflow {
             if ($null -ne $externalAssociationResult) {
                 $associationDecision = [string]$externalAssociationResult.Data.Decision
             }
-            if (
-                [string]::IsNullOrWhiteSpace($associationDecision) -and
-                $null -ne $associationMasterResult
-            ) {
-                $associationDecision = [string]$associationMasterResult.Data.Decision
+            if ([string]::IsNullOrWhiteSpace($associationDecision) -and $null -ne $associationMasterResult) {
+                $masterData = $associationMasterResult.Data
+                if ($masterData -is [System.Collections.IDictionary]) {
+                    if ($masterData.Contains('Decision')) {
+                        $associationDecision = [string]$masterData['Decision']
+                    }
+                }
+                elseif ($null -ne $masterData.PSObject.Properties['Decision']) {
+                    $associationDecision = [string]$masterData.Decision
+                }
             }
         }
 
         if (@($LinkedInContentCandidates).Count -eq 0 -and $null -ne $associationMasterResult) {
-            $LinkedInContentCandidates = @($associationMasterResult.Data.ExternalContentCandidates)
+            $masterData = $associationMasterResult.Data
+            if ($masterData -is [System.Collections.IDictionary]) {
+                if ($masterData.Contains('ExternalContentCandidates')) {
+                    $LinkedInContentCandidates = @($masterData['ExternalContentCandidates'])
+                }
+            }
+            elseif ($null -ne $masterData.PSObject.Properties['ExternalContentCandidates']) {
+                $LinkedInContentCandidates = @($masterData.ExternalContentCandidates)
+            }
         }
 
         if (
