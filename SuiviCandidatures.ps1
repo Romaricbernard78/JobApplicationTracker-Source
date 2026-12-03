@@ -3435,6 +3435,161 @@ function Show-ImportDialog {
             }
             $isFranceTravailPartner = ($ftPartnerEvidence -and $ftPartnerEvidence.PartnerUrl -and (Get-NormalizedAnnouncementUrlKey $ftPartnerEvidence.PartnerUrl))
             $existingHellowork = $null
+            if ($isFranceTravailPartner) {
+                $existingHellowork = Find-HelloworkApplicationByPartnerUrl -PartnerUrl $ftPartnerEvidence.PartnerUrl
+            }
+
+            # Any LinkedIn listing with an explicit stable outbound job URL is secondary evidence
+            # for the external publisher's page. Matching is exact URL-key only, never fuzzy.
+            $linkedInExternalEvidence = $null
+            $linkedInExternalHtml = ''
+            if ($source -eq 'LinkedIn') {
+                if ($selected -eq 2 -and $extension -in @('.html','.htm')) { $linkedInExternalHtml = $raw }
+                elseif ($selected -eq 0 -and $script:ImportedHtml) { $linkedInExternalHtml = [string]$script:ImportedHtml }
+                if ($linkedInExternalHtml) {
+                    $linkedInExternalEvidence = Get-LinkedInExternalPartnerEvidence -Html $linkedInExternalHtml -LinkedInUrl ([string]$linkedInUrl)
+                }
+            }
+            $isLinkedInExternalPartner = ($linkedInExternalEvidence -and $linkedInExternalEvidence.PartnerUrlKey)
+            $existingExternalApplication = $null
+			
+            if ($isLinkedInExternalPartner) { $existingExternalApplication = Find-ExternalLinkedInTargetApplication -PartnerUrl $linkedInExternalEvidence.PartnerUrl 
+				if ($null -ne $existingExternalApplication) {Write-Host "`n[JAT DEBUG] Existing external application:" $existingExternalApplication | Format-List * 
+				}
+			}
+            $importDuplicateOperations = @{
+                FindApplicationDuplicate = { param($Data) Find-ApplicationDuplicate -Data $Data }.GetNewClosure()
+                FindPotentialApplicationDuplicate = { param($Data) Find-PotentialApplicationDuplicate -Data $Data }.GetNewClosure()
+            }
+            $duplicateAssessment = & $script:AssessImportDuplicatesCommand -Record $record -IsFranceTravailPartner:([bool]$isFranceTravailPartner) -IsLinkedInExternalPartner:([bool]$isLinkedInExternalPartner) -Operations $importDuplicateOperations
+            $duplicate = $duplicateAssessment.Duplicate
+            $potentialDuplicate = $duplicateAssessment.PotentialDuplicate
+
+            if ($duplicate) {
+                # For a saved-page import, discard only the newly selected capture.
+                # Never delete a page already stored in the application's archive.
+                if ($selected -eq 2 -and $htmlFilePath) {
+                    Remove-TemporaryCaptureFile -Path $htmlFilePath | Out-Null
+                }
+                Show-AppMessage -Arguments @(
+                    'This application already exists. Import cancelled. A temporary capture from the dedicated download folder was removed when applicable.',
+                    'Duplicate application', 'OK', 'Information'
+                ) | Out-Null
+                $dialog.DialogResult = $false
+                $dialog.Close()
+                return
+            }
+
+            # Store the existing application ID when the user confirms enrichment.
+			$enrichmentApplicationId = 0
+
+						if ($potentialDuplicate) {
+				$answer = Show-AppMessage -Arguments @(
+					"A record with the same job title and source already exists (ID $($potentialDuplicate.Id)), but some identifying fields are incomplete. Do you want to enrich this existing application instead of creating a new one?",
+					'Possible duplicate', 'YesNo', 'Warning'
+				)
+
+				if ($answer -ne [System.Windows.MessageBoxResult]::Yes) {
+					$dialog.DialogResult = $false
+					$dialog.Close()
+					return
+				}
+
+				$enrichmentApplicationId = [int]$potentialDuplicate.Id
+			}
+
+            $getArchivePath = {
+                param($Source, $Company, $FileName)
+                Get-ArchivedPostingPath -Source $Source -Company $Company -FileName $FileName
+            }.GetNewClosure()
+
+            $existingArchivePath = ''
+            if ($enrichmentApplicationId -gt 0 -and $null -ne $potentialDuplicate) {
+                $existingArchivePath = [string]$potentialDuplicate.HtmlFilePath
+            }
+
+            $htmlFilePath = & $script:SaveImportCaptureArchiveCommand -SelectedTabIndex $selected -Source $source -Company ([string]$record.Company) -HtmlContent ([string]$script:ImportedHtml) -HtmlFilePath $htmlFilePath -IsEnrichment:($enrichmentApplicationId -gt 0) -ExistingArchivePath $existingArchivePath -GetArchivePath $getArchivePath
+            $record.HtmlFilePath = $htmlFilePath
+
+			# --------------------------------------------------
+            # --------------------------------------------------
+            # Modular analysis and merge are orchestrated by Core.
+            # --------------------------------------------------
+
+            if (-not [string]::IsNullOrWhiteSpace($jatHtml)) {
+                try {
+                    $recordMergerPath = Join-Path $PSScriptRoot 'Core/RecordMerger.psm1'
+                    if (-not (Test-Path -LiteralPath $recordMergerPath -PathType Leaf)) {
+                        throw "RecordMerger module not found: $recordMergerPath"
+                    }
+                    Import-Module -Name $recordMergerPath -Force -ErrorAction Stop
+
+                    $externalSourceModulePath = Join-Path $PSScriptRoot 'Modules/Association/ExternalSource.psm1'
+                    if (-not (Test-Path -LiteralPath $externalSourceModulePath -PathType Leaf)) {
+                        throw "ExternalSource module not found: $externalSourceModulePath"
+                    }
+                    Import-Module -Name $externalSourceModulePath -Force -ErrorAction Stop
+
+                    $analysisContextOperations = @{
+                        GetNormalizedAnnouncementUrlKey = {
+                            param($Url)
+                            Get-NormalizedAnnouncementUrlKey $Url
+                        }.GetNewClosure()
+                        FindPendingLinkedInEvidence = {
+                            param($PartnerUrlKey)
+                            Invoke-DbQuery -Query "SELECT Id, SecondaryUrl, EvidenceHtmlPath, PartnerUrl FROM AnnouncementLinks WHERE PartnerUrlKey=@key AND SecondarySource='LinkedIn' AND Status='Pending' ORDER BY Id DESC;" -Parameters @{ key = $PartnerUrlKey }
+                        }.GetNewClosure()
+                        FindExternalLinkedInContentCandidates = {
+                            param($LinkedInHtml)
+                            Find-ExternalLinkedInContentCandidates -LinkedInHtml $LinkedInHtml
+                        }.GetNewClosure()
+                        GetSingleFileMetadata = {
+                            param($Html)
+                            Get-SingleFileMetadata -Html $Html
+                        }.GetNewClosure()
+                        GetCanonicalUrlFromHtml = {
+                            param($Html)
+                            Get-CanonicalUrlFromHtml $Html
+                        }.GetNewClosure()
+                    }
+
+                    $analysisContext = & $script:ResolveImportAnalysisContextCommand -Source $source -SourceUrl $url -Html $jatHtml -IsFranceTravailPartner:([bool]$isFranceTravailPartner) -IsLinkedInExternalPartner:([bool]$isLinkedInExternalPartner) -ExistingExternalApplication $existingExternalApplication -LinkedInExternalEvidence $linkedInExternalEvidence -PendingLinkedInEvidence $pendingLinkedInEvidence -Operations $analysisContextOperations
+                    $analysisExternalHtml = [string]$analysisContext.AnalysisExternalHtml
+                    $analysisExternalPath = [string]$analysisContext.AnalysisExternalPath
+                    $analysisExternalUrl = [string]$analysisContext.AnalysisExternalUrl
+                    $linkedInContentCandidates = @($analysisContext.LinkedInContentCandidates)
+                    $pendingLinkedInEvidence = $analysisContext.PendingLinkedInEvidence
+
+                    $analysisOperations = @{
+                        InvokeEngineAnalysis = {
+                            param($Parameters)
+                            if ($script:SubmitEngineRequest -isnot [scriptblock]) {
+                                throw 'The GUI has no Engine request channel for modular analysis.'
+                            }
+                            & $script:SubmitEngineRequest -Request @{
+                                Action = 'AnalyzeCapture'
+                                Parameters = $Parameters
+                            }
+                        }.GetNewClosure()
+                        GetAnalysisModuleResult = {
+                            param($AnalysisResult, $ModuleId)
+                            Get-JatAnalysisModuleResult -AnalysisResult $AnalysisResult -ModuleId $ModuleId
+                        }.GetNewClosure()
+                        InvokeRecordMerge = {
+                            param($Record, $AnalysisResult)
+                            Invoke-JatRecordMerge -Record $Record -AnalysisResult $AnalysisResult
+                        }.GetNewClosure()
+                    }
+
+                    $analysisOutput = & $script:InvokeImportAnalysisCommand -Html $jatHtml -SourcePath $htmlFilePath -SourceUrl $url -ExternalHtml $analysisExternalHtml -ExternalSourcePath $analysisExternalPath -ExternalSourceUrl $analysisExternalUrl -ProjectRoot $PSScriptRoot -Record $record -Operations $analysisOperations
+                    $jatAnalysisResult = $analysisOutput.AnalysisResult
+                    $record = $analysisOutput.Record
+                }
+                catch {
+                    Write-Warning "[JAT Analysis] Parallel analysis failed. Legacy import will continue. $($_.Exception.Message)"
+                }
+            }
+
             $associationOperations = @{
                 SaveFranceTravailPartnerEvidence = {
                     param($Evidence, $FranceTravailUrl, $ArchivedHtmlPath, $Application)
