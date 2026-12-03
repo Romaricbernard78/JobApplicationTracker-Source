@@ -932,6 +932,36 @@ try {
         }
     }
 
+    Assert-JatImportWorkflow 'Save workflow keeps import dialog open when extraction warning is declined' {
+        $state = [PSCustomObject]@{ DialogResult = 'NotClosed'; PartnerResolutionCalled = $false }
+        $operations = @{
+            UI = @{
+                ConfirmYesNo = { param($Arguments) $false }
+                CloseDialog = { param($DialogResult) $state.DialogResult = $DialogResult }.GetNewClosure()
+            }
+            PartnerEvidence = @{
+                GetExternalLinkedInContentCandidateInputs = { $state.PartnerResolutionCalled = $true }.GetNewClosure()
+            }
+        }
+        $prepared = [PSCustomObject]@{
+            ExtractionWarning = 'Job title could not be extracted.'
+            JobTitle = ''
+            Source = 'Company website'
+            Url = 'https://careers.example.com/jobs/123'
+            LinkedInUrl = ''
+            Extension = '.html'
+            Raw = '<html>capture</html>'
+            HtmlFilePath = 'capture.html'
+        }
+        $record = [PSCustomObject]@{ Company = 'Example Ltd'; JobTitle = '' }
+        $result = Invoke-JatImportSaveWorkflow -PreparedImport $prepared -Record $record -SelectedTabIndex 2 -ProjectRoot $sourceRoot -CaptureRoot $tempRoot -ArchiveRoot $archiveRoot -Operations $operations
+        if ($result.Status -ne 'WarningDeclined' -or
+            $state.DialogResult -ne 'NotClosed' -or
+            $state.PartnerResolutionCalled) {
+            throw 'Declining an extraction warning should keep the dialog open and stop before partner resolution.'
+        }
+    }
+
     Assert-JatImportWorkflow 'Import completion workflow blocks duplicate persistence and removes only temporary capture' {
         $captureRoot = Join-Path $tempRoot 'completion-downloads'
         $archiveRoot = Join-Path $tempRoot 'completion-archives'
