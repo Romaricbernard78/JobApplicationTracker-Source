@@ -1,0 +1,36 @@
+name: PowerShell architecture tests
+
+on:
+  push:
+    paths:
+      - 'Core/**'
+      - 'Tests/Architecture/**'
+      - '.github/workflows/powershell-architecture-tests.yml'
+  pull_request:
+    paths:
+      - 'Core/**'
+      - 'Tests/Architecture/**'
+      - '.github/workflows/powershell-architecture-tests.yml'
+
+jobs:
+  architecture-tests:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Test module registry and hierarchy
+        shell: pwsh
+        run: ./Tests/Architecture/Test-ModuleManager.ps1
+
+      - name: Test module planning
+        shell: pwsh
+        run: ./Tests/Architecture/Test-ModulePlanner.ps1
+
+      - name: Test module contracts
+        shell: pwsh
+        run: ./Tests/Architecture/Test-Contracts.ps1
+
+      - name: Test hierarchical engine execution
+        shell: pwsh
+        run: ./Tests/Architecture/Test-HierarchicalExecutor.ps1

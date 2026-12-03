@@ -15,6 +15,12 @@ Import-Module `
     -Force `
     -ErrorAction Stop
 
+$hierarchicalExecutorPath = Join-Path $PSScriptRoot 'HierarchicalExecutor.psm1'
+if (-not (Test-Path -LiteralPath $hierarchicalExecutorPath -PathType Leaf)) {
+    throw "Hierarchical executor not found: $hierarchicalExecutorPath"
+}
+Import-Module -Name $hierarchicalExecutorPath -Force -ErrorAction Stop
+
 function Invoke-JatIsolatedAnalysis {
     [CmdletBinding()]
     param(
@@ -68,6 +74,11 @@ function Invoke-JatIsolatedAnalysis {
     }
 
     try {
+
+        $activeRegistry = Get-JatModuleRegistry -ProjectRoot $ProjectRoot
+        if ($activeRegistry.SchemaVersion -eq 2) {
+            return Invoke-JatHierarchicalAnalysis -Plan $Plan -Context $Context -ProjectRoot $ProjectRoot -Persist $Persist
+        }
 
         if (@($Plan.Modules).Count -eq 0) {
             throw "Le plan d'analyse ne contient aucun module."

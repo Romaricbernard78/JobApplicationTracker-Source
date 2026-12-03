@@ -319,24 +319,155 @@ function Get-JatModulePlan {
     # Result
     # --------------------------------------------------
 
-    $requiresLegacyFallback = (
-        $orderedModules.Count -eq 0
-    )
+    $planModules = @($orderedModules.ToArray())
+    $selectedChildIds = @()
+    $masterChildMap = [ordered]@{}
+
+    # Schema 1 keeps the historical flat execution plan.
+    # Schema 2 exposes only masters to the Engine; child selection
+    # remains explicit metadata for the master's controlled dispatcher.
+    if ($Registry.SchemaVersion -eq 2) {
+
+        $masterDefinitions = @{}
+        $masterOrder = [System.Collections.Generic.List[string]]::new()
+
+        foreach ($selectedModule in $orderedModules) {
+
+            $selectedRole = [string]$selectedModule.Role
+
+            if ($selectedRole -eq 'Child') {
+
+                $childId = [string]$selectedModule.Id
+                $parentId = [string]$selectedModule.ParentId
+
+                $parentDefinition = @(
+                    $registryModules | Where-Object {
+                        [string]$_.Id -ieq $parentId -and
+                        $_.Enabled -eq $true -and
+                        [string]$_.Role -eq 'Master'
+                    }
+                ) | Select-Object -First 1
+
+                if ($null -eq $parentDefinition) {
+                    throw "Master parent missing or disabled for selected child '$childId': '$parentId'."
+                }
+
+                if (-not $masterDefinitions.ContainsKey($parentId)) {
+                    $masterDefinitions[$parentId] = $parentDefinition
+                    $masterOrder.Add($parentId)
+                }
+                $selectedChildIds += $childId
+
+                if (-not $masterChildMap.Contains($parentId)) {
+                    $masterChildMap[$parentId] = [System.Collections.Generic.List[string]]::new()
+                }
+
+                $masterChildMap[$parentId].Add($childId)
+            }
+            elseif ($selectedRole -eq 'Master') {
+                $selectedMasterId = [string]$selectedModule.Id
+                if (-not $masterDefinitions.ContainsKey($selectedMasterId)) {
+                    $masterDefinitions[$selectedMasterId] = $selectedModule
+                    $masterOrder.Add($selectedMasterId)
+                }
+            }
+        }
+
+        # Resolve master-to-master dependencies independently from child
+        # dependencies. The Engine executes masters sequentially and exposes
+        # earlier master results through its shared context.
+        $orderedMasterIds = [System.Collections.Generic.List[string]]::new()
+        $completedMasters = @{}
+        $visitingMasters = @{}
+
+        function Add-JatMasterInDependencyOrder {
+            param([Parameter(Mandatory)][string]$MasterId)
+
+            if ($completedMasters.ContainsKey($MasterId)) {
+                return
+            }
+            if ($visitingMasters.ContainsKey($MasterId)) {
+                throw "Circular master dependency detected: $MasterId"
+            }
+            if (-not $masterDefinitions.ContainsKey($MasterId)) {
+                throw "Master dependency is not registered for execution: $MasterId"
+            }
+
+            $visitingMasters[$MasterId] = $true
+            $masterDefinition = $masterDefinitions[$MasterId]
+
+            foreach ($dependencyIdValue in @($masterDefinition.Dependencies)) {
+                $dependencyId = [string]$dependencyIdValue
+                if ([string]::IsNullOrWhiteSpace($dependencyId)) {
+                    continue
+                }
+
+                $dependencyDefinition = @(
+                    $registryModules | Where-Object {
+                        [string]$_.Id -ieq $dependencyId -and
+                        $_.Enabled -eq $true
+                    }
+                ) | Select-Object -First 1
+
+                if ($null -eq $dependencyDefinition) {
+                    throw "Master dependency missing or disabled: $dependencyId (required by $MasterId)"
+                }
+                if ([string]$dependencyDefinition.Role -ne 'Master') {
+                    throw "Master '$MasterId' must depend on another Master, not '$dependencyId'."
+                }
+
+                if (-not $masterDefinitions.ContainsKey($dependencyId)) {
+                    $masterDefinitions[$dependencyId] = $dependencyDefinition
+                }
+
+                Add-JatMasterInDependencyOrder -MasterId $dependencyId
+            }
+
+            $visitingMasters.Remove($MasterId)
+            $completedMasters[$MasterId] = $true
+            $orderedMasterIds.Add($MasterId)
+        }
+
+        foreach ($masterId in @($masterOrder.ToArray())) {
+            Add-JatMasterInDependencyOrder -MasterId $masterId
+        }
+
+        $masterOrder = $orderedMasterIds
+
+        # Preserve the topological order. Sorting masters by priority here
+        # could place a consumer before its dependency.
+        $planModules = @(
+            foreach ($masterId in $masterOrder) {
+                $masterDefinitions[$masterId]
+            }
+        )
+
+        $normalizedMasterChildMap = [ordered]@{}
+        foreach ($masterId in $masterChildMap.Keys) {
+            $normalizedMasterChildMap[$masterId] = @($masterChildMap[$masterId].ToArray())
+        }
+
+        $masterChildMap = $normalizedMasterChildMap
+    }
+
+    $requiresLegacyFallback = ($planModules.Count -eq 0)
 
     if ($requiresLegacyFallback) {
-        $reasons.Add(
-            'No specialized module identified: legacy engine recommended.'
-        )
+        $reasons.Add('No specialized master module identified: legacy engine recommended.')
     }
 
     return [PSCustomObject]@{
-        Modules = @($orderedModules.ToArray())
+        Modules = @($planModules)
 
         ModuleIds = @(
-            $orderedModules | ForEach-Object {
+            $planModules | ForEach-Object {
                 [string]$_.Id
             }
         )
+
+        SelectedChildIds = @($selectedChildIds)
+
+        MasterChildMap = $masterChildMap
 
         Reasons = @($reasons.ToArray())
 
