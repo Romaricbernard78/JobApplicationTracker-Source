@@ -304,21 +304,18 @@ try {
         $candidatePath = Join-Path $tempRoot 'content-candidate.html'
         [System.IO.File]::WriteAllText($candidatePath, '<html><head></head><body>candidate archive</body></html>')
         $operations = @{
-            FindExternalLinkedInContentCandidates = {
-                param($LinkedInHtml)
-                @([PSCustomObject]@{
-                    ApplicationId = 7
-                    Company = 'Example Ltd'
-                    JobTitle = 'Systems Administrator'
-                    CommonPassages = @('shared passage')
-                    HtmlFilePath = $candidatePath
-                    ApplyUrl = 'https://careers.example.com/jobs/123'
-                })
-            }
             GetSingleFileMetadata = { param($Html) [PSCustomObject]@{ Url = '' } }
             GetCanonicalUrlFromHtml = { param($Html) '' }
         }
-        $context = Resolve-JatImportAnalysisContext -Source 'LinkedIn' -SourceUrl 'https://www.linkedin.com/jobs/view/123' -Html '<html>LinkedIn text</html>' -Operations $operations
+        $preflightCandidates = @([PSCustomObject]@{
+            ApplicationId = 7
+            Company = 'Example Ltd'
+            JobTitle = 'Systems Administrator'
+            CommonPassages = @('shared passage')
+            HtmlFilePath = $candidatePath
+            ApplyUrl = 'https://careers.example.com/jobs/123'
+        })
+        $context = Resolve-JatImportAnalysisContext -Source 'LinkedIn' -SourceUrl 'https://www.linkedin.com/jobs/view/123' -Html '<html>LinkedIn text</html>' -PreflightContentCandidates $preflightCandidates -Operations $operations
         if ($context.LinkedInContentCandidates.Count -ne 1 -or
             $context.AnalysisExternalPath -ne $candidatePath -or
             $context.AnalysisExternalUrl -ne 'https://careers.example.com/jobs/123' -or
@@ -328,16 +325,12 @@ try {
     }
 
     Assert-JatImportWorkflow 'Multiple content candidates are not selected automatically' {
-        $operations = @{
-            FindExternalLinkedInContentCandidates = {
-                param($LinkedInHtml)
-                @(
-                    [PSCustomObject]@{ ApplicationId = 7; Company = 'A'; JobTitle = 'Job'; CommonPassages = @('one'); HtmlFilePath = ''; ApplyUrl = '' }
-                    [PSCustomObject]@{ ApplicationId = 8; Company = 'B'; JobTitle = 'Job'; CommonPassages = @('two'); HtmlFilePath = ''; ApplyUrl = '' }
-                )
-            }
-        }
-        $context = Resolve-JatImportAnalysisContext -Source 'LinkedIn' -SourceUrl 'https://www.linkedin.com/jobs/view/123' -Html '<html>LinkedIn text</html>' -Operations $operations
+        $operations = @{}
+        $preflightCandidates = @(
+            [PSCustomObject]@{ ApplicationId = 7; Company = 'A'; JobTitle = 'Job'; CommonPassages = @('one'); HtmlFilePath = ''; ApplyUrl = '' }
+            [PSCustomObject]@{ ApplicationId = 8; Company = 'B'; JobTitle = 'Job'; CommonPassages = @('two'); HtmlFilePath = ''; ApplyUrl = '' }
+        )
+        $context = Resolve-JatImportAnalysisContext -Source 'LinkedIn' -SourceUrl 'https://www.linkedin.com/jobs/view/123' -Html '<html>LinkedIn text</html>' -PreflightContentCandidates $preflightCandidates -Operations $operations
         if ($context.LinkedInContentCandidates.Count -ne 2 -or
             -not [string]::IsNullOrWhiteSpace($context.AnalysisExternalHtml)) {
             throw 'Multiple content candidates were selected without user validation.'
