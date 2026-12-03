@@ -865,6 +865,21 @@ function Connect-JatImportBrowseButton {
     $Button.Add_Click($handler)
 }
 
+
+function Connect-JatDialogCancelButton {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Windows.Controls.Button]$Button,
+        [Parameter(Mandatory)][System.Windows.Window]$Window
+    )
+
+    $handler = {
+        $Window.DialogResult = $false
+        $Window.Close()
+    }.GetNewClosure()
+    $Button.Add_Click($handler)
+}
+
 function Start-JatService {
     [CmdletBinding()]
     param([Parameter()][hashtable]$Context = @{})
@@ -905,6 +920,7 @@ function Start-JatService {
     $connectImportFetchCommand = Get-Command -Name 'Connect-JatImportFetchButton' -CommandType Function -ErrorAction Stop
     $connectImportTextCommand = Get-Command -Name 'Connect-JatImportTextPreview' -CommandType Function -ErrorAction Stop
     $connectImportBrowseCommand = Get-Command -Name 'Connect-JatImportBrowseButton' -CommandType Function -ErrorAction Stop
+    $connectCancelButtonCommand = Get-Command -Name 'Connect-JatDialogCancelButton' -CommandType Function -ErrorAction Stop
     $connectMainWindow = {
         param([System.Windows.Window]$Window, [hashtable]$Handlers)
         & $connectMainWindowCommand -Window $Window -Handlers $Handlers
@@ -952,6 +968,10 @@ function Start-JatService {
         param($Button, $Owner, $FileControl, $InitialDirectory, $OnFileSelected)
         & $connectImportBrowseCommand -Button $Button -Owner $Owner -FileControl $FileControl -InitialDirectory $InitialDirectory -OnFileSelected $OnFileSelected
     }.GetNewClosure()
+    $connectCancelButton = {
+        param($Button, $Window)
+        & $connectCancelButtonCommand -Button $Button -Window $Window
+    }.GetNewClosure()
 
     $guiContext = @{
         ReceiveChromeRequest = $receiveChromeRequest
@@ -968,6 +988,7 @@ function Start-JatService {
         ConnectImportFetch = $connectImportFetch
         ConnectImportTextPreview = $connectImportText
         ConnectImportBrowse = $connectImportBrowse
+        ConnectCancelButton = $connectCancelButton
         PipeName = [string]$Context['PipeName']
         ProjectRoot = [string]$Context['ProjectRoot']
     }
@@ -1131,5 +1152,6 @@ Export-ModuleMember -Function @(
     'Set-JatImportPreview',
     'Connect-JatImportFetchButton',
     'Connect-JatImportTextPreview',
-    'Connect-JatImportBrowseButton'
+    'Connect-JatImportBrowseButton',
+    'Connect-JatDialogCancelButton'
 )
