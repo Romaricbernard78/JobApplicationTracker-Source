@@ -7,6 +7,7 @@ $projectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
 $files = @(
     (Join-Path $projectRoot 'Core/AnalysisJob.psm1'),
+    (Join-Path $projectRoot 'Core/Engine.psm1'),
     (Join-Path $projectRoot 'SuiviCandidatures.ps1')
 )
 
@@ -22,6 +23,11 @@ foreach ($path in $files) {
         $messages = @($errors | ForEach-Object { $_.Message + ' at line ' + $_.Extent.StartLineNumber })
         throw (($path + ' parse errors: ') + ($messages -join ' | '))
     }
+}
+
+$engineText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/Engine.psm1') -Raw -Encoding UTF8
+if ($engineText -match 'Extraction\.LinkedIn|LinkedInSource') {
+    throw 'Engine still contains platform-specific LinkedIn context coupling.'
 }
 
 $appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
