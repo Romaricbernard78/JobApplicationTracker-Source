@@ -39,7 +39,7 @@ $registry = @{
             Enabled = $true
             Priority = 90
             Dependencies = @()
-            ChildModules = @("Extraction.LinkedIn")
+            ChildModules = @("Extraction.LinkedIn", "Extraction.GenericHtml", "Extraction.SiteRules")
         },
         @{
             Id = "Extraction.LinkedIn"
@@ -60,6 +60,16 @@ $registry = @{
             Enabled = $true
             Priority = 95
             Dependencies = @()
+        },
+        @{
+            Id = "Extraction.SiteRules"
+            Type = "Extraction"
+            Role = "Child"
+            ParentId = "Master.Extraction"
+            Path = "Modules/Extraction/SiteRules/SiteRules.psm1"
+            Enabled = $true
+            Priority = 100
+            Dependencies = @("Extraction.GenericHtml")
         },
         @{
             Id = "Master.Association"
@@ -123,7 +133,8 @@ Assert-JatPlannerTest -Name "Une capture non spécialisée sélectionne GenericH
     if ($genericPlan.RequiresLegacyFallback) { throw "GenericHtml fallback was not selected." }
     if (@($genericPlan.ModuleIds) -notcontains "Master.Extraction") { throw "Master.Extraction missing from generic plan." }
     if (@($genericPlan.SelectedChildIds) -notcontains "Extraction.GenericHtml") { throw "Extraction.GenericHtml missing from generic plan." }
-    if (@($genericPlan.ModuleIds) -contains "Extraction.GenericHtml") { throw "GenericHtml child was exposed directly to Engine." }
+    if (@($genericPlan.SelectedChildIds) -notcontains "Extraction.SiteRules") { throw "Extraction.SiteRules missing from generic plan." }
+    if (@($genericPlan.ModuleIds) -contains "Extraction.GenericHtml" -or @($genericPlan.ModuleIds) -contains "Extraction.SiteRules") { throw "An extraction child was exposed directly to Engine." }
 }
 
 Assert-JatPlannerTest -Name "Les dépendances entre maîtres priment sur les priorités" -Test {
@@ -140,6 +151,14 @@ Assert-JatPlannerTest -Name "Le plan conserve la liste des enfants sélectionné
     $extractionChildren = @($script:Plan.MasterChildMap["Master.Extraction"])
     if ($associationChildren.Count -ne 2) { throw "Les enfants Association ne sont pas regroupés." }
     if ($extractionChildren.Count -ne 1) { throw "Extraction child is not grouped under its master." }
+}
+
+Assert-JatPlannerTest -Name "SiteRules executes after GenericHtml" -Test {
+    $genericIndex = [array]::IndexOf(@($genericPlan.MasterChildMap["Master.Extraction"]), "Extraction.GenericHtml")
+    $siteRulesIndex = [array]::IndexOf(@($genericPlan.MasterChildMap["Master.Extraction"]), "Extraction.SiteRules")
+    if ($genericIndex -lt 0 -or $siteRulesIndex -lt 0 -or $genericIndex -ge $siteRulesIndex) {
+        throw "Extraction.GenericHtml must execute before Extraction.SiteRules."
+    }
 }
 
 Assert-JatPlannerTest -Name "Les dépendances des enfants sont résolues avant leur maître" -Test {
