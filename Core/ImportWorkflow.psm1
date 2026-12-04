@@ -1457,8 +1457,26 @@ function Invoke-JatImportAnalysis {
             }
         }
 
+        $additionalContext = @{}
         if (-not [string]::IsNullOrWhiteSpace($recordSource)) {
-            $analysisParameters.AdditionalContext = @{ Source = $recordSource }
+            $additionalContext.Source = $recordSource
+        }
+
+        $getSiteExtractionRulesOperation = $Operations['GetSiteExtractionRules']
+        if ($getSiteExtractionRulesOperation -is [scriptblock] -and -not [string]::IsNullOrWhiteSpace($SourceUrl)) {
+            try {
+                $siteExtractionRules = @(& $getSiteExtractionRulesOperation -SourceUrl $SourceUrl)
+                if ($siteExtractionRules.Count -gt 0) {
+                    $additionalContext.SiteExtractionRules = $siteExtractionRules
+                }
+            }
+            catch {
+                Write-Warning "[JAT Analysis] Site extraction rules could not be loaded: $($_.Exception.Message)"
+            }
+        }
+
+        if ($additionalContext.Count -gt 0) {
+            $analysisParameters.AdditionalContext = $additionalContext
         }
 
         if (-not [string]::IsNullOrWhiteSpace($ExternalHtml)) {
