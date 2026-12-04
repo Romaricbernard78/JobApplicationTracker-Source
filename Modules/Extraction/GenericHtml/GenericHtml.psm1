@@ -427,7 +427,8 @@ function Get-JatGenericLocation {
         -Names @(
             'jobLocation',
             'location',
-            'og:locality'
+            'og:locality',
+            'geo.placename'
         )
 
     if (-not [string]::IsNullOrWhiteSpace($metaLocation)) {
@@ -460,6 +461,7 @@ function Get-JatGenericPublicationDate {
             -Names @(
                 'article:published_time',
                 'datePublished',
+                'datePosted',
                 'date'
             )
     }
@@ -523,12 +525,71 @@ function Get-JatGenericReference {
         -Html $Html `
         -Names @(
             'jobReference',
+            'job:identifier',
             'identifier',
             'reference'
         )
 
     if (-not [string]::IsNullOrWhiteSpace($metaReference)) {
         return $metaReference.Trim()
+    }
+
+    return ''
+}
+
+function Get-JatGenericApplyUrl {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Html,
+
+        [Parameter()]
+        [AllowNull()]
+        [string]$SourceUrl
+    )
+
+    if ([string]::IsNullOrWhiteSpace($SourceUrl)) { return '' }
+
+    $anchorPattern = '(?is)<a\b(?<attrs>[^>]*)>(?<text>.*?)</a>'
+    foreach ($anchor in [regex]::Matches($Html, $anchorPattern)) {
+        $attributes = $anchor.Groups['attrs'].Value
+        $linkText = [regex]::Replace($anchor.Groups['text'].Value, '<[^>]+>', ' ')
+        $linkText = [System.Net.WebUtility]::HtmlDecode($linkText).Trim()
+
+        $hrefMatch = [regex]::Match(
+            $attributes,
+            '(?i)\bhref\s*=\s*["''](?<url>[^"'']+)["'']'
+        )
+        if (-not $hrefMatch.Success) { continue }
+
+        $classMatch = [regex]::Match(
+            $attributes,
+            '(?i)\bclass\s*=\s*["''](?<value>[^"'']*)["'']'
+        )
+        $className = $classMatch.Groups['value'].Value
+
+        $isApplyLink = (
+            $linkText -match '(?i)\b(postuler|candidater|apply|apply now|submit application)\b' -or
+            $className -match '(?i)\b(apply|application|postuler)\b'
+        )
+        if (-not $isApplyLink) { continue }
+
+        $candidateUrl = [System.Net.WebUtility]::HtmlDecode(
+            $hrefMatch.Groups['url'].Value
+        ).Trim()
+        if ($candidateUrl -match '^(?i)(javascript:|mailto:|tel:)') { continue }
+
+        try {
+            $baseUri = [uri]$SourceUrl
+            if ($baseUri.Scheme -notin @('http', 'https')) { continue }
+            $resolvedUri = [uri]::new($baseUri, $candidateUrl)
+            if ($resolvedUri.Scheme -in @('http', 'https')) {
+                return $resolvedUri.AbsoluteUri
+            }
+        }
+        catch {
+            continue
+        }
     }
 
     return ''
@@ -544,6 +605,27 @@ function Get-JatGenericCanonicalUrl {
         [AllowNull()]
         [string]$SourceUrl
     )
+
+    $openGraphUrl = Get-JatGenericMetaContent -Html $Html -Names @('og:url')
+    if (-not [string]::IsNullOrWhiteSpace($openGraphUrl)) {
+        try {
+            if ([uri]::IsWellFormedUriString($openGraphUrl, [UriKind]::Absolute)) {
+                $openGraphUri = [uri]$openGraphUrl
+                if ($openGraphUri.Scheme -in @('http', 'https')) {
+                    return $openGraphUri.AbsoluteUri
+                }
+            }
+            elseif (-not [string]::IsNullOrWhiteSpace($SourceUrl)) {
+                $resolvedOpenGraphUri = [uri]::new([uri]$SourceUrl, $openGraphUrl)
+                if ($resolvedOpenGraphUri.Scheme -in @('http', 'https')) {
+                    return $resolvedOpenGraphUri.AbsoluteUri
+                }
+            }
+        }
+        catch {
+            # Invalid Open Graph canonical URLs are ignored.
+        }
+    }
 
     $canonicalMatch = [regex]::Match(
         $Html,
@@ -663,13 +745,13 @@ function Invoke-JatModule {
         if ([string]::IsNullOrWhiteSpace($jobTitle)) {
             $jobTitle = Get-JatGenericHtmlElementText `
                 -Html $html `
-                -TagName 'h1'
+                -TagName 'title'
         }
 
         if ([string]::IsNullOrWhiteSpace($jobTitle)) {
             $jobTitle = Get-JatGenericHtmlElementText `
                 -Html $html `
-                -TagName 'title'
+                -TagName 'h1'
         }
 
         $jobTitle = ConvertFrom-JatGenericHtmlText -Value $jobTitle
@@ -695,6 +777,10 @@ function Invoke-JatModule {
             -Html $html
 
         $canonicalUrl = Get-JatGenericCanonicalUrl `
+            -Html $html `
+            -SourceUrl ([string]$sourceUrl)
+
+        $applyUrl = Get-JatGenericApplyUrl `
             -Html $html `
             -SourceUrl ([string]$sourceUrl)
 
@@ -753,6 +839,7 @@ function Invoke-JatModule {
             Source = [string]$source
 
             CanonicalUrl = $canonicalUrl
+            ApplyUrl = $applyUrl
             Description = $description
 
             ExtractionModule = 'Extraction.GenericHtml'
