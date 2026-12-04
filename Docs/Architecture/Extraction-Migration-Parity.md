@@ -107,6 +107,18 @@ Field-clearing order is explicit: Hellowork clears internal JSON-LD references b
 
 The legacy `Get-FieldFromSiteRules` path uses the same query helper for fallback. The database is read-only during analysis; this migration does not write or modify stored rules.
 
+## Public ATS API enrichment
+
+The `jenesuispasuncv` response is now passed through the same host-context boundary:
+
+1. `GetPublicApiEnrichment` is an optional host operation and runs only when the stored source is `jenesuispasuncv`.
+2. The host calls the existing domain/UUID-restricted `Get-JenesuispasuncvApiFields` helper, with a bounded timeout.
+3. The normalized response is placed in `AdditionalContext.JenesuispasuncvApiData`.
+4. `Extraction.SiteRules` maps the API fields as authoritative values over HTML/JSON-LD guesses.
+5. The host helper caches successful responses briefly and caches failures for a shorter period, avoiding a duplicate request when the legacy fallback runs immediately afterward.
+
+The child module does not perform network requests. The HTTP transport itself still lives in the host-side legacy helper and should move to an Engine-managed HTTP service before the old helper is retired.
+
 ## Remaining legacy-only work
 
 The following behaviors still require migration or parity evidence:
