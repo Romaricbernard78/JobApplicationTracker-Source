@@ -12,7 +12,8 @@
       "Dependencies": [],
       "ChildModules": [
         "Extraction.LinkedIn",
-        "Extraction.GenericHtml"
+        "Extraction.GenericHtml",
+        "Extraction.SiteRules"
       ]
     },
     {
@@ -36,6 +37,19 @@
       "Enabled": true,
       "Priority": 90,
       "Dependencies": []
+    },
+    {
+      "Id": "Extraction.SiteRules",
+      "Name": "Site-specific extraction rules",
+      "Type": "Extraction",
+      "Role": "Child",
+      "ParentId": "Master.Extraction",
+      "Path": "Modules/Extraction/SiteRules/SiteRules.psm1",
+      "Enabled": true,
+      "Priority": 100,
+      "Dependencies": [
+        "Extraction.GenericHtml"
+      ]
     },
     {
       "Id": "Master.Association",
