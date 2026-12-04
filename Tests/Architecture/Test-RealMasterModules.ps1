@@ -36,6 +36,7 @@ try {
         'Modules/Master/Association',
         'Modules/Extraction/LinkedIn',
         'Modules/Extraction/GenericHtml',
+        'Modules/Extraction/SiteRules',
         'Modules/Association'
     )
     New-Item -ItemType Directory -Path $corePath -Force | Out-Null
@@ -52,6 +53,7 @@ try {
         'Modules/Master/Association/Association.psm1',
         'Modules/Extraction/LinkedIn/LinkedIn.psm1',
         'Modules/Extraction/GenericHtml/GenericHtml.psm1',
+        'Modules/Extraction/SiteRules/SiteRules.psm1',
         'Modules/Association/ExternalSource.psm1',
         'Modules/Association/Intervieweb.psm1'
     )
@@ -70,7 +72,7 @@ try {
                 Enabled = $true
                 Priority = 10
                 Dependencies = @()
-                ChildModules = @('Extraction.LinkedIn', 'Extraction.GenericHtml')
+                ChildModules = @('Extraction.LinkedIn', 'Extraction.GenericHtml', 'Extraction.SiteRules')
             },
             @{
                 Id = 'Extraction.LinkedIn'
@@ -91,6 +93,16 @@ try {
                 Enabled = $true
                 Priority = 90
                 Dependencies = @()
+            },
+            @{
+                Id = 'Extraction.SiteRules'
+                Type = 'Extraction'
+                Role = 'Child'
+                ParentId = 'Master.Extraction'
+                Path = 'Modules/Extraction/SiteRules/SiteRules.psm1'
+                Enabled = $true
+                Priority = 100
+                Dependencies = @('Extraction.GenericHtml')
             },
             @{
                 Id = 'Master.Association'
@@ -394,6 +406,40 @@ try {
         if (-not $analysisJobResult.RequiresLegacyFallback) {
             throw 'The LinkedIn child fallback was not preserved through AnalysisJob.'
         }
+    }
+
+    $gestmaxUrl = 'https://emploi.saoneetloire.fr/offre/technicien-support-123'
+    $gestmaxMetadata = @{
+        'jat-capture-source' = 'company-website'
+        'jat-source-url' = $gestmaxUrl
+    }
+    $gestmaxPlan = Get-JatModulePlan -Metadata $gestmaxMetadata -Registry $registry -HasExternalSource $false
+    $gestmaxHtml = @'
+<html><head><title>Technicien support informatique</title></head>
+<body>
+<h1>Technicien support informatique</h1>
+<p class="entete-ref">REF : 71-2026-001</p>
+<div class="item-label-vac_ville">Lieu de travail</div><div>MACONNAIS</div>
+</body></html>
+'@
+    $gestmaxAnalysis = & $invokeCommand -Plan $gestmaxPlan -Context @{
+        Html = $gestmaxHtml
+        SourceUrl = $gestmaxUrl
+        Source = 'Company website'
+        Metadata = $gestmaxMetadata
+    } -ProjectRoot $tempRoot
+
+    Assert-JatMasterTest -Name 'Generic extraction and site-specific Gestmax rules are orchestrated together' -Test {
+        if (-not $gestmaxAnalysis.Success) { throw ('Gestmax analysis failed: ' + $gestmaxAnalysis.Error) }
+        $result = @($gestmaxAnalysis.Results | Where-Object { $_.ModuleId -eq 'Master.Extraction' })[0]
+        if ($null -eq $result) { throw 'Master.Extraction result was not returned.' }
+        if ($result.Data.ExtractionModuleId -ne 'Extraction.GenericHtml') { throw 'GenericHtml was not the primary extraction child.' }
+        if ($result.Data.SiteRules.RuleIds -notcontains 'Gestmax.SaoneEtLoire') { throw 'Gestmax site rule was not applied.' }
+        if ($result.Data.Company -ne 'Département de Saône-et-Loire') { throw "Unexpected company: $($result.Data.Company)" }
+        if ($result.Data.JobTitle -ne 'Technicien support informatique') { throw "Unexpected title: $($result.Data.JobTitle)" }
+        if ($result.Data.Location -ne 'Mâconnais') { throw "Unexpected location: $($result.Data.Location)" }
+        if ($result.Data.Reference -ne '71-2026-001') { throw "Unexpected reference: $($result.Data.Reference)" }
+        if (-not $result.NeedsLegacyFallback) { throw 'Site-specific extraction must keep legacy fallback enabled during migration.' }
     }
 
     $legacyRegistry = @{
