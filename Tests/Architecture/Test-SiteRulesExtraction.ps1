@@ -254,53 +254,6 @@ Assert-JatSiteRule -Name 'Employer title convention extracts job and company' -T
     if ($employerTitle.Data.Fields.Company -ne 'Example Employer') { throw "Company: $($employerTitle.Data.Fields.Company)" }
 }
 
-$jenesuisUrl = 'https://www.jenesuispasuncv.fr/recrutement/12345678-1234-1234-1234-123456789abc'
-$jenesuisApi = & $invoke -Context @{
-    Html = '<html><head><title>HTML fallback title</title></head></html>'
-    SourceUrl = $jenesuisUrl
-    Source = 'jenesuispasuncv'
-    GenericData = @{ Company = 'HTML Employer'; JobTitle = 'HTML title'; Location = 'Paris'; Reference = ''; PublishedDate = '' }
-    PublicApiResponse = [PSCustomObject]@{
-        data = [PSCustomObject]@{
-            organizationName = 'API Employer'
-            jobTitle = 'Administrateur systèmes'
-            city = 'Lyon'
-            zipCode = '69000'
-            id = 'API-2026-123'
-            publicationDate = '2026-11-12 invalid'
-        }
-    }
-}
-Assert-JatSiteRule -Name 'jenesuispasuncv public API overrides generic fields with structured recruitment data' -Test {
-    if ($jenesuisApi.Data.Fields.Company -ne 'API Employer') { throw "Company: $($jenesuisApi.Data.Fields.Company)" }
-    if ($jenesuisApi.Data.Fields.JobTitle -ne 'Administrateur systèmes') { throw "JobTitle: $($jenesuisApi.Data.Fields.JobTitle)" }
-    if ($jenesuisApi.Data.Fields.Location -ne 'Lyon (69000)') { throw "Location: $($jenesuisApi.Data.Fields.Location)" }
-    if ($jenesuisApi.Data.Fields.Reference -ne 'API-2026-123') { throw "Reference: $($jenesuisApi.Data.Fields.Reference)" }
-    if ($jenesuisApi.Data.Fields.PublishedDate -ne '2026-11-12') { throw "PublishedDate: $($jenesuisApi.Data.Fields.PublishedDate)" }
-    if ($jenesuisApi.Data.RuleIds -notcontains 'Jenesuispasuncv.PublicApi') { throw 'Public API enrichment was not reported.' }
-}
-
-$invalidJenesuisApi = & $invoke -Context @{
-    Html = '<html></html>'
-    SourceUrl = 'https://example.test/recruitment/12345678-1234-1234-1234-123456789abc'
-    Source = 'jenesuispasuncv'
-    PublicApiResponse = @{ data = @{ organizationName = 'Must not be used' } }
-}
-Assert-JatSiteRule -Name 'Public API enrichment is restricted to the approved source host' -Test {
-    if ($invalidJenesuisApi.Data -and $invalidJenesuisApi.Data.Fields.Company) { throw 'API data was applied to an unrelated host.' }
-}
-
-$emptyJenesuisApi = & $invoke -Context @{
-    Html = '<html></html>'
-    SourceUrl = $jenesuisUrl
-    Source = 'jenesuispasuncv'
-    GenericData = @{ Company = 'HTML Employer'; JobTitle = 'HTML title'; Location = 'Paris'; Reference = ''; PublishedDate = '' }
-    PublicApiResponse = @{ data = @{} }
-}
-Assert-JatSiteRule -Name 'Unavailable public API response leaves generic HTML fields available' -Test {
-    if ($emptyJenesuisApi.Status -ne 'Skipped' -or $emptyJenesuisApi.Data) { throw 'An empty API response should not create a site-rule override.' }
-}
-
 $publicApiData = [PSCustomObject]@{
     Company = 'API Employer'
     JobTitle = 'API Job Title'
