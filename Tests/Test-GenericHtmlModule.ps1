@@ -303,8 +303,9 @@ else {
             -Name 'Remaining legacy parity blockers are explicitly reported' `
             -Condition (
                 @($result.Diagnostics | Where-Object {
-                    $_ -match 'source-specific extraction rules' -and
-                    $_ -match 'LinkedIn supplemental metadata'
+                    $_ -match 'database-driven SiteExtractionRules' -and
+                    $_ -match 'Generic Apply URL extraction' -and
+                    $_ -match 'dedicated child modules'
                 }).Count -gt 0
             )
 
