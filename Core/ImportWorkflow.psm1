@@ -16,6 +16,99 @@ function Invoke-JatImportOperation {
     return & $operation @Arguments
 }
 
+function Get-JatImportRuleValue {
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][object]$Rule,
+        [Parameter(Mandatory)][string[]]$Names
+    )
+
+    if ($null -eq $Rule) { return $null }
+    foreach ($name in $Names) {
+        if ($Rule -is [System.Collections.IDictionary]) {
+            if ($Rule.Contains($name)) { return $Rule[$name] }
+        }else {
+            $property = $Rule.PSObject.Properties[$name]
+            if ($null -ne $property) { return $property.Value }
+        }
+    }
+    return $null
+}
+
+function ConvertTo-JatImportSiteExtractionRules {
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][object[]]$Rules,
+        [Parameter(Mandatory)][string]$SourceUrl
+    )
+
+    $validRules = [System.Collections.Generic.List[object]]::new()
+    $rejectedCount = 0
+    $sourceUri = $null
+    if (-not [uri]::TryCreate($SourceUrl, [UriKind]::Absolute, [ref]$sourceUri) -or
+        $sourceUri.Scheme -notin @('http', 'https')) {
+        return [PSCustomObject]@{ Rules = @(); RejectedCount = @($Rules).Count }
+    }
+
+    $sourceHost = $sourceUri.IdnHost.ToLowerInvariant()
+    if ($sourceHost.StartsWith('www.')) { $sourceHost = $sourceHost.Substring(4) }
+    $allowedFields = @('Company', 'JobTitle', 'Location', 'Reference', 'PublishedDate')
+
+    foreach ($rule in @($Rules)) {
+        if ($null -eq $rule) { continue }
+        $fieldName = [string](Get-JatImportRuleValue -Rule $rule -Names @('FieldName', 'Field'))
+        $selectorType = [string](Get-JatImportRuleValue -Rule $rule -Names @('SelectorType'))
+        $domain = [string](Get-JatImportRuleValue -Rule $rule -Names @('Domain'))
+        $selector = [string](Get-JatImportRuleValue -Rule $rule -Names @('Selector'))
+        $priorityValue = Get-JatImportRuleValue -Rule $rule -Names @('Priority')
+
+        $fieldName = $fieldName.Trim()
+        $domain = $domain.Trim().ToLowerInvariant()
+        if ($domain.StartsWith('www.')) { $domain = $domain.Substring(4) }
+
+        $domainMatches = $domain -and (
+            $sourceHost -eq $domain -or
+            $sourceHost.EndsWith('.' + $domain, [System.StringComparison]::OrdinalIgnoreCase)
+        )
+        if ($fieldName -notin $allowedFields -or
+            $selectorType -ine 'Regex' -or
+            -not $domainMatches -or
+            [string]::IsNullOrWhiteSpace($selector)) {
+            $rejectedCount++
+            continue
+        }
+
+        try {
+            $null = [regex]::new($selector)
+        }
+        catch {
+            $rejectedCount++
+            continue
+        }
+
+        $priority = 0
+        if ($null -ne $priorityValue) {
+            $parsedPriority = 0
+            if ([int]::TryParse([string]$priorityValue, [ref]$parsedPriority)) {
+                $priority = $parsedPriority
+            }
+        }
+
+        $validRules.Add([PSCustomObject]@{
+            Domain = $domain
+            FieldName = $fieldName
+            SelectorType = 'Regex'
+            Selector = $selector
+            Priority = $priority
+        })
+    }
+
+    return [PSCustomObject]@{
+        Rules = @($validRules.ToArray())
+        RejectedCount = $rejectedCount
+    }
+}
+
 function ConvertTo-JatImportHttpUrl {
     [CmdletBinding()]
     param(
@@ -1465,9 +1558,13 @@ function Invoke-JatImportAnalysis {
         $getSiteExtractionRulesOperation = $Operations['GetSiteExtractionRules']
         if ($getSiteExtractionRulesOperation -is [scriptblock] -and -not [string]::IsNullOrWhiteSpace($SourceUrl)) {
             try {
-                $siteExtractionRules = @(& $getSiteExtractionRulesOperation -SourceUrl $SourceUrl)
-                if ($siteExtractionRules.Count -gt 0) {
-                    $additionalContext.SiteExtractionRules = $siteExtractionRules
+                $rawSiteExtractionRules = @(& $getSiteExtractionRulesOperation -SourceUrl $SourceUrl)
+                $validatedRules = ConvertTo-JatImportSiteExtractionRules -Rules $rawSiteExtractionRules -SourceUrl $SourceUrl
+                if ($validatedRules.RejectedCount -gt 0) {
+                    Write-Warning "[JAT Analysis] $($validatedRules.RejectedCount) invalid or unrelated site extraction rule(s) were ignored."
+                }
+                if (@($validatedRules.Rules).Count -gt 0) {
+                    $additionalContext.SiteExtractionRules = @($validatedRules.Rules)
                 }
             }
             catch {
