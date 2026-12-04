@@ -163,6 +163,25 @@ function Get-JatSiteRuleCaptureDate {
     return [datetime]::Now
 }
 
+function Get-JatSiteRulePropertyValue {
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][object]$Rule,
+        [Parameter(Mandatory)][string[]]$Names
+    )
+
+    if ($null -eq $Rule) { return $null }
+    foreach ($name in $Names) {
+        if ($Rule -is [System.Collections.IDictionary]) {
+            if ($Rule.Contains($name)) { return $Rule[$name] }
+        }else {
+            $property = $Rule.PSObject.Properties[$name]
+            if ($null -ne $property) { return $property.Value }
+        }
+    }
+    return $null
+}
+
 function Get-JatFranceTravailRelativeDate {
     [CmdletBinding()]
     param(
@@ -567,18 +586,21 @@ function Invoke-JatModule {
                 if (-not [string]::IsNullOrWhiteSpace($existingValue)) { continue }
 
                 foreach ($rule in $siteExtractionRules) {
-                    $ruleFieldName = [string]$rule.FieldName
+                    $ruleFieldName = [string](Get-JatSiteRulePropertyValue -Rule $rule -Names @('FieldName', 'Field'))
                     if ($ruleFieldName -ine $fieldName) { continue }
-                    if ([string]$rule.SelectorType -ine 'Regex') { continue }
+                    $ruleSelectorType = [string](Get-JatSiteRulePropertyValue -Rule $rule -Names @('SelectorType'))
+                    if ($ruleSelectorType -ine 'Regex') { continue }
 
-                    $domain = ([string]$rule.Domain).Trim().ToLowerInvariant()
+                    $domain = ([string](Get-JatSiteRulePropertyValue -Rule $rule -Names @('Domain'))).Trim().ToLowerInvariant()
                     if (-not $domain) { continue }
                     if ($hostName -ne $domain -and -not $hostName.EndsWith('.' + $domain, [System.StringComparison]::OrdinalIgnoreCase)) {
                         continue
                     }
 
                     try {
-                        $match = [regex]::Match($html, [string]$rule.Selector)
+                        $selector = [string](Get-JatSiteRulePropertyValue -Rule $rule -Names @('Selector'))
+                        if ([string]::IsNullOrWhiteSpace($selector)) { continue }
+                        $match = [regex]::Match($html, $selector)
                         if (-not $match.Success) { continue }
                         $value = if ($match.Groups['value'].Success) { $match.Groups['value'].Value } else { $match.Groups[1].Value }
                         $value = [regex]::Replace($value, '(?is)<(script|style)\b.*?</\1>', ' ')
