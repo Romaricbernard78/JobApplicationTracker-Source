@@ -78,6 +78,7 @@ Migrated source rules:
 | Michael Page | Avoids treating the publisher as the hiring employer; extracts JN reference |
 | Hellowork | Title, company, location, BreadcrumbList job name, publication date and reference |
 | Agrial / CSOD | Title, location, reference, posting date and LMDC recruiting entity |
+| jenesuispasuncv | Optional public recruitment API enrichment; direct/enveloped JSON, field precedence and ISO date-prefix fallback |
 | Welljob | Visible title, location/postcode and explicit reference |
 | Cadremploi | Title and location from the page title |
 | Apec | Title, city and department from the page title |
@@ -97,6 +98,7 @@ Active `SiteExtractionRules` are now supplied to the extraction pipeline without
 
 1. The host exposes a read-only `GetSiteExtractionRules` operation backed by `Get-SiteExtractionRulesForUrl`.
 2. `Invoke-JatImportAnalysis` adds the returned rules to `AdditionalContext.SiteExtractionRules`.
+   Before forwarding, `Core/ImportWorkflow.psm1` validates the source-domain match, supported field name, Regex selector type and pattern syntax; malformed or unrelated records are ignored.
 3. `Master.Extraction` forwards the context to `Extraction.SiteRules`.
 4. The child validates the host/domain, accepts only Regex rules, limits writes to the supported extraction fields, and fills only fields that are blank in the generic result.
 5. Extracted values are sanitized, HTML-decoded and passed through the legacy mojibake repair.
@@ -109,15 +111,14 @@ The legacy `Get-FieldFromSiteRules` path uses the same query helper for fallback
 
 The following behaviors still require migration or parity evidence:
 
-- Public ATS API enrichment for sites such as `jenesuispasuncv.fr`.
 - Full comparison against archived real-world captures, including malformed HTML and source-specific changes.
+- Live verification of the optional `jenesuispasuncv.fr` API against a current archived capture. The adapter is migrated and fixture-tested, but the live endpoint is not exercised by CI.
 
-The generic diagnostic string lists these remaining blockers. Do not interpret the migrated fixture tests as proof that all sources are at parity.
+The generic diagnostic string lists the remaining blockers. Do not interpret the migrated fixture tests as proof that all sources are at parity.
 
 ## Next migration sequence
 
 1. Add archived fixtures for each remaining source rule before moving its implementation.
-2. Migrate deterministic HTML-only rules into `Extraction.SiteRules`, keeping their source-specific logic out of `GenericHtml`.
-3. Design an Engine-managed service contract for public ATS API enrichment.
-4. Compare child output against the legacy result field-by-field on archived captures.
-5. Keep fallback active until all required fields and safety behaviors are covered by tests.
+2. Compare child output against the legacy result field-by-field on archived captures, including the optional public API response.
+3. Verify the public API against a current `jenesuispasuncv.fr` capture without making CI depend on the live service.
+4. Keep fallback active until all required fields and safety behaviors are covered by tests.
