@@ -70,7 +70,7 @@ Migrated source rules:
 | Rule | Migrated behavior |
 | --- | --- |
 | Gestmax / Département de Saône-et-Loire | Employer, title, reference and location |
-| Davidson | Employer and title normalization; clears unconfirmed location |
+| Davidson | Employer and title normalization; clears unconfirmed location; recovers the official URL from SingleFile/canonical metadata when the host does not supply `SourceUrl` |
 | REEL / Intervieweb | Resolves the recruiting company as REEL, normalizes title and clears the internal ATS reference |
 | Bouygues Telecom / SuccessFactors | Employer, location and publication date |
 | France Travail | `data-cy` fields, title/reference fallbacks and relative publication date |
