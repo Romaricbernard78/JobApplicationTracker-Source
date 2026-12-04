@@ -393,11 +393,9 @@ function Get-JatGenericLocation {
             $location = ''
             if ($city -and $postal) {
                 $location = "$city ($postal)"
-            }
-            elseif ($city) {
+            }elseif ($city) {
                 $location = $city
-            }
-            elseif ($postal) {
+            }elseif ($postal) {
                 $location = $postal
             }
 
