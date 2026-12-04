@@ -510,6 +510,306 @@ function Invoke-JatModule {
         }
     }
 
+    # Cadremploi - role and location are encoded in the document title.
+    if ($source -eq 'Cadremploi') {
+        $ruleIds.Add('Cadremploi.PageTitle')
+        $title = Get-JatSiteRuleTitleTag -Html $html
+        if ($title -match '^Offre\s+emploi\s+(?<job>.+?)(?:\s+en\s+(?:CDI|CDD|Intérim|Stage|Alternance))?\s*;\s*(?<location>.+?)\s*-\s*Cadremploi
+    if ($source -eq 'Michael Page') {
+        $ruleIds.Add('MichaelPage.PublisherNormalization')
+        $existingCompany = ''
+        if ($genericData) { $existingCompany = [string]$genericData.Company }
+        if ($existingCompany -match '(?i)^Michael\s*Page(?:\s+France)?$') {
+            $clearFields.Add('Company')
+        }
+        if ($url -match '(?i)/ref/(?<ref>JN-[A-Z0-9-]+)') {
+            if (-not $genericData -or [string]::IsNullOrWhiteSpace([string]$genericData.Reference)) {
+                $fields.Reference = $matches.ref.ToUpperInvariant()
+            }
+        }
+    }
+
+    # Hellowork identifiers can be internal ATS identifiers, not employer references.
+    if ($source -eq 'Hellowork') {
+        $ruleIds.Add('Hellowork.InternalIdentifier')
+        $clearFields.Add('Reference')
+    }
+
+    if ($ruleIds.Count -eq 0) {
+        return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Skipped' -Data $null -Diagnostics @('No migrated site-specific extraction rule matched this capture.') -NeedsLegacyFallback $false
+    }
+
+    return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Partial' -Data @{
+        Matched = $true
+        RuleIds = @($ruleIds.ToArray())
+        Fields = $fields
+        ClearFields = @($clearFields.ToArray() | Select-Object -Unique)
+    } -Diagnostics @("Migrated site-specific rules applied: $($ruleIds -join ', ').") -NeedsLegacyFallback $true
+}
+
+Export-ModuleMember -Function @('Invoke-JatModule')
+) {
+            $fields.JobTitle = $matches.job.Trim()
+            $fields.Location = $matches.location.Trim()
+        }
+    }
+
+    # Apec - page title contains the role, city and department.
+    if ($source -eq 'Apec') {
+        $ruleIds.Add('Apec.PageTitle')
+        $title = Get-JatSiteRuleTitleTag -Html $html
+        if ($title -match "^(?<job>.+?)\s+(?<city>[\p{L}][\p{L}’'.-]*(?:-[\p{L}’'.-]+)*)\s*-\s*(?<department>\d{2,3})\s*\|\s*Apec$") {
+            $fields.JobTitle = $matches.job.Trim()
+            $fields.Location = "$($matches.city.Trim()) ($($matches.department))"
+        }
+    }
+
+    # Meteojob - title provides the job, town/postcode and employer.
+    if ($source -eq 'Meteojob') {
+        $ruleIds.Add('Meteojob.PageTitle')
+        $title = Get-JatSiteRuleTitleTag -Html $html
+        if ($title -match '^Annonce\s+Emploi\s+(?:CDI|CDD|Intérim|Stage|Alternance)\s+(?<job>.+?)\s+(?<location>[\p{L}][\p{L} .-]*?)\s+\((?<postal>\d{5})\)\s+-\s+(?<company>.+?)(?:\s+Recrute\s+en\s+(?:CDI|CDD))?\s*\|\s*Meteojob\.com
+    if ($source -eq 'Michael Page') {
+        $ruleIds.Add('MichaelPage.PublisherNormalization')
+        $existingCompany = ''
+        if ($genericData) { $existingCompany = [string]$genericData.Company }
+        if ($existingCompany -match '(?i)^Michael\s*Page(?:\s+France)?$') {
+            $clearFields.Add('Company')
+        }
+        if ($url -match '(?i)/ref/(?<ref>JN-[A-Z0-9-]+)') {
+            if (-not $genericData -or [string]::IsNullOrWhiteSpace([string]$genericData.Reference)) {
+                $fields.Reference = $matches.ref.ToUpperInvariant()
+            }
+        }
+    }
+
+    # Hellowork identifiers can be internal ATS identifiers, not employer references.
+    if ($source -eq 'Hellowork') {
+        $ruleIds.Add('Hellowork.InternalIdentifier')
+        $clearFields.Add('Reference')
+    }
+
+    if ($ruleIds.Count -eq 0) {
+        return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Skipped' -Data $null -Diagnostics @('No migrated site-specific extraction rule matched this capture.') -NeedsLegacyFallback $false
+    }
+
+    return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Partial' -Data @{
+        Matched = $true
+        RuleIds = @($ruleIds.ToArray())
+        Fields = $fields
+        ClearFields = @($clearFields.ToArray() | Select-Object -Unique)
+    } -Diagnostics @("Migrated site-specific rules applied: $($ruleIds -join ', ').") -NeedsLegacyFallback $true
+}
+
+Export-ModuleMember -Function @('Invoke-JatModule')
+) {
+            $fields.JobTitle = $matches.job.Trim()
+            $fields.Location = "$($matches.location.Trim()) ($($matches.postal))"
+            $fields.Company = $matches.company.Trim()
+        }
+    }
+
+    # LesJeudis - title and Open Graph description provide complementary fields.
+    if ($source -eq 'LesJeudis') {
+        $ruleIds.Add('LesJeudis.PageMetadata')
+        $title = Get-JatSiteRuleTitleTag -Html $html
+        if ($title -match '^(?<job>.+?)\s+—\s+(?<company>.+?)\s*\|\s*LesJeudis
+    if ($source -eq 'Michael Page') {
+        $ruleIds.Add('MichaelPage.PublisherNormalization')
+        $existingCompany = ''
+        if ($genericData) { $existingCompany = [string]$genericData.Company }
+        if ($existingCompany -match '(?i)^Michael\s*Page(?:\s+France)?$') {
+            $clearFields.Add('Company')
+        }
+        if ($url -match '(?i)/ref/(?<ref>JN-[A-Z0-9-]+)') {
+            if (-not $genericData -or [string]::IsNullOrWhiteSpace([string]$genericData.Reference)) {
+                $fields.Reference = $matches.ref.ToUpperInvariant()
+            }
+        }
+    }
+
+    # Hellowork identifiers can be internal ATS identifiers, not employer references.
+    if ($source -eq 'Hellowork') {
+        $ruleIds.Add('Hellowork.InternalIdentifier')
+        $clearFields.Add('Reference')
+    }
+
+    if ($ruleIds.Count -eq 0) {
+        return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Skipped' -Data $null -Diagnostics @('No migrated site-specific extraction rule matched this capture.') -NeedsLegacyFallback $false
+    }
+
+    return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Partial' -Data @{
+        Matched = $true
+        RuleIds = @($ruleIds.ToArray())
+        Fields = $fields
+        ClearFields = @($clearFields.ToArray() | Select-Object -Unique)
+    } -Diagnostics @("Migrated site-specific rules applied: $($ruleIds -join ', ').") -NeedsLegacyFallback $true
+}
+
+Export-ModuleMember -Function @('Invoke-JatModule')
+) {
+            $fields.JobTitle = $matches.job.Trim()
+            $fields.Company = $matches.company.Trim()
+        }
+
+        $openGraphDescription = Get-JatSiteRuleMetaContent -Html $html -Names @('og:description')
+        if ($openGraphDescription -match '^(?<job>.+?)\s+chez\s+(?<company>.+?)\s*[·•]\s*(?<location>.+?)\s*[·•]') {
+            if (-not $fields.JobTitle) { $fields.JobTitle = $matches.job.Trim() }
+            if (-not $fields.Company) { $fields.Company = $matches.company.Trim() }
+            $fields.Location = $matches.location.Trim()
+        }
+    }
+
+    # Hellowork - parse the title with the final BreadcrumbList item when available.
+    if ($source -eq 'Hellowork') {
+        $ruleIds.Add('Hellowork.TitleLocation')
+        $title = Get-JatSiteRuleTitleTag -Html $html
+        $breadcrumbJob = Get-JatSiteRuleBreadcrumbJob -Html $html
+        $titleParts = [regex]::Match(
+            $title,
+            '^Offre\s+Emploi\s+(?:(?:CDI|CDD|CDI/\s*CDD|Intérim|Stage|Alternance)\s+)?(?<middle>.+?)\s+\((?<department>\d{2,3})\)\s+-\s+Recrutement par\s+(?<company>.+?)\s*\|\s*Hellowork
+    if ($source -eq 'Michael Page') {
+        $ruleIds.Add('MichaelPage.PublisherNormalization')
+        $existingCompany = ''
+        if ($genericData) { $existingCompany = [string]$genericData.Company }
+        if ($existingCompany -match '(?i)^Michael\s*Page(?:\s+France)?$') {
+            $clearFields.Add('Company')
+        }
+        if ($url -match '(?i)/ref/(?<ref>JN-[A-Z0-9-]+)') {
+            if (-not $genericData -or [string]::IsNullOrWhiteSpace([string]$genericData.Reference)) {
+                $fields.Reference = $matches.ref.ToUpperInvariant()
+            }
+        }
+    }
+
+    # Hellowork identifiers can be internal ATS identifiers, not employer references.
+    if ($source -eq 'Hellowork') {
+        $ruleIds.Add('Hellowork.InternalIdentifier')
+        $clearFields.Add('Reference')
+    }
+
+    if ($ruleIds.Count -eq 0) {
+        return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Skipped' -Data $null -Diagnostics @('No migrated site-specific extraction rule matched this capture.') -NeedsLegacyFallback $false
+    }
+
+    return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Partial' -Data @{
+        Matched = $true
+        RuleIds = @($ruleIds.ToArray())
+        Fields = $fields
+        ClearFields = @($clearFields.ToArray() | Select-Object -Unique)
+    } -Diagnostics @("Migrated site-specific rules applied: $($ruleIds -join ', ').") -NeedsLegacyFallback $true
+}
+
+Export-ModuleMember -Function @('Invoke-JatModule')
+
+        )
+        if ($titleParts.Success) {
+            $middle = $titleParts.Groups['middle'].Value.Trim()
+            $fields.Company = $titleParts.Groups['company'].Value.Trim()
+            $fields.Location = "($($titleParts.Groups['department'].Value))"
+
+            if ($breadcrumbJob) {
+                $jobName = $breadcrumbJob -replace '\s+(?:H/F|F/H|H/F/X|F/H/X)
+    if ($source -eq 'Michael Page') {
+        $ruleIds.Add('MichaelPage.PublisherNormalization')
+        $existingCompany = ''
+        if ($genericData) { $existingCompany = [string]$genericData.Company }
+        if ($existingCompany -match '(?i)^Michael\s*Page(?:\s+France)?$') {
+            $clearFields.Add('Company')
+        }
+        if ($url -match '(?i)/ref/(?<ref>JN-[A-Z0-9-]+)') {
+            if (-not $genericData -or [string]::IsNullOrWhiteSpace([string]$genericData.Reference)) {
+                $fields.Reference = $matches.ref.ToUpperInvariant()
+            }
+        }
+    }
+
+    # Hellowork identifiers can be internal ATS identifiers, not employer references.
+    if ($source -eq 'Hellowork') {
+        $ruleIds.Add('Hellowork.InternalIdentifier')
+        $clearFields.Add('Reference')
+    }
+
+    if ($ruleIds.Count -eq 0) {
+        return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Skipped' -Data $null -Diagnostics @('No migrated site-specific extraction rule matched this capture.') -NeedsLegacyFallback $false
+    }
+
+    return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Partial' -Data @{
+        Matched = $true
+        RuleIds = @($ruleIds.ToArray())
+        Fields = $fields
+        ClearFields = @($clearFields.ToArray() | Select-Object -Unique)
+    } -Diagnostics @("Migrated site-specific rules applied: $($ruleIds -join ', ').") -NeedsLegacyFallback $true
+}
+
+Export-ModuleMember -Function @('Invoke-JatModule')
+, ''
+                if ($middle.StartsWith($jobName, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $fields.JobTitle = $jobName
+                    $city = $middle.Substring($jobName.Length).Trim()
+                    if ($city) { $fields.Location = "$city ($($titleParts.Groups['department'].Value))" }
+                }
+            }
+
+            if (-not $fields.JobTitle -and $middle -match '^(?<job>.+?)\s+(?<location>.+)
+    if ($source -eq 'Michael Page') {
+        $ruleIds.Add('MichaelPage.PublisherNormalization')
+        $existingCompany = ''
+        if ($genericData) { $existingCompany = [string]$genericData.Company }
+        if ($existingCompany -match '(?i)^Michael\s*Page(?:\s+France)?$') {
+            $clearFields.Add('Company')
+        }
+        if ($url -match '(?i)/ref/(?<ref>JN-[A-Z0-9-]+)') {
+            if (-not $genericData -or [string]::IsNullOrWhiteSpace([string]$genericData.Reference)) {
+                $fields.Reference = $matches.ref.ToUpperInvariant()
+            }
+        }
+    }
+
+    # Hellowork identifiers can be internal ATS identifiers, not employer references.
+    if ($source -eq 'Hellowork') {
+        $ruleIds.Add('Hellowork.InternalIdentifier')
+        $clearFields.Add('Reference')
+    }
+
+    if ($ruleIds.Count -eq 0) {
+        return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Skipped' -Data $null -Diagnostics @('No migrated site-specific extraction rule matched this capture.') -NeedsLegacyFallback $false
+    }
+
+    return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Partial' -Data @{
+        Matched = $true
+        RuleIds = @($ruleIds.ToArray())
+        Fields = $fields
+        ClearFields = @($clearFields.ToArray() | Select-Object -Unique)
+    } -Diagnostics @("Migrated site-specific rules applied: $($ruleIds -join ', ').") -NeedsLegacyFallback $true
+}
+
+Export-ModuleMember -Function @('Invoke-JatModule')
+) {
+                $fields.JobTitle = $matches.job.Trim()
+                $fields.Location = "$($matches.location.Trim()) ($($titleParts.Groups['department'].Value))"
+            }
+        }
+
+        $publication = [regex]::Match(
+            $html,
+            '(?is)Publiée\s+le\s+(?<date>\d{2}/\d{2}/\d{4})\s*-\s*Réf\s*:\s*(?<reference>[A-Z0-9]+)'
+        )
+        if ($publication.Success) {
+            $fields.PublishedDate = $publication.Groups['date'].Value
+            $fields.Reference = $publication.Groups['reference'].Value
+        }
+    }
+
+    # Some employer pages use a common title convention rather than a platform-specific layout.
+    if ($source -in @('Sanofi', 'Company website')) {
+        $title = Get-JatSiteRuleTitleTag -Html $html
+        if ($title -match "^Offre d'emploi pour le poste\s+(.+?)\s+chez\s+(.+?)$") {
+            $fields.JobTitle = $matches[1].Trim()
+            $fields.Company = $matches[2].Trim()
+        }
+    }
+
     # Michael Page is the publisher, not necessarily the hiring company.
     if ($source -eq 'Michael Page') {
         $ruleIds.Add('MichaelPage.PublisherNormalization')
