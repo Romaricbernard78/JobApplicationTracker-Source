@@ -109,6 +109,24 @@ Assert-JatGenericParity -Name 'Unsafe application schemes are rejected' -Test {
     if ($unsafeResult.Data.ApplyUrl) { throw "Unsafe ApplyUrl was returned: $($unsafeResult.Data.ApplyUrl)" }
 }
 
+$mojibakeHtml = @'
+<html><head>
+<meta property="og:title" content="Technicien systÃ¨mes">
+<meta property="og:site_name" content="DÃ©partement de SaÃ´ne-et-Loire">
+<meta name="geo.placename" content="MÃ¢con">
+</head><body></body></html>
+'@
+$mojibakeResult = & $invoke -Context @{
+    Html = $mojibakeHtml
+    SourceUrl = 'https://jobs.example.test/offres/456'
+    Source = 'Employer website'
+}
+Assert-JatGenericParity -Name 'Legacy mojibake repair is applied to extracted fields' -Test {
+    if ($mojibakeResult.Data.JobTitle -ne 'Technicien systèmes') { throw "Title received: $($mojibakeResult.Data.JobTitle)" }
+    if ($mojibakeResult.Data.Company -ne 'Département de Saône-et-Loire') { throw "Company received: $($mojibakeResult.Data.Company)" }
+    if ($mojibakeResult.Data.Location -ne 'Mâcon') { throw "Location received: $($mojibakeResult.Data.Location)" }
+}
+
 Write-Host ''
 Write-Host "Generic HTML extraction parity tests: $passed passed, $failed failed."
 if ($failed -gt 0) { exit 1 }
