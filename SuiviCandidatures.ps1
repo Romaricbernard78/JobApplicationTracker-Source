@@ -3393,6 +3393,11 @@ function Show-ImportDialog {
                     param($SourceUrl)
                     Get-SiteExtractionRulesForUrl -Url $SourceUrl
                 }.GetNewClosure()
+                GetPublicApiEnrichment = {
+                    param($SourceUrl, $Source)
+                    if ($Source -ne 'jenesuispasuncv') { return $null }
+                    Get-JenesuispasuncvApiFields -Url $SourceUrl
+                }.GetNewClosure()
                 InvokeRecordMerge = {
                     param($Record, $AnalysisResult)
                     & $script:InvokeRecordMergeCommand -Record $Record -AnalysisResult $AnalysisResult
