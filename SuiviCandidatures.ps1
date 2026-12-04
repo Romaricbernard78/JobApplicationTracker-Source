@@ -2416,10 +2416,22 @@ function Get-CommonAdFieldsFromHtml {
     return [pscustomobject]$fields
 }
 
+$script:JatJenesuispasuncvApiCache = @{}
+
 function Get-JenesuispasuncvApiFields {
+    [CmdletBinding()]
     param([string]$Url)
 
     if ([string]::IsNullOrWhiteSpace($Url)) { return $null }
+
+    if ($script:JatJenesuispasuncvApiCache.ContainsKey($Url)) {
+        $cacheEntry = $script:JatJenesuispasuncvApiCache[$Url]
+        if ($cacheEntry.ExpiresAt -gt [datetime]::UtcNow) {
+            return $cacheEntry.Data
+        }
+        $script:JatJenesuispasuncvApiCache.Remove($Url)
+    }
+
     try {
         $uri = [uri]$Url
         if ($uri.Host -notmatch '(?i)(^|\.)jenesuispasuncv\.fr$') { return $null }
@@ -2432,10 +2444,9 @@ function Get-JenesuispasuncvApiFields {
             'User-Agent' = 'JobApplicationTracker/0.4.32'
         }
 
-        # Support both a direct JSON object and common API response envelopes.
         $data = $apiResponse
         if ($data -is [System.Collections.IDictionary]) {
-            foreach ($wrapper in @('data','result','recruitment','offer')) {
+            foreach ($wrapper in @('data', 'result', 'recruitment', 'offer')) {
                 if ($data.Contains($wrapper) -and $data[$wrapper] -is [System.Collections.IDictionary]) {
                     $data = $data[$wrapper]
                     break
@@ -2461,19 +2472,30 @@ function Get-JenesuispasuncvApiFields {
         $jobTitle = & $getValue $data @('jobTitle')
         $city = & $getValue $data @('city')
         $zipCode = & $getValue $data @('zipCode')
-        $reference = & $getValue $data @('id','code')
+        $reference = & $getValue $data @('id', 'code')
         $publishedDate = & $getValue $data @('publicationDate')
-        $location = ''
-        if ($city -and $zipCode) { $location = "$city ($zipCode)" }
-        elseif ($city) { $location = $city }
-        elseif ($zipCode) { $location = $zipCode }
 
-        if ($publishedDate) {
-            try { $publishedDate = ([datetimeoffset]::Parse($publishedDate)).ToString('yyyy-MM-dd') }
-            catch { if ($publishedDate -match '^\d{4}-\d{2}-\d{2}') { $publishedDate = $matches[0] } }
+        $location = ''
+        if ($city -and $zipCode) {
+            $location = "$city ($zipCode)"
+        }elseif ($city) {
+            $location = $city
+        }elseif ($zipCode) {
+            $location = $zipCode
         }
 
-        return [pscustomobject]@{
+        if ($publishedDate) {
+            try {
+                $publishedDate = ([datetimeoffset]::Parse($publishedDate)).ToString('yyyy-MM-dd')
+            }
+            catch {
+                if ($publishedDate -match '^\d{4}-\d{2}-\d{2}') {
+                    $publishedDate = $matches[0]
+                }
+            }
+        }
+
+        $apiFields = [PSCustomObject]@{
             Company = $company
             JobTitle = $jobTitle
             Location = $location
@@ -2481,8 +2503,18 @@ function Get-JenesuispasuncvApiFields {
             PublishedDate = $publishedDate
             Source = 'jenesuispasuncv'
         }
-    } catch {
-        # API enrichment is optional: retain HTML/JSON-LD extraction if the API is unavailable.
+        $script:JatJenesuispasuncvApiCache[$Url] = [PSCustomObject]@{
+            ExpiresAt = [datetime]::UtcNow.AddMinutes(2)
+            Data = $apiFields
+        }
+        return $apiFields
+    }
+    catch {
+        # API enrichment is optional. Cache failures briefly to avoid duplicate fallback requests.
+        $script:JatJenesuispasuncvApiCache[$Url] = [PSCustomObject]@{
+            ExpiresAt = [datetime]::UtcNow.AddSeconds(30)
+            Data = $null
+        }
         return $null
     }
 }
