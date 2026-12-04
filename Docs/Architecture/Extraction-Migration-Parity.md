@@ -133,4 +133,5 @@ The generic diagnostic string lists the remaining blockers. Do not interpret the
 1. Add archived fixtures for each remaining source rule before moving its implementation.
 2. Compare child output against the legacy result field-by-field on archived captures, including the optional public API response.
 3. Verify the public API against a current `jenesuispasuncv.fr` capture without making CI depend on the live service.
-4. Keep fallback active until all required fields and safety behaviors are covered by tests.
+4. Move the host-side HTTP transport behind an Engine-managed HTTP service before retiring the legacy API helper.
+5. Keep fallback active until all required fields and safety behaviors are covered by tests.
