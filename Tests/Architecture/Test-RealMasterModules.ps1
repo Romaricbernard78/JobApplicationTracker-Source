@@ -494,6 +494,39 @@ try {
         if (-not $result.NeedsLegacyFallback) { throw 'Database rule migration must keep legacy fallback enabled.' }
     }
 
+    $jenesuisUrl = 'https://www.jenesuispasuncv.fr/recrutement/12345678-1234-1234-1234-123456789abc'
+    $jenesuisMetadata = @{
+        'jat-capture-source' = 'company-website'
+        'jat-source-url' = $jenesuisUrl
+    }
+    $jenesuisPlan = Get-JatModulePlan -Metadata $jenesuisMetadata -Registry $registry -HasExternalSource $false
+    $jenesuisAnalysis = & $invokeCommand -Plan $jenesuisPlan -Context @{
+        Html = '<html><head><title>HTML fallback title</title><meta property="og:site_name" content="HTML Employer"></head><body><h1>HTML fallback title</h1></body></html>'
+        SourceUrl = $jenesuisUrl
+        Source = 'jenesuispasuncv'
+        Metadata = $jenesuisMetadata
+        PublicApiResponse = [PSCustomObject]@{
+            data = [PSCustomObject]@{
+                organizationName = 'API Employer'
+                jobTitle = 'Administrateur systèmes'
+                city = 'Lyon'
+                zipCode = '69000'
+                id = 'API-2026-123'
+                publicationDate = '2026-11-12 invalid'
+            }
+        }
+    } -ProjectRoot $tempRoot
+
+    Assert-JatMasterTest -Name 'Public ATS API enrichment is merged by the real extraction master' -Test {
+        if (-not $jenesuisAnalysis.Success) { throw ('Public API analysis failed: ' + $jenesuisAnalysis.Error) }
+        $result = @($jenesuisAnalysis.Results | Where-Object { $_.ModuleId -eq 'Master.Extraction' })[0]
+        if ($null -eq $result -or $result.Data.ExtractionModuleId -ne 'Extraction.GenericHtml') { throw 'Generic HTML primary result was not preserved.' }
+        if ($result.Data.Company -ne 'API Employer' -or $result.Data.JobTitle -ne 'Administrateur systèmes') { throw 'API company/title values were not merged over generic extraction.' }
+        if ($result.Data.Location -ne 'Lyon (69000)' -or $result.Data.Reference -ne 'API-2026-123' -or $result.Data.PublishedDate -ne '2026-11-12') { throw 'API location/reference/date values were not merged.' }
+        if ($result.Data.SiteRules.RuleIds -notcontains 'Jenesuispasuncv.PublicApi') { throw 'Public API child evidence was not preserved in the master result.' }
+        if (-not $result.NeedsLegacyFallback) { throw 'API enrichment must not disable the legacy fallback.' }
+    }
+
     $legacyRegistry = @{
         SchemaVersion = 1
         Modules = @(
