@@ -530,7 +530,10 @@ function Invoke-JatModule {
     }
 
     # Database-configured rules are supplied by the host as read-only context.
-    $siteExtractionRules = @($Context['SiteExtractionRules'])
+    $siteExtractionRules = @()
+    if ($null -ne $Context['SiteExtractionRules']) {
+        $siteExtractionRules = @($Context['SiteExtractionRules'] | Where-Object { $null -ne $_ })
+    }
     if ($siteExtractionRules.Count -gt 0) {
         try {
             $hostName = ([uri]$url).Host.ToLowerInvariant()
