@@ -162,7 +162,7 @@ function Get-JatLinkedInNormalizedUrlKey {
             $path = '/'
         }
 
-        return "$hostName$path"
+        return ($hostName + $path).ToLowerInvariant()
     }
     catch {
         return ''
