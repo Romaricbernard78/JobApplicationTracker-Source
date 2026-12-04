@@ -76,9 +76,14 @@ Migrated source rules:
 | France Travail | `data-cy` fields, title/reference fallbacks and relative publication date |
 | Indeed | Title parsing and structured company/location panel |
 | Michael Page | Avoids treating the publisher as the hiring employer; extracts JN reference |
-| Hellowork | Clears internal ATS identifiers from the employer reference only |
+| Hellowork | Title, company, location, BreadcrumbList job name, publication date and reference |
 | Agrial / CSOD | Title, location, reference, posting date and LMDC recruiting entity |
 | Welljob | Visible title, location/postcode and explicit reference |
+| Cadremploi | Title and location from the page title |
+| Apec | Title, city and department from the page title |
+| Meteojob | Role, town/postcode and employer from the page title |
+| LesJeudis | Title, employer and location from title/Open Graph description |
+| Sanofi / employer pages | Shared “Offre d'emploi pour le poste … chez …” title convention |
 
 Primary tests:
 
@@ -89,9 +94,6 @@ Primary tests:
 
 The following behaviors still require migration or parity evidence:
 
-- Cadremploi, Apec, Meteojob and LesJeudis source-specific parsing.
-- Hellowork title, location and BreadcrumbList extraction.
-- The generic `Offre d'emploi pour le poste ... chez ...` rule used by some employer pages.
 - Database-driven `SiteExtractionRules` lookup and execution. The child currently has no direct database dependency; rules need to be supplied through a validated context/service contract.
 - Public ATS API enrichment for sites such as `jenesuispasuncv.fr`.
 - Full comparison against archived real-world captures, including malformed HTML and source-specific changes.
