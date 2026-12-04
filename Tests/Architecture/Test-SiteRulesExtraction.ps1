@@ -44,6 +44,20 @@ Assert-JatSiteRule -Name 'Davidson rule normalizes employer and title and clears
     if ($davidson.Data.ClearFieldsAfterRules -notcontains 'Location') { throw 'Location was not marked for final clearing.' }
 }
 
+$davidsonMetadataUrl = & $invoke -Context @{
+    Html = '<html><head><meta name="jat-source-url" content="https://www.davidson.fr/nos-offres/administrateur-systemes"><meta property="og:title" content="Administrateur systèmes – Davidson consulting"></head><body></body></html>'
+    SourceUrl = ''
+    Source = 'Company website'
+    GenericData = @{ Company = ''; JobTitle = 'Ancien titre'; Location = 'Paris'; Reference = ''; PublishedDate = '' }
+}
+Assert-JatSiteRule -Name 'Davidson rule recovers its official URL from SingleFile metadata when SourceUrl is empty' -Test {
+    if (-not (Test-JatModuleResult -Result $davidsonMetadataUrl)) { throw 'Invalid module result contract.' }
+    if ($davidsonMetadataUrl.Status -ne 'Partial') { throw "Status: $($davidsonMetadataUrl.Status)" }
+    if ($davidsonMetadataUrl.Data.Fields.Company -ne 'Davidson') { throw "Company: $($davidsonMetadataUrl.Data.Fields.Company)" }
+    if ($davidsonMetadataUrl.Data.Fields.JobTitle -ne 'Administrateur systèmes') { throw "Title: $($davidsonMetadataUrl.Data.Fields.JobTitle)" }
+    if ($davidsonMetadataUrl.Data.ClearFieldsAfterRules -notcontains 'Location') { throw 'Location was not marked for final clearing.' }
+}
+
 $reel = & $invoke -Context @{
     Html = '<html><head><meta property="og:title" content="Offre d''emploi Technicien Support N2 | REEL"></head></html>'
     SourceUrl = 'https://inrecruitingfr.intervieweb.it/reel/jobs/44574408/fr'
