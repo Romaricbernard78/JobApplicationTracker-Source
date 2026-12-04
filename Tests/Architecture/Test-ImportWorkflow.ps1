@@ -587,13 +587,43 @@ try {
             GetSiteExtractionRules = {
                 param($SourceUrl)
                 $captureState.RulesUrl = $SourceUrl
-                @([PSCustomObject]@{
-                    Domain = 'careers.example.com'
-                    FieldName = 'Company'
-                    SelectorType = 'Regex'
-                    Selector = '<span class="company">(?<value>[^<]+)</span>'
-                    Priority = 1
-                })
+                @(
+                    [PSCustomObject]@{
+                        Domain = 'careers.example.com'
+                        FieldName = 'Company'
+                        SelectorType = 'Regex'
+                        Selector = '<span class="company">(?<value>[^<]+)</span>'
+                        Priority = 1
+                    },
+                    @{
+                        Domain = 'careers.example.com'
+                        Field = 'Location'
+                        SelectorType = 'Regex'
+                        Selector = '<span class="location">(?<value>[^<]+)</span>'
+                        Priority = 2
+                    },
+                    @{
+                        Domain = 'careers.example.com'
+                        FieldName = 'UnknownField'
+                        SelectorType = 'Regex'
+                        Selector = '<span>(?<value>[^<]+)</span>'
+                        Priority = 3
+                    },
+                    @{
+                        Domain = 'other.example.com'
+                        FieldName = 'Reference'
+                        SelectorType = 'Regex'
+                        Selector = '<span>(?<value>[^<]+)</span>'
+                        Priority = 4
+                    },
+                    @{
+                        Domain = 'careers.example.com'
+                        FieldName = 'PublishedDate'
+                        SelectorType = 'Regex'
+                        Selector = '['
+                        Priority = 5
+                    }
+                )
             }.GetNewClosure()
             InvokeRecordMerge = {
                 param($Record, $AnalysisResult)
@@ -611,8 +641,10 @@ try {
             $captureState.Parameters.ExternalHtml -ne '<html>secondary</html>' -or
             $captureState.Parameters.ExternalSourceUrl -ne 'https://careers.example.com/jobs/123' -or
             $captureState.Parameters.AdditionalContext.Source -ne 'Employer website' -or
-            $captureState.Parameters.AdditionalContext.SiteExtractionRules.Count -ne 1 -or
-            $captureState.Parameters.AdditionalContext.SiteExtractionRules[0].Domain -ne 'careers.example.com' -or
+            $captureState.Parameters.AdditionalContext.SiteExtractionRules.Count -ne 2 -or
+            $captureState.Parameters.AdditionalContext.SiteExtractionRules[0].FieldName -ne 'Company' -or
+            $captureState.Parameters.AdditionalContext.SiteExtractionRules[1].FieldName -ne 'Location' -or
+            $captureState.Parameters.AdditionalContext.SiteExtractionRules[1].Domain -ne 'careers.example.com' -or
             $captureState.RulesUrl -ne 'https://careers.example.com/jobs/123' -or
             $result.Record.Company -ne 'Merged company' -or
             $null -eq $result.AnalysisResult) {
