@@ -445,6 +445,43 @@ try {
         if (-not $result.NeedsLegacyFallback) { throw 'Site-specific extraction must keep legacy fallback enabled during migration.' }
     }
 
+    $davidsonUrl = 'https://www.davidson.fr/nos-offres/administrateur-systemes'
+    $davidsonMetadata = @{
+        'jat-capture-source' = 'company-website'
+        'jat-source-url' = $davidsonUrl
+    }
+    $davidsonPlan = Get-JatModulePlan -Metadata $davidsonMetadata -Registry $registry -HasExternalSource $false
+    $davidsonHtml = @'
+<html><head><meta property="og:title" content="Administrateur systèmes – Davidson consulting"></head>
+<body><span class="location">Paris</span></body></html>
+'@
+    $davidsonRules = @(
+        [PSCustomObject]@{
+            Domain = 'davidson.fr'
+            FieldName = 'Location'
+            SelectorType = 'Regex'
+            Selector = '<span class="location">(?<value>[^<]+)</span>'
+            Priority = 1
+        }
+    )
+    $davidsonAnalysis = & $invokeCommand -Plan $davidsonPlan -Context @{
+        Html = $davidsonHtml
+        SourceUrl = $davidsonUrl
+        Source = 'Company website'
+        Metadata = $davidsonMetadata
+        SiteExtractionRules = $davidsonRules
+    } -ProjectRoot $tempRoot
+
+    Assert-JatMasterTest -Name 'Database site rules are injected and final Davidson location clearing is preserved' -Test {
+        if (-not $davidsonAnalysis.Success) { throw ('Davidson analysis failed: ' + $davidsonAnalysis.Error) }
+        $result = @($davidsonAnalysis.Results | Where-Object { $_.ModuleId -eq 'Master.Extraction' })[0]
+        if ($null -eq $result -or $null -eq $result.Data.SiteRules) { throw 'SiteRules master output is missing.' }
+        if ($result.Data.SiteRules.RuleIds -notcontains 'Database.SiteExtractionRules') { throw 'Injected database rule was not applied.' }
+        if ($result.Data.SiteRules.ClearFieldsAfterRules -notcontains 'Location') { throw 'Davidson post-rule clear was not retained.' }
+        if (-not [string]::IsNullOrWhiteSpace([string]$result.Data.Location)) { throw "Davidson location should be empty after final normalization, received '$($result.Data.Location)'." }
+        if (-not $result.NeedsLegacyFallback) { throw 'Database rule migration must keep legacy fallback enabled.' }
+    }
+
     $legacyRegistry = @{
         SchemaVersion = 1
         Modules = @(
