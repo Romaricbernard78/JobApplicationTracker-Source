@@ -1836,7 +1836,10 @@ function Get-SiteSpecificFieldsFromHtml {
 
 function Get-SiteExtractionRulesForUrl {
     [CmdletBinding()]
-    param([string]$Url)
+    param(
+        [string]$Url,
+        [string]$FieldName = ''
+    )
 
     if ([string]::IsNullOrWhiteSpace($Url)) { return @() }
 
@@ -1848,15 +1851,23 @@ function Get-SiteExtractionRulesForUrl {
         return @()
     }
 
-    return @(
-        Invoke-DbQuery -Query @'
+    $parameters = @{ host = $hostName }
+    $fieldFilter = ''
+    if (-not [string]::IsNullOrWhiteSpace($FieldName)) {
+        $fieldFilter = 'AND FieldName = @field'
+        $parameters.field = $FieldName
+    }
+
+    $query = @"
 SELECT Domain, FieldName, SelectorType, Selector, Priority
 FROM SiteExtractionRules
 WHERE IsActive = 1
   AND (@host = Domain OR @host LIKE '%.' || Domain)
+  $fieldFilter
 ORDER BY length(Domain) DESC, Priority ASC;
-'@ -Parameters @{ host = $hostName }
-    )
+"@
+
+    return @(Invoke-DbQuery -Query $query -Parameters $parameters)
 }
 
 function Get-FieldFromSiteRules {
@@ -1868,10 +1879,7 @@ function Get-FieldFromSiteRules {
 
     if ([string]::IsNullOrWhiteSpace($Html) -or [string]::IsNullOrWhiteSpace($Url)) { return '' }
 
-    $rules = @(
-        Get-SiteExtractionRulesForUrl -Url $Url |
-            Where-Object { [string]$_.FieldName -ieq $FieldName }
-    )
+    $rules = @(Get-SiteExtractionRulesForUrl -Url $Url -FieldName $FieldName)
 
     foreach ($rule in $rules) {
         if ($rule.SelectorType -ne 'Regex') { continue }
