@@ -224,8 +224,35 @@ function Invoke-JatModule {
     $source = [string]$Context['Source']
     $metadata = $Context['Metadata']
     $genericData = $Context['GenericData']
-    if ([string]::IsNullOrWhiteSpace($html) -or [string]::IsNullOrWhiteSpace($url)) {
-        return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Skipped' -Data $null -Diagnostics @('Site-specific extraction requires both HTML and source URL.') -NeedsLegacyFallback $false
+    if ([string]::IsNullOrWhiteSpace($html)) {
+        return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Skipped' -Data $null -Diagnostics @('Site-specific extraction requires HTML content.') -NeedsLegacyFallback $false
+    }
+
+    # Legacy Davidson normalization can identify the official page even when
+    # SourceUrl was not passed separately, using SingleFile metadata or canonical URL.
+    $davidsonUrl = $url
+    if ([string]::IsNullOrWhiteSpace($davidsonUrl)) {
+        $davidsonUrl = Get-JatSiteRuleMetaContent -Html $html -Names @('jat-source-url')
+        if ([string]::IsNullOrWhiteSpace($davidsonUrl)) {
+            $davidsonUrl = Get-JatSiteRuleMetaContent -Html $html -Names @('og:url')
+        }
+        if ([string]::IsNullOrWhiteSpace($davidsonUrl)) {
+            $canonicalMatch = [regex]::Match($html, '(?is)<link\b(?=[^>]*\brel\s*=\s*["'']canonical["''])(?=[^>]*\bhref\s*=\s*["''](?<value>[^"'']+)["''])[^>]*>')
+            if (-not $canonicalMatch.Success) {
+                $canonicalMatch = [regex]::Match($html, '(?is)<link\b(?=[^>]*\bhref\s*=\s*["''](?<value>[^"'']+)["''])(?=[^>]*\brel\s*=\s*["'']canonical["''])[^>]*>')
+            }
+            if ($canonicalMatch.Success) {
+                $davidsonUrl = [System.Net.WebUtility]::HtmlDecode($canonicalMatch.Groups['value'].Value.Trim())
+            }
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($davidsonUrl)) {
+        $parsedDavidsonUrl = $null
+        if (-not [uri]::TryCreate($davidsonUrl, [UriKind]::Absolute, [ref]$parsedDavidsonUrl) -or $parsedDavidsonUrl.Scheme -notin @('http', 'https')) {
+            $davidsonUrl = ''
+        }else {
+            $davidsonUrl = $parsedDavidsonUrl.AbsoluteUri
+        }
     }
 
     $fields = [ordered]@{}
@@ -254,7 +281,7 @@ function Invoke-JatModule {
     }
 
     # Davidson - official job pages intentionally have no single confirmed location.
-    if ($url -match '(?i)^https?://(?:www\.)?davidson\.fr/nos-offres/') {
+    if ($davidsonUrl -match '(?i)^https?://(?:www\.)?davidson\.fr/nos-offres/') {
         $ruleIds.Add('Davidson.OfficialCareers')
         $fields.Company = 'Davidson'
         $davidsonTitle = Get-JatSiteRulePageTitle -Html $html
