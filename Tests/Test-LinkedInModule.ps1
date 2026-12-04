@@ -294,6 +294,25 @@ else {
         Write-JatTestResult `
             -Name 'LinkedIn child module did not leak into kernel session' `
             -Condition ($null -eq $kernelModule)
+
+        # Regression case for the exact URL-key normalization used by the
+        # legacy Get-NormalizedAnnouncementUrlKey function. Legacy only strips
+        # the known Intervieweb language suffixes and lowercases the full key.
+        $variantPartnerUrl = 'https://inrecruitingfr.intervieweb.it/REEL/JOBS/Example-Job/pl/'
+        $variantEncodedPartnerUrl = [uri]::EscapeDataString($variantPartnerUrl)
+        $variantHtml = $html.Replace($encodedPartnerUrl, $variantEncodedPartnerUrl)
+        $variantAnalysis = Invoke-JatAnalysisJob `
+            -Html $variantHtml `
+            -SourceUrl $sourceUrl `
+            -ProjectRoot $projectRoot
+        $variantExtraction = @($variantAnalysis.Results | Where-Object { $_.ModuleId -eq 'Master.Extraction' })[0]
+        $variantKey = [string]$variantExtraction.Data.LinkedIn.PartnerUrlKey
+
+        Write-JatTestResult `
+            -Name 'Partner URL key preserves legacy Intervieweb language and casing rules' `
+            -Condition ($variantKey -eq 'inrecruitingfr.intervieweb.it/reel/jobs/example-job/pl') `
+            -Details "Expected legacy key with /pl preserved; received: $variantKey"
+
     }
 }
 
