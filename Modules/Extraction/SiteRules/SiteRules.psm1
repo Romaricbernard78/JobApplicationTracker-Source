@@ -647,6 +647,26 @@ function Invoke-JatModule {
         }
     }
 
+    # Public API enrichment is fetched by the host and passed in as validated data.
+    if ($source -eq 'jenesuispasuncv' -and $null -ne $Context['JenesuispasuncvApiData']) {
+        $apiData = $Context['JenesuispasuncvApiData']
+        $apiFieldMap = @{
+            Company = 'Company'
+            JobTitle = 'JobTitle'
+            Location = 'Location'
+            Reference = 'Reference'
+            PublishedDate = 'PublishedDate'
+        }
+        foreach ($fieldName in $apiFieldMap.Keys) {
+            $apiValue = Get-JatSiteRulePropertyValue -Rule $apiData -Names @($apiFieldMap[$fieldName])
+            if ($null -ne $apiValue -and -not [string]::IsNullOrWhiteSpace([string]$apiValue)) {
+                $fields[$fieldName] = Repair-JatSiteRuleMojibake -Text ([string]$apiValue)
+            }
+        }
+        $fields.Source = 'jenesuispasuncv'
+        $ruleIds.Add('jenesuispasuncv.PublicApi')
+    }
+
     # Database-configured rules are supplied by the host as read-only context.
     $siteExtractionRules = @()
     if ($null -ne $Context['SiteExtractionRules']) {
