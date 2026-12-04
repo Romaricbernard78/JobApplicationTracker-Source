@@ -27,10 +27,8 @@ function Get-JatSiteRuleMetaContent {
             )
             if (-not $nameMatch.Success) { continue }
 
-            $contentMatch = [regex]::Match(
-                $tag,
-                '(?is)\bcontent\s*=\s*["''](?<value>[^"'']*)["'']'
-            )
+            $contentPattern = "(?is)\bcontent\s*=\s*(?:""(?<value>[^""]*)""|'(?<value>[^']*)'|(?<value>[^\s>]+))"
+            $contentMatch = [regex]::Match($tag, $contentPattern)
             if ($contentMatch.Success) {
                 return [System.Net.WebUtility]::HtmlDecode($contentMatch.Groups['value'].Value).Trim()
             }
