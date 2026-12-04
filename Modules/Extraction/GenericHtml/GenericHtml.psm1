@@ -871,7 +871,7 @@ function Invoke-JatModule {
             'Generic extraction is in migration mode. Legacy fallback remains enabled.'
         )
         $diagnostics.Add(
-            'Remaining legacy parity blockers: public ATS API enrichment for sites such as jenesuispasuncv.fr and full parity validation on real captured pages. Database-driven SiteExtractionRules are loaded through a read-only Engine context operation and applied by Extraction.SiteRules; Generic Apply URL extraction and LinkedIn supplemental metadata run in their dedicated children.'
+            'Remaining legacy parity blockers: public ATS API transport still uses the host-side legacy HTTP helper and needs an Engine-managed HTTP service, plus full parity validation on real captured pages. Database-driven SiteExtractionRules and API response mapping are handled through host context operations and Extraction.SiteRules; Generic Apply URL extraction and LinkedIn supplemental metadata run in their dedicated children.'
         )
 
         # ----------------------------------------------------
