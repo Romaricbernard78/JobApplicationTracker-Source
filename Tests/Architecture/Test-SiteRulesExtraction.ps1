@@ -183,6 +183,86 @@ Assert-JatSiteRule -Name 'Welljob rule extracts title, city/postcode and explici
     if ($welljob.Data.Fields.Reference -ne 'WJ-12345') { throw "Reference: $($welljob.Data.Fields.Reference)" }
 }
 
+$cadremploi = & $invoke -Context @{
+    Html = '<html><head><title>Offre emploi Technicien support en CDI ; Lyon - Cadremploi</title></head></html>'
+    SourceUrl = 'https://www.cadremploi.fr/emploi/detail_offre?ID=123'
+    Source = 'Cadremploi'
+}
+Assert-JatSiteRule -Name 'Cadremploi rule extracts title and location from page title' -Test {
+    if ($cadremploi.Data.Fields.JobTitle -ne 'Technicien support') { throw "Title: $($cadremploi.Data.Fields.JobTitle)" }
+    if ($cadremploi.Data.Fields.Location -ne 'Lyon') { throw "Location: $($cadremploi.Data.Fields.Location)" }
+}
+
+$apec = & $invoke -Context @{
+    Html = '<html><head><title>Ingénieur systèmes Lyon - 69 | Apec</title></head></html>'
+    SourceUrl = 'https://www.apec.fr/candidat/recherche-emploi.html/emploi/detail-offre/123'
+    Source = 'Apec'
+}
+Assert-JatSiteRule -Name 'Apec rule extracts title, city and department' -Test {
+    if ($apec.Data.Fields.JobTitle -ne 'Ingénieur systèmes') { throw "Title: $($apec.Data.Fields.JobTitle)" }
+    if ($apec.Data.Fields.Location -ne 'Lyon (69)') { throw "Location: $($apec.Data.Fields.Location)" }
+}
+
+$meteojob = & $invoke -Context @{
+    Html = '<html><head><title>Annonce Emploi CDI Technicien support Chalon-sur-Saône (71100) - Example Employer Recrute en CDI | Meteojob.com</title></head></html>'
+    SourceUrl = 'https://www.meteojob.com/jobs/123'
+    Source = 'Meteojob'
+}
+Assert-JatSiteRule -Name 'Meteojob rule extracts role, town, postcode and employer' -Test {
+    if ($meteojob.Data.Fields.JobTitle -ne 'Technicien support') { throw "Title: $($meteojob.Data.Fields.JobTitle)" }
+    if ($meteojob.Data.Fields.Location -ne 'Chalon-sur-Saône (71100)') { throw "Location: $($meteojob.Data.Fields.Location)" }
+    if ($meteojob.Data.Fields.Company -ne 'Example Employer') { throw "Company: $($meteojob.Data.Fields.Company)" }
+}
+
+$lesJeudisHtml = @'
+<html><head>
+<title>Technicien support — Example Employer | LesJeudis</title>
+<meta property="og:description" content="Technicien support chez Example Employer · Lyon, France · CDI">
+</head></html>
+'@
+$lesJeudis = & $invoke -Context @{
+    Html = $lesJeudisHtml
+    SourceUrl = 'https://www.lesjeudis.com/emploi/123'
+    Source = 'LesJeudis'
+}
+Assert-JatSiteRule -Name 'LesJeudis rule combines title and Open Graph description' -Test {
+    if ($lesJeudis.Data.Fields.JobTitle -ne 'Technicien support') { throw "Title: $($lesJeudis.Data.Fields.JobTitle)" }
+    if ($lesJeudis.Data.Fields.Company -ne 'Example Employer') { throw "Company: $($lesJeudis.Data.Fields.Company)" }
+    if ($lesJeudis.Data.Fields.Location -ne 'Lyon, France') { throw "Location: $($lesJeudis.Data.Fields.Location)" }
+}
+
+$helloworkHtml = @'
+<html><head><title>Offre Emploi CDI Technicien support Lyon 1er (69) - Recrutement par Example Employer | Hellowork</title></head>
+<body>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Accueil"},{"@type":"ListItem","position":2,"name":"Technicien support"}]}
+</script>
+<div>Publiée le 13/11/2026 - Réf : AB1234</div>
+</body></html>
+'@
+$hellowork = & $invoke -Context @{
+    Html = $helloworkHtml
+    SourceUrl = 'https://www.hellowork.com/fr-fr/emplois/123.html'
+    Source = 'Hellowork'
+}
+Assert-JatSiteRule -Name 'Hellowork rule uses BreadcrumbList and extracts city, date and reference' -Test {
+    if ($hellowork.Data.Fields.JobTitle -ne 'Technicien support') { throw "Title: $($hellowork.Data.Fields.JobTitle)" }
+    if ($hellowork.Data.Fields.Company -ne 'Example Employer') { throw "Company: $($hellowork.Data.Fields.Company)" }
+    if ($hellowork.Data.Fields.Location -ne 'Lyon 1er (69)') { throw "Location: $($hellowork.Data.Fields.Location)" }
+    if ($hellowork.Data.Fields.PublishedDate -ne '13/11/2026') { throw "PublishedDate: $($hellowork.Data.Fields.PublishedDate)" }
+    if ($hellowork.Data.Fields.Reference -ne 'AB1234') { throw "Reference: $($hellowork.Data.Fields.Reference)" }
+}
+
+$employerTitle = & $invoke -Context @{
+    Html = '<html><head><title>Offre d''emploi pour le poste Technicien support chez Example Employer</title></head></html>'
+    SourceUrl = 'https://www.sanofi.com/careers/job/123'
+    Source = 'Sanofi'
+}
+Assert-JatSiteRule -Name 'Employer title convention extracts job and company' -Test {
+    if ($employerTitle.Data.Fields.JobTitle -ne 'Technicien support') { throw "Title: $($employerTitle.Data.Fields.JobTitle)" }
+    if ($employerTitle.Data.Fields.Company -ne 'Example Employer') { throw "Company: $($employerTitle.Data.Fields.Company)" }
+}
+
 $unmatched = & $invoke -Context @{
     Html = '<html><body><h1>Administrateur systèmes</h1></body></html>'
     SourceUrl = 'https://jobs.example.test/offres/123'
