@@ -77,6 +77,8 @@ Migrated source rules:
 | Indeed | Title parsing and structured company/location panel |
 | Michael Page | Avoids treating the publisher as the hiring employer; extracts JN reference |
 | Hellowork | Clears internal ATS identifiers from the employer reference only |
+| Agrial / CSOD | Title, location, reference, posting date and LMDC recruiting entity |
+| Welljob | Visible title, location/postcode and explicit reference |
 
 Primary tests:
 
@@ -87,7 +89,7 @@ Primary tests:
 
 The following behaviors still require migration or parity evidence:
 
-- Agrial, Cadremploi, Apec, Meteojob, LesJeudis and Welljob source-specific parsing.
+- Cadremploi, Apec, Meteojob and LesJeudis source-specific parsing.
 - Hellowork title, location and BreadcrumbList extraction.
 - The generic `Offre d'emploi pour le poste ... chez ...` rule used by some employer pages.
 - Database-driven `SiteExtractionRules` lookup and execution. The child currently has no direct database dependency; rules need to be supplied through a validated context/service contract.
