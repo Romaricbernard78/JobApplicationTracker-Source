@@ -254,6 +254,75 @@ Assert-JatSiteRule -Name 'Employer title convention extracts job and company' -T
     if ($employerTitle.Data.Fields.Company -ne 'Example Employer') { throw "Company: $($employerTitle.Data.Fields.Company)" }
 }
 
+$databaseRule = [PSCustomObject]@{
+    Domain = 'example.test'
+    FieldName = 'Company'
+    SelectorType = 'Regex'
+    Selector = '<div class="employer">(?<value>[^<]+)</div>'
+    Priority = 1
+}
+$databaseResult = & $invoke -Context @{
+    Html = '<html><body><div class="employer">Dynamic Employer</div></body></html>'
+    SourceUrl = 'https://jobs.example.test/offres/123'
+    Source = 'Employer website'
+    GenericData = @{ Company = ''; JobTitle = ''; Location = ''; Reference = ''; PublishedDate = '' }
+    SiteExtractionRules = @($databaseRule)
+}
+Assert-JatSiteRule -Name 'Injected database rule matches a subdomain and fills a blank field' -Test {
+    if ($databaseResult.Data.Fields.Company -ne 'Dynamic Employer') { throw "Company: $($databaseResult.Data.Fields.Company)" }
+    if ($databaseResult.Data.RuleIds -notcontains 'Database.SiteExtractionRules') { throw 'Database rule application was not reported.' }
+}
+
+$existingCompanyResult = & $invoke -Context @{
+    Html = '<html><body><div class="employer">Dynamic Employer</div></body></html>'
+    SourceUrl = 'https://jobs.example.test/offres/123'
+    Source = 'Employer website'
+    GenericData = @{ Company = 'Existing Employer' }
+    SiteExtractionRules = @($databaseRule)
+}
+Assert-JatSiteRule -Name 'Database rules never overwrite a populated generic field' -Test {
+    if ($existingCompanyResult.Status -ne 'Skipped') { throw "Unexpected status: $($existingCompanyResult.Status)" }
+    if ($existingCompanyResult.Data) { throw 'A populated company field should not be overridden.' }
+}
+
+$helloworkDatabaseRule = [PSCustomObject]@{
+    Domain = 'hellowork.com'
+    FieldName = 'Reference'
+    SelectorType = 'Regex'
+    Selector = '<span class="official-ref">(?<value>HW-123)</span>'
+    Priority = 1
+}
+$helloworkDatabase = & $invoke -Context @{
+    Html = '<html><body><span class="official-ref">HW-123</span></body></html>'
+    SourceUrl = 'https://www.hellowork.com/fr-fr/emplois/123.html'
+    Source = 'Hellowork'
+    GenericData = @{ Reference = 'INTERNAL-ATS-123' }
+    SiteExtractionRules = @($helloworkDatabaseRule)
+}
+Assert-JatSiteRule -Name 'Hellowork clears internal JSON-LD ID before allowing a configured reference rule' -Test {
+    if ($helloworkDatabase.Data.Fields.Reference -ne 'HW-123') { throw "Reference: $($helloworkDatabase.Data.Fields.Reference)" }
+    if ($helloworkDatabase.Data.ClearFields -notcontains 'Reference') { throw 'Hellowork pre-rule clear was not retained.' }
+}
+
+$davidsonDatabaseRule = [PSCustomObject]@{
+    Domain = 'davidson.fr'
+    FieldName = 'Location'
+    SelectorType = 'Regex'
+    Selector = '<span class="location">(?<value>Paris)</span>'
+    Priority = 1
+}
+$davidsonDatabase = & $invoke -Context @{
+    Html = '<html><head><meta property="og:title" content="Administrateur systèmes – Davidson"></head><body><span class="location">Paris</span></body></html>'
+    SourceUrl = 'https://www.davidson.fr/nos-offres/123'
+    Source = 'Company website'
+    GenericData = @{ Company = ''; JobTitle = ''; Location = ''; Reference = ''; PublishedDate = '' }
+    SiteExtractionRules = @($davidsonDatabaseRule)
+}
+Assert-JatSiteRule -Name 'Davidson keeps its final location clear after database rules run' -Test {
+    if ($davidsonDatabase.Data.Fields.Location -ne 'Paris') { throw "Database location was not evaluated: $($davidsonDatabase.Data.Fields.Location)" }
+    if ($davidsonDatabase.Data.ClearFieldsAfterRules -notcontains 'Location') { throw 'Davidson final location clear was not retained.' }
+}
+
 $unmatched = & $invoke -Context @{
     Html = '<html><body><h1>Administrateur systèmes</h1></body></html>'
     SourceUrl = 'https://jobs.example.test/offres/123'
