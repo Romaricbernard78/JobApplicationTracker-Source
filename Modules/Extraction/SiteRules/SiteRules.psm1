@@ -211,6 +211,7 @@ function Invoke-JatModule {
 
     $fields = [ordered]@{}
     $clearFields = [System.Collections.Generic.List[string]]::new()
+    $clearFieldsAfterRules = [System.Collections.Generic.List[string]]::new()
     $ruleIds = [System.Collections.Generic.List[string]]::new()
 
     # Gestmax - Département de Saône-et-Loire.
@@ -241,14 +242,14 @@ function Invoke-JatModule {
         if (-not $davidsonTitle -and $genericData) { $davidsonTitle = [string]$genericData.JobTitle }
         $davidsonTitle = $davidsonTitle -replace '\s*[–—-]\s*Davidson(?:\s+consulting)?\s*$', ''
         if ($davidsonTitle) { $fields.JobTitle = $davidsonTitle.Trim() }
-        $clearFields.Add('Location')
+        $clearFieldsAfterRules.Add('Location')
     }
 
     # REEL - company-specific Intervieweb tenant, not the ATS platform.
     if ($url -match '(?i)^https?://inrecruitingfr\.intervieweb\.it/reel/jobs/') {
         $ruleIds.Add('REEL.Intervieweb')
         $fields.Company = 'REEL'
-        $clearFields.Add('Reference')
+        $clearFieldsAfterRules.Add('Reference')
         $reelTitle = Get-JatSiteRulePageTitle -Html $html
         if (-not $reelTitle -and $genericData) { $reelTitle = [string]$genericData.JobTitle }
         $reelTitle = $reelTitle -replace '\s*(?:\||–|—|-)\s*(?:REEL|Reel)\s*$', ''
@@ -528,6 +529,76 @@ function Invoke-JatModule {
         }
     }
 
+    # Database-configured rules are supplied by the host as read-only context.
+    $siteExtractionRules = @($Context['SiteExtractionRules'])
+    if ($siteExtractionRules.Count -gt 0) {
+        try {
+            $hostName = ([uri]$url).Host.ToLowerInvariant()
+            if ($hostName.StartsWith('www.')) { $hostName = $hostName.Substring(4) }
+        }
+        catch {
+            $hostName = ''
+        }
+
+        if ($hostName) {
+            foreach ($fieldName in @('Company', 'JobTitle', 'Location', 'Reference', 'PublishedDate')) {
+                if ($fields.Contains($fieldName) -and -not [string]::IsNullOrWhiteSpace([string]$fields[$fieldName])) {
+                    continue
+                }
+
+                $existingValue = ''
+                if ($genericData -is [System.Collections.IDictionary]) {
+                    if ($genericData.Contains($fieldName)) {
+                        $existingValue = [string]$genericData[$fieldName]
+                    }
+                }
+                elseif ($null -ne $genericData) {
+                    $existingProperty = $genericData.PSObject.Properties[$fieldName]
+                    if ($null -ne $existingProperty) { $existingValue = [string]$existingProperty.Value }
+                }
+
+                # Legacy Hellowork processing clears JSON-LD identifiers before database rules.
+                if ($source -eq 'Hellowork' -and $fieldName -eq 'Reference') {
+                    $existingValue = ''
+                }
+                if (-not [string]::IsNullOrWhiteSpace($existingValue)) { continue }
+
+                foreach ($rule in $siteExtractionRules) {
+                    $ruleFieldName = [string]$rule.FieldName
+                    if ($ruleFieldName -ine $fieldName) { continue }
+                    if ([string]$rule.SelectorType -ine 'Regex') { continue }
+
+                    $domain = ([string]$rule.Domain).Trim().ToLowerInvariant()
+                    if (-not $domain) { continue }
+                    if ($hostName -ne $domain -and -not $hostName.EndsWith('.' + $domain, [System.StringComparison]::OrdinalIgnoreCase)) {
+                        continue
+                    }
+
+                    try {
+                        $match = [regex]::Match($html, [string]$rule.Selector)
+                        if (-not $match.Success) { continue }
+                        $value = if ($match.Groups['value'].Success) { $match.Groups['value'].Value } else { $match.Groups[1].Value }
+                        $value = [regex]::Replace($value, '(?is)<(script|style)\b.*?</\1>', ' ')
+                        $value = [regex]::Replace($value, '(?is)<[^>]+>', ' ')
+                        $value = [System.Net.WebUtility]::HtmlDecode($value)
+                        $value = [regex]::Replace($value, '\s+', ' ').Trim()
+                        $value = Repair-JatSiteRuleMojibake -Text $value
+                        if (-not [string]::IsNullOrWhiteSpace($value)) {
+                            $fields[$fieldName] = $value
+                            if (-not $ruleIds.Contains('Database.SiteExtractionRules')) {
+                                $ruleIds.Add('Database.SiteExtractionRules')
+                            }
+                            break
+                        }
+                    }
+                    catch {
+                        # A malformed database rule is ignored, matching the legacy fallback behavior.
+                    }
+                }
+            }
+        }
+    }
+
     if ($ruleIds.Count -eq 0) {
         return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Skipped' -Data $null -Diagnostics @('No migrated site-specific extraction rule matched this capture.') -NeedsLegacyFallback $false
     }
@@ -537,6 +608,7 @@ function Invoke-JatModule {
         RuleIds = @($ruleIds.ToArray())
         Fields = $fields
         ClearFields = @($clearFields.ToArray() | Select-Object -Unique)
+        ClearFieldsAfterRules = @($clearFieldsAfterRules.ToArray() | Select-Object -Unique)
     } -Diagnostics @("Migrated site-specific rules applied: $($ruleIds -join ', ').") -NeedsLegacyFallback $true
 }
 
