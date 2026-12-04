@@ -28,6 +28,46 @@ function Get-JatGenericContextValue {
     return $null
 }
 
+function Repair-JatGenericMojibake {
+    [CmdletBinding()]
+    param(
+        [Parameter()]
+        [AllowNull()]
+        [string]$Text
+    )
+
+    if ([string]::IsNullOrEmpty($Text)) { return $Text }
+
+    # Keep the legacy repair table identical while expressing broken UTF-8
+    # sequences as code points, so the module source remains encoding-safe.
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00A9), [string][char]0x00E9)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00A8), [string][char]0x00E8)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00AA), [string][char]0x00EA)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00AB), [string][char]0x00EB)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00A0), [string][char]0x00E0)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00A2), [string][char]0x00E2)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00AE), [string][char]0x00EE)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00AF), [string][char]0x00EF)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00B4), [string][char]0x00F4)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00B6), [string][char]0x00F6)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00B9), [string][char]0x00F9)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00BB), [string][char]0x00FB)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00BC), [string][char]0x00FC)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00A7), [string][char]0x00E7)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x2030), [string][char]0x00C9)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x20AC), [string][char]0x00C0)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x2021), [string][char]0x00C7)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x201A), [string][char]0x00C2)
+    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x201D), [string][char]0x00D4)
+    $Text = $Text.Replace(([string][char]0x00E2 + [char]0x20AC + [char]0x2122), [string][char]0x2019)
+    $Text = $Text.Replace(([string][char]0x00E2 + [char]0x20AC + [char]0x0153), [string][char]0x201C)
+    $Text = $Text.Replace(([string][char]0x00E2 + [char]0x20AC + [char]0x009D), [string][char]0x201D)
+    $Text = $Text.Replace(([string][char]0x00E2 + [char]0x20AC + [char]0x201C), [string][char]0x2013)
+    $Text = $Text.Replace(([string][char]0x00E2 + [char]0x20AC + [char]0x201D), [string][char]0x2014)
+
+    return $Text
+}
+
 function ConvertFrom-JatGenericHtmlText {
     [CmdletBinding()]
     param(
@@ -66,7 +106,7 @@ function ConvertFrom-JatGenericHtmlText {
         ' '
     )
 
-    return $text.Trim()
+    return (Repair-JatGenericMojibake -Text $text).Trim()
 }
 
 function Get-JatGenericHtmlAttribute {
@@ -797,11 +837,19 @@ function Invoke-JatModule {
                 -Names @('og:description', 'description')
         }
 
+        # Apply the same final text repair used by the legacy extractor.
+        $company = Repair-JatGenericMojibake -Text ([string]$company)
+        $jobTitle = Repair-JatGenericMojibake -Text ([string]$jobTitle)
+        $location = Repair-JatGenericMojibake -Text ([string]$location)
+        $reference = Repair-JatGenericMojibake -Text ([string]$reference)
+        $publishedDate = Repair-JatGenericMojibake -Text ([string]$publishedDate)
+        $source = Repair-JatGenericMojibake -Text ([string]$source)
+
         # ----------------------------------------------------
         # Diagnostics
         # ----------------------------------------------------
 
-        $diagnostics = [System.Collections.Generic.List[string]]::new()
+        $diagnostics = [System.Collections.Generic.List[object]]::new()
 
         if ([string]::IsNullOrWhiteSpace($jobTitle)) {
             $diagnostics.Add('Job title could not be identified.')
