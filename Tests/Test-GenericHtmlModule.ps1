@@ -304,8 +304,9 @@ else {
             -Condition (
                 @($result.Diagnostics | Where-Object {
                     $_ -match 'database-driven SiteExtractionRules' -and
-                    $_ -match 'Generic Apply URL extraction' -and
-                    $_ -match 'dedicated child modules'
+                    $_ -match 'public ATS API enrichment' -and
+                    $_ -match 'real captured pages' -and
+                    $_ -match 'Extraction.SiteRules'
                 }).Count -gt 0
             )
 
