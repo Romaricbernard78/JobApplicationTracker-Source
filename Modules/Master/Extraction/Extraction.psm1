@@ -32,36 +32,106 @@ function Invoke-JatModule {
         }
     )
 
-    $childModuleId = ''
+    $primaryChildId = ''
     if ($captureSource -ieq 'linkedin') {
-        $childModuleId = 'Extraction.LinkedIn'
-    }
-    elseif ($availableChildIds -contains 'Extraction.GenericHtml') {
-        $childModuleId = 'Extraction.GenericHtml'
+        $primaryChildId = 'Extraction.LinkedIn'
+    }elseif ($availableChildIds -contains 'Extraction.GenericHtml') {
+        $primaryChildId = 'Extraction.GenericHtml'
     }
 
-    if ([string]::IsNullOrWhiteSpace($childModuleId) -or $availableChildIds -notcontains $childModuleId) {
+    if ([string]::IsNullOrWhiteSpace($primaryChildId) -or $availableChildIds -notcontains $primaryChildId) {
         return New-JatModuleResult -ModuleId 'Master.Extraction' -Status 'Skipped' -Data $null -Diagnostics @('No compatible extraction child is selected for this capture.') -NeedsLegacyFallback $true
     }
 
     $dispatcher = $Context['InvokeChildModule']
-    $childResponse = & $dispatcher -TargetModuleId $childModuleId -Operation 'Extract' -Payload @{}
+    $primaryResponse = & $dispatcher -TargetModuleId $primaryChildId -Operation 'Extract' -Payload @{}
 
-    if ($null -eq $childResponse) {
-        return New-JatModuleResult -ModuleId 'Master.Extraction' -Status 'Failed' -Data $null -Diagnostics @('The extraction child returned no call response.') -NeedsLegacyFallback $true
+    if ($null -eq $primaryResponse) {
+        return New-JatModuleResult -ModuleId 'Master.Extraction' -Status 'Failed' -Data $null -Diagnostics @('The primary extraction child returned no call response.') -NeedsLegacyFallback $true
     }
 
     $diagnostics = [System.Collections.Generic.List[string]]::new()
-    foreach ($diagnostic in @($childResponse.Diagnostics)) {
+    foreach ($diagnostic in @($primaryResponse.Diagnostics)) {
         $diagnostics.Add([string]$diagnostic)
     }
 
-    $extractedData = $childResponse.Data
+    $extractedData = $primaryResponse.Data
+    $siteRulesData = $null
+    $needsFallback = [bool]$primaryResponse.NeedsLegacyFallback
+
+    # Generic HTML extraction runs first. Site-specific rules are a separate
+    # child and may override or intentionally clear only the fields they own.
+    if (
+        $primaryChildId -eq 'Extraction.GenericHtml' -and
+        $availableChildIds -contains 'Extraction.SiteRules'
+    ) {
+        $siteRulesResponse = & $dispatcher -TargetModuleId 'Extraction.SiteRules' -Operation 'ApplyRules' -Payload @{ GenericData = $primaryResponse.Data }
+
+        if ($null -eq $siteRulesResponse) {
+            $diagnostics.Add('The site-specific extraction child returned no call response.')
+            $needsFallback = $true
+        }
+        else {
+            foreach ($diagnostic in @($siteRulesResponse.Diagnostics)) {
+                $diagnostics.Add([string]$diagnostic)
+            }
+
+            $siteRulesStatus = [string]$siteRulesResponse.Status
+            if ($siteRulesStatus -in @('Success', 'Partial')) {
+                $siteRulesData = $siteRulesResponse.Data
+                $needsFallback = $needsFallback -or [bool]$siteRulesResponse.NeedsLegacyFallback
+
+                if (
+                    $null -ne $siteRulesData -and
+                    $siteRulesData.Fields -is [System.Collections.IDictionary]
+                ) {
+                    $mergedData = [ordered]@{}
+                    if ($extractedData -is [System.Collections.IDictionary]) {
+                        foreach ($key in $extractedData.Keys) {
+                            $mergedData[[string]$key] = $extractedData[$key]
+                        }
+                    }
+                    elseif ($null -ne $extractedData) {
+                        foreach ($property in $extractedData.PSObject.Properties) {
+                            $mergedData[[string]$property.Name] = $property.Value
+                        }
+                    }
+
+                    foreach ($fieldName in @($siteRulesData.ClearFields)) {
+                        $fieldKey = [string]$fieldName
+                        if (-not [string]::IsNullOrWhiteSpace($fieldKey)) {
+                            $mergedData[$fieldKey] = ''
+                        }
+                    }
+
+                    foreach ($fieldName in $siteRulesData.Fields.Keys) {
+                        $fieldKey = [string]$fieldName
+                        $fieldValue = $siteRulesData.Fields[$fieldKey]
+                        if ($null -ne $fieldValue -and -not [string]::IsNullOrWhiteSpace([string]$fieldValue)) {
+                            $mergedData[$fieldKey] = $fieldValue
+                        }
+                    }
+
+                    $extractedData = $mergedData
+                }
+            }elseif ($siteRulesStatus -in @('Failed', 'Rejected')) {
+                $needsFallback = $true
+                $diagnostics.Add('Site-specific extraction did not complete successfully; legacy fallback is required.')
+            }elseif ($siteRulesStatus -eq 'Skipped') {
+                $needsFallback = $needsFallback -or [bool]$siteRulesResponse.NeedsLegacyFallback
+            }else {
+                $needsFallback = $true
+                $diagnostics.Add("Site-specific extraction returned unsupported status '$siteRulesStatus'.")
+            }
+        }
+    }
+
     $data = [ordered]@{
         CaptureSource = $captureSource
-        ExtractionModuleId = $childModuleId
+        ExtractionModuleId = $primaryChildId
         ExtractedData = $extractedData
         LinkedIn = if ($captureSource -ieq 'linkedin') { $extractedData } else { $null }
+        SiteRules = $siteRulesData
     }
 
     if ($extractedData -is [System.Collections.IDictionary]) {
@@ -79,13 +149,11 @@ function Invoke-JatModule {
         }
     }
 
-    $status = [string]$childResponse.Status
+    $status = [string]$primaryResponse.Status
     if ($status -notin @('Success', 'Partial', 'Failed', 'Skipped')) {
         $status = 'Failed'
-        $diagnostics.Add('The extraction child returned an unsupported status.')
+        $diagnostics.Add('The primary extraction child returned an unsupported status.')
     }
-
-    $needsFallback = [bool]$childResponse.NeedsLegacyFallback
     if ($status -in @('Failed', 'Skipped')) { $needsFallback = $true }
 
     return New-JatModuleResult -ModuleId 'Master.Extraction' -Status $status -Data $data -Diagnostics $diagnostics.ToArray() -NeedsLegacyFallback $needsFallback
