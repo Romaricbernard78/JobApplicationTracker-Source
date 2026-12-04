@@ -1834,27 +1834,44 @@ function Get-SiteSpecificFieldsFromHtml {
     return [pscustomobject]$fields
 }
 
+function Get-SiteExtractionRulesForUrl {
+    [CmdletBinding()]
+    param([string]$Url)
+
+    if ([string]::IsNullOrWhiteSpace($Url)) { return @() }
+
+    try {
+        $hostName = ([uri]$Url).Host.ToLowerInvariant()
+        if ($hostName.StartsWith('www.')) { $hostName = $hostName.Substring(4) }
+    }
+    catch {
+        return @()
+    }
+
+    return @(
+        Invoke-DbQuery -Query @'
+SELECT Domain, FieldName, SelectorType, Selector, Priority
+FROM SiteExtractionRules
+WHERE IsActive = 1
+  AND (@host = Domain OR @host LIKE '%.' || Domain)
+ORDER BY length(Domain) DESC, Priority ASC;
+'@ -Parameters @{ host = $hostName }
+    )
+}
+
 function Get-FieldFromSiteRules {
     param(
         [string]$Html,
         [string]$Url,
         [string]$FieldName
     )
+
     if ([string]::IsNullOrWhiteSpace($Html) -or [string]::IsNullOrWhiteSpace($Url)) { return '' }
 
-    try {
-        $hostName = ([uri]$Url).Host.ToLowerInvariant()
-        if ($hostName.StartsWith('www.')) { $hostName = $hostName.Substring(4) }
-    } catch { return '' }
-
-    $rules = @(Invoke-DbQuery -Query @'
-SELECT SelectorType, Selector
-FROM SiteExtractionRules
-WHERE IsActive = 1
-  AND FieldName = @field
-  AND (@host = Domain OR @host LIKE '%.' || Domain)
-ORDER BY length(Domain) DESC, Priority ASC;
-'@ -Parameters @{ field = $FieldName; host = $hostName })
+    $rules = @(
+        Get-SiteExtractionRulesForUrl -Url $Url |
+            Where-Object { [string]$_.FieldName -ieq $FieldName }
+    )
 
     foreach ($rule in $rules) {
         if ($rule.SelectorType -ne 'Regex') { continue }
@@ -1867,10 +1884,12 @@ ORDER BY length(Domain) DESC, Priority ASC;
             $value = [System.Net.WebUtility]::HtmlDecode($value)
             $value = [regex]::Replace($value, '\s+', ' ').Trim()
             if ($value) { return $value }
-        } catch {
+        }
+        catch {
             # A malformed site rule is ignored so that the generic fallback can run.
         }
     }
+
     return ''
 }
 
