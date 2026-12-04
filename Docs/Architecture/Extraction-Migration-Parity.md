@@ -89,12 +89,26 @@ Primary tests:
 
 - `Tests/Architecture/Test-SiteRulesExtraction.ps1`
 - `Tests/Architecture/Test-RealMasterModules.ps1`
+- `Tests/Architecture/Test-ImportWorkflow.ps1` (rule context propagation)
+
+## Database-configured extraction rules
+
+Active `SiteExtractionRules` are now supplied to the extraction pipeline without giving child modules direct database access:
+
+1. The host exposes a read-only `GetSiteExtractionRules` operation backed by `Get-SiteExtractionRulesForUrl`.
+2. `Invoke-JatImportAnalysis` adds the returned rules to `AdditionalContext.SiteExtractionRules`.
+3. `Master.Extraction` forwards the context to `Extraction.SiteRules`.
+4. The child validates the host/domain, accepts only Regex rules, limits writes to the supported extraction fields, and fills only fields that are blank in the generic result.
+5. Extracted values are sanitized, HTML-decoded and passed through the legacy mojibake repair.
+
+Field-clearing order is explicit: Hellowork clears internal JSON-LD references before database rules so a configured or page-published reference can replace them. Davidson and REEL clear their unconfirmed fields after database rules, preserving the legacy final normalization.
+
+The legacy `Get-FieldFromSiteRules` path uses the same query helper for fallback. The database is read-only during analysis; this migration does not write or modify stored rules.
 
 ## Remaining legacy-only work
 
 The following behaviors still require migration or parity evidence:
 
-- Database-driven `SiteExtractionRules` lookup and execution. The child currently has no direct database dependency; rules need to be supplied through a validated context/service contract.
 - Public ATS API enrichment for sites such as `jenesuispasuncv.fr`.
 - Full comparison against archived real-world captures, including malformed HTML and source-specific changes.
 
@@ -104,6 +118,6 @@ The generic diagnostic string lists these remaining blockers. Do not interpret t
 
 1. Add archived fixtures for each remaining source rule before moving its implementation.
 2. Migrate deterministic HTML-only rules into `Extraction.SiteRules`, keeping their source-specific logic out of `GenericHtml`.
-3. Design a validated Engine context/service contract for database-driven site rules and external API enrichment.
+3. Design an Engine-managed service contract for public ATS API enrichment.
 4. Compare child output against the legacy result field-by-field on archived captures.
 5. Keep fallback active until all required fields and safety behaviors are covered by tests.
