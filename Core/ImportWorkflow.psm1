@@ -1572,6 +1572,21 @@ function Invoke-JatImportAnalysis {
             }
         }
 
+        $getPublicApiEnrichmentOperation = $Operations['GetPublicApiEnrichment']
+        if ($getPublicApiEnrichmentOperation -is [scriptblock] -and
+            $recordSource -eq 'jenesuispasuncv' -and
+            -not [string]::IsNullOrWhiteSpace($SourceUrl)) {
+            try {
+                $publicApiData = & $getPublicApiEnrichmentOperation -SourceUrl $SourceUrl -Source $recordSource
+                if ($null -ne $publicApiData) {
+                    $additionalContext.JenesuispasuncvApiData = $publicApiData
+                }
+            }
+            catch {
+                Write-Warning "[JAT Analysis] Public API enrichment could not be loaded: $($_.Exception.Message)"
+            }
+        }
+
         if ($additionalContext.Count -gt 0) {
             $analysisParameters.AdditionalContext = $additionalContext
         }
