@@ -142,6 +142,47 @@ Assert-JatSiteRule -Name 'Indeed rule prefers structured employer and location p
     if ($indeed.Data.Fields.Location -ne 'Chalon-sur-Saône (71)') { throw "Location: $($indeed.Data.Fields.Location)" }
 }
 
+$agrialHtml = @'
+<html><body>
+<div data-tag="ReqTitle">Responsable maintenance</div>
+<div data-tag="displayLocationMessage">mâcon, 71, Saône-et-Loire</div>
+<div data-tag="ReqId">REQ-2026-456</div>
+<div data-tag="postingDates" aria-label="Publié le 13/11/2026">13 novembre 2026</div>
+<p>La Maison des Charcutiers</p>
+<p>Entité : LMDC</p>
+</body></html>
+'@
+$agrial = & $invoke -Context @{
+    Html = $agrialHtml
+    SourceUrl = 'https://recrutement.agrial.com/jobs/123'
+    Source = 'Agrial'
+}
+Assert-JatSiteRule -Name 'Agrial rule extracts CSOD fields, date and recruiting entity' -Test {
+    if ($agrial.Data.Fields.JobTitle -ne 'Responsable maintenance') { throw "Title: $($agrial.Data.Fields.JobTitle)" }
+    if ($agrial.Data.Fields.Location -ne 'Mâcon (71)') { throw "Location: $($agrial.Data.Fields.Location)" }
+    if ($agrial.Data.Fields.Reference -ne 'REQ-2026-456') { throw "Reference: $($agrial.Data.Fields.Reference)" }
+    if ($agrial.Data.Fields.PublishedDate -ne '2026-11-13') { throw "PublishedDate: $($agrial.Data.Fields.PublishedDate)" }
+    if ($agrial.Data.Fields.Company -ne 'La Maison des Charcutiers (LMDC)') { throw "Company: $($agrial.Data.Fields.Company)" }
+}
+
+$welljobHtml = @'
+<html><head><title>Technicien support informatique - Welljob</title></head>
+<body>
+<i class="fas fa-map-marker-alt"></i> 71850, mâcon
+<p>Référence de l'annonce : <b>WJ-12345</b></p>
+</body></html>
+'@
+$welljob = & $invoke -Context @{
+    Html = $welljobHtml
+    SourceUrl = 'https://www.welljob.fr/offre/123'
+    Source = 'Welljob'
+}
+Assert-JatSiteRule -Name 'Welljob rule extracts title, city/postcode and explicit reference' -Test {
+    if ($welljob.Data.Fields.JobTitle -ne 'Technicien support informatique - Welljob') { throw "Title: $($welljob.Data.Fields.JobTitle)" }
+    if ($welljob.Data.Fields.Location -ne 'Mâcon (71850)') { throw "Location: $($welljob.Data.Fields.Location)" }
+    if ($welljob.Data.Fields.Reference -ne 'WJ-12345') { throw "Reference: $($welljob.Data.Fields.Reference)" }
+}
+
 $unmatched = & $invoke -Context @{
     Html = '<html><body><h1>Administrateur systèmes</h1></body></html>'
     SourceUrl = 'https://jobs.example.test/offres/123'
