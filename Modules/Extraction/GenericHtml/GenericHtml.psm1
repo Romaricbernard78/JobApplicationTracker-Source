@@ -849,7 +849,7 @@ function Invoke-JatModule {
         # Diagnostics
         # ----------------------------------------------------
 
-        $diagnostics = [System.Collections.Generic.List[object]]::new()
+        $diagnostics = [System.Collections.Generic.List[string]]::new()
 
         if ([string]::IsNullOrWhiteSpace($jobTitle)) {
             $diagnostics.Add('Job title could not be identified.')
