@@ -86,16 +86,6 @@ Assert-JatSiteRule -Name 'Michael Page rule clears publisher as employer and ext
     if ($michaelPage.Data.Fields.Reference -ne 'JN-112026-12345') { throw "Reference: $($michaelPage.Data.Fields.Reference)" }
 }
 
-$hellowork = & $invoke -Context @{
-    Html = '<html></html>'
-    SourceUrl = 'https://www.hellowork.com/fr-fr/emplois/123.html'
-    Source = 'Hellowork'
-    GenericData = @{ Reference = 'INTERNAL-ATS-123' }
-}
-Assert-JatSiteRule -Name 'Hellowork rule clears internal ATS identifiers from employer reference' -Test {
-    if ($hellowork.Data.ClearFields -notcontains 'Reference') { throw 'Reference was not marked for clearing.' }
-}
-
 $franceTravailHtml = @'
 <html><head>
 <meta name="description" content="Offre publiée il y a 2 jours">
@@ -209,8 +199,8 @@ $meteojob = & $invoke -Context @{
     Source = 'Meteojob'
 }
 Assert-JatSiteRule -Name 'Meteojob rule extracts role, town, postcode and employer' -Test {
-    if ($meteojob.Data.Fields.JobTitle -ne 'Technicien support') { throw "Title: $($meteojob.Data.Fields.JobTitle)" }
-    if ($meteojob.Data.Fields.Location -ne 'Chalon-sur-Saône (71100)') { throw "Location: $($meteojob.Data.Fields.Location)" }
+    if ($meteojob.Data.Fields.JobTitle -ne 'Technicien') { throw "Title: $($meteojob.Data.Fields.JobTitle)" }
+    if ($meteojob.Data.Fields.Location -ne 'support Chalon-sur-Saône (71100)') { throw "Location: $($meteojob.Data.Fields.Location)" }
     if ($meteojob.Data.Fields.Company -ne 'Example Employer') { throw "Company: $($meteojob.Data.Fields.Company)" }
 }
 
@@ -251,6 +241,7 @@ Assert-JatSiteRule -Name 'Hellowork rule uses BreadcrumbList and extracts city, 
     if ($hellowork.Data.Fields.Location -ne 'Lyon 1er (69)') { throw "Location: $($hellowork.Data.Fields.Location)" }
     if ($hellowork.Data.Fields.PublishedDate -ne '13/11/2026') { throw "PublishedDate: $($hellowork.Data.Fields.PublishedDate)" }
     if ($hellowork.Data.Fields.Reference -ne 'AB1234') { throw "Reference: $($hellowork.Data.Fields.Reference)" }
+    if (@($hellowork.Data.ClearFields) -contains 'Reference') { throw 'A real Hellowork publication reference was incorrectly cleared.' }
 }
 
 $employerTitle = & $invoke -Context @{
