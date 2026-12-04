@@ -55,6 +55,10 @@ jobs:
         shell: pwsh
         run: ./Tests/Architecture/Test-ExtractionChildren.ps1
 
+      - name: Test LinkedIn extraction legacy parity and safe Apply evidence
+        shell: pwsh
+        run: ./Tests/Architecture/Test-LinkedInExtractionParity.ps1
+
       - name: Test LinkedIn extraction child behavior and fallback contract
         shell: pwsh
         run: pwsh -NoProfile -File ./Tests/Test-LinkedInModule.ps1
