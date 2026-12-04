@@ -505,15 +505,13 @@ try {
         SourceUrl = $jenesuisUrl
         Source = 'jenesuispasuncv'
         Metadata = $jenesuisMetadata
-        PublicApiResponse = [PSCustomObject]@{
-            data = [PSCustomObject]@{
-                organizationName = 'API Employer'
-                jobTitle = 'Administrateur systèmes'
-                city = 'Lyon'
-                zipCode = '69000'
-                id = 'API-2026-123'
-                publicationDate = '2026-11-12 invalid'
-            }
+        JenesuispasuncvApiData = [PSCustomObject]@{
+            Company = 'API Employer'
+            JobTitle = 'Administrateur systèmes'
+            Location = 'Lyon (69000)'
+            Reference = 'API-2026-123'
+            PublishedDate = '2026-11-12'
+            Source = 'jenesuispasuncv'
         }
     } -ProjectRoot $tempRoot
 
