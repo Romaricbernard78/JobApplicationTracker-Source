@@ -96,6 +96,52 @@ Assert-JatSiteRule -Name 'Hellowork rule clears internal ATS identifiers from em
     if ($hellowork.Data.ClearFields -notcontains 'Reference') { throw 'Reference was not marked for clearing.' }
 }
 
+$franceTravailHtml = @'
+<html><head>
+<meta name="description" content="Offre publiée il y a 2 jours">
+<meta name="jat-captured-at" content="2026-11-16T10:00:00+01:00">
+</head><body>
+<div data-cy="nom-etablissement">Département Exemple</div>
+<div data-cy="intituleOffre">Technicien support N2</div>
+<div data-cy="lieuTravail_entete">Lyon (69)</div>
+<div data-cy="numeroOffre">Offre n° 123ABC</div>
+</body></html>
+'@
+$franceTravail = & $invoke -Context @{
+    Html = $franceTravailHtml
+    SourceUrl = 'https://candidat.francetravail.fr/offres/recherche/detail/123ABC'
+    Source = 'France Travail'
+    Metadata = @{ 'jat-captured-at' = '2026-11-16T10:00:00+01:00' }
+}
+Assert-JatSiteRule -Name 'France Travail rule reads data-cy fields and relative publication date' -Test {
+    if ($franceTravail.Data.Fields.Company -ne 'Département Exemple') { throw "Company: $($franceTravail.Data.Fields.Company)" }
+    if ($franceTravail.Data.Fields.JobTitle -ne 'Technicien support N2') { throw "Title: $($franceTravail.Data.Fields.JobTitle)" }
+    if ($franceTravail.Data.Fields.Location -ne 'Lyon (69)') { throw "Location: $($franceTravail.Data.Fields.Location)" }
+    if ($franceTravail.Data.Fields.Reference -ne '123ABC') { throw "Reference: $($franceTravail.Data.Fields.Reference)" }
+    if ($franceTravail.Data.Fields.PublishedDate -ne '2026-11-14') { throw "PublishedDate: $($franceTravail.Data.Fields.PublishedDate)" }
+}
+
+$indeedHtml = @'
+<html><head><title>Technicien support - 71850 Chalon-sur-Saône - Indeed.fr</title></head>
+<body>
+<div data-testid="company-info-metadata">
+  <a href="/company/123">Example Employer</a>
+  <div dir="ltr">Chalon-sur-Saône (71)</div>
+</div>
+</body></html>
+'@
+$indeed = & $invoke -Context @{
+    Html = $indeedHtml
+    SourceUrl = 'https://fr.indeed.com/viewjob?jk=123'
+    Source = 'Indeed'
+    GenericData = @{ Company = ''; JobTitle = ''; Location = '' }
+}
+Assert-JatSiteRule -Name 'Indeed rule prefers structured employer and location panel' -Test {
+    if ($indeed.Data.Fields.JobTitle -ne 'Technicien support') { throw "Title: $($indeed.Data.Fields.JobTitle)" }
+    if ($indeed.Data.Fields.Company -ne 'Example Employer') { throw "Company: $($indeed.Data.Fields.Company)" }
+    if ($indeed.Data.Fields.Location -ne 'Chalon-sur-Saône (71)') { throw "Location: $($indeed.Data.Fields.Location)" }
+}
+
 $unmatched = & $invoke -Context @{
     Html = '<html><body><h1>Administrateur systèmes</h1></body></html>'
     SourceUrl = 'https://jobs.example.test/offres/123'
