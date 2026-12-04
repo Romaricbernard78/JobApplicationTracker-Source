@@ -2445,10 +2445,18 @@ function Get-JenesuispasuncvApiFields {
         }
 
         $data = $apiResponse
-        if ($data -is [System.Collections.IDictionary]) {
-            foreach ($wrapper in @('data', 'result', 'recruitment', 'offer')) {
-                if ($data.Contains($wrapper) -and $data[$wrapper] -is [System.Collections.IDictionary]) {
+        foreach ($wrapper in @('data', 'result', 'recruitment', 'offer')) {
+            if ($data -is [System.Collections.IDictionary]) {
+                if ($data.Contains($wrapper) -and
+                    ($data[$wrapper] -is [System.Collections.IDictionary] -or $data[$wrapper] -is [PSCustomObject])) {
                     $data = $data[$wrapper]
+                    break
+                }
+            }else {
+                $wrapperProperty = $data.PSObject.Properties[$wrapper]
+                if ($null -ne $wrapperProperty -and
+                    ($wrapperProperty.Value -is [System.Collections.IDictionary] -or $wrapperProperty.Value -is [PSCustomObject])) {
+                    $data = $wrapperProperty.Value
                     break
                 }
             }
