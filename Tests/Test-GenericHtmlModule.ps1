@@ -303,10 +303,10 @@ else {
             -Name 'Remaining legacy parity blockers are explicitly reported' `
             -Condition (
                 @($result.Diagnostics | Where-Object {
-                    $_ -match 'public ATS API enrichment' -and
+                    $_ -match 'public ATS API transport' -and
+                    $_ -match 'Engine-managed HTTP service' -and
                     $_ -match 'real captured pages' -and
-                    $_ -match 'read-only Engine context operation' -and
-                    $_ -match 'Extraction.SiteRules'
+                    $_ -match 'host context operations'
                 }).Count -gt 0
             )
 
