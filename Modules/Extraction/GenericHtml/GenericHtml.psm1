@@ -220,7 +220,9 @@ function Find-JatGenericJobPosting {
         if ($null -ne $type) {
             $types = @($type)
 
-            if ($types -contains 'JobPosting') {
+            if (@($types | Where-Object {
+                ([string]$_ -replace '^.*/', '') -eq 'JobPosting'
+            }).Count -gt 0) {
                 return $InputObject
             }
         }
@@ -352,6 +354,7 @@ function Get-JatGenericLocation {
 
     if ($null -ne $JobPosting) {
         $jobLocation = $JobPosting['jobLocation']
+        $locationValues = [System.Collections.Generic.List[string]]::new()
 
         foreach ($locationItem in @($jobLocation)) {
             if ($locationItem -isnot [System.Collections.IDictionary]) {
@@ -359,45 +362,74 @@ function Get-JatGenericLocation {
             }
 
             $address = $locationItem['address']
+            if ($address -is [string] -and -not [string]::IsNullOrWhiteSpace($address)) {
+                $locationValues.Add($address.Trim())
+                continue
+            }
 
             if ($address -isnot [System.Collections.IDictionary]) {
                 continue
             }
 
-            $parts = [System.Collections.Generic.List[string]]::new()
+            $city = [string]$address['addressLocality']
+            $postal = [string]$address['postalCode']
+            $region = [string]$address['addressRegion']
+            $country = $address['addressCountry']
 
-            foreach ($field in @(
-                'addressLocality',
-                'addressRegion',
-                'postalCode',
-                'addressCountry'
-            )) {
-                $value = $address[$field]
-
-                if ($value -is [System.Collections.IDictionary]) {
-                    if ($value.Contains('name')) {
-                        $value = $value['name']
-                    }
-                    elseif ($value.Contains('value')) {
-                        $value = $value['value']
-                    }
-                    elseif ($value.Contains('@value')) {
-                        $value = $value['@value']
-                    }
-                    else {
-                        $value = $null
-                    }
+            if ($country -is [System.Collections.IDictionary]) {
+                if ($country.Contains('name')) {
+                    $country = [string]$country['name']
                 }
-
-                if ($null -ne $value -and
-                    -not [string]::IsNullOrWhiteSpace([string]$value)) {
-                    $parts.Add([string]$value)
+                elseif ($country.Contains('value')) {
+                    $country = [string]$country['value']
+                }
+                elseif ($country.Contains('@value')) {
+                    $country = [string]$country['@value']
+                }
+                else {
+                    $country = ''
                 }
             }
-
-            if ($parts.Count -gt 0) {
-                return ($parts.ToArray() -join ', ')
+            else {
+                $country = [string]$country
             }
+
+            $location = ''
+            if ($city -and $postal) {
+                $location = "$city ($postal)"
+            }
+            elseif ($city) {
+                $location = $city
+            }
+            elseif ($postal) {
+                $location = $postal
+            }
+
+            $locationParts = [System.Collections.Generic.List[string]]::new()
+            if ($location) {
+                $locationParts.Add($location)
+            }
+            if ($region -and $region -ne $city) {
+                $locationParts.Add($region)
+            }
+
+            $location = $locationParts -join ', '
+            if (-not $location -and $country) {
+                $location = $country
+            }
+
+            if ($location -and $country -and $country -notin @('FR', 'France') -and
+                $location -notmatch [regex]::Escape($country)) {
+                $location = "$location, $country"
+            }
+
+            if ($location) {
+                $locationValues.Add($location)
+            }
+        }
+
+        if ($locationValues.Count -gt 0) {
+            return (@($locationValues | Select-Object -Unique) -join ' / ')
         }
     }
 
@@ -460,6 +492,10 @@ function Get-JatGenericPublicationDate {
         return $parsedDate.ToString('yyyy-MM-dd')
     }
 
+    if ($rawDate -match '^\d{4}-\d{2}-\d{2}') {
+        return $Matches[0]
+    }
+
     return ''
 }
 
@@ -479,6 +515,9 @@ function Get-JatGenericReference {
 
         if ($identifier -is [System.Collections.IDictionary]) {
             $value = [string]$identifier['value']
+            if ([string]::IsNullOrWhiteSpace($value)) {
+                $value = [string]$identifier['name']
+            }
 
             if (-not [string]::IsNullOrWhiteSpace($value)) {
                 return $value.Trim()
