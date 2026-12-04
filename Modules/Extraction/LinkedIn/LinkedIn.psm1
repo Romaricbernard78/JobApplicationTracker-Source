@@ -154,7 +154,15 @@ function Get-JatLinkedInNormalizedUrlKey {
 
         # Keep the exact legacy key semantics during migration: only the
         # language suffixes already recognized by the application are removed.
-        if ($hostName -match '(?i)(^|\.)intervieweb\.it
+        if ($hostName -match '(?i)(^|\.)intervieweb\.it$') {
+            $path = $path -replace '(?i)/(fr|en|it|de|es|nl|pt)$', ''
+        }
+
+        if ([string]::IsNullOrWhiteSpace($path)) {
+            $path = '/'
+        }
+
+        return ($hostName + $path).ToLowerInvariant()
     }
     catch {
         return ''
