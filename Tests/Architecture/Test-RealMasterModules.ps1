@@ -61,6 +61,18 @@ try {
         Copy-Item -LiteralPath (Join-Path $sourceRoot $relativeFile) -Destination (Join-Path $tempRoot $relativeFile) -Force
     }
 
+    $linkedInSourcePath = Join-Path $sourceRoot 'Modules/Extraction/LinkedIn/LinkedIn.psm1'
+    $linkedInCopyPath = Join-Path $tempRoot 'Modules/Extraction/LinkedIn/LinkedIn.psm1'
+    $sourceHash = (Get-FileHash -LiteralPath $linkedInSourcePath -Algorithm SHA256).Hash
+    $copyHash = (Get-FileHash -LiteralPath $linkedInCopyPath -Algorithm SHA256).Hash
+    if ($sourceHash -ne $copyHash) { throw 'The isolated LinkedIn module copy differs from the checked-out source file.' }
+    $parseTokens = $null
+    $parseErrors = $null
+    [System.Management.Automation.Language.Parser]::ParseFile($linkedInCopyPath, [ref]$parseTokens, [ref]$parseErrors) | Out-Null
+    if ($parseErrors.Count -gt 0) {
+        throw ('The copied LinkedIn module failed parsing: ' + (($parseErrors | ForEach-Object { $_.Message }) -join ' | '))
+    }
+
     $registry = @{
         SchemaVersion = 2
         Modules = @(
