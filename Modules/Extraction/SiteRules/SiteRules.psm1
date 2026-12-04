@@ -472,6 +472,7 @@ function Invoke-JatModule {
     if ($source -in @('Sanofi', 'Company website')) {
         $title = Get-JatSiteRuleTitleTag -Html $html
         if ($title -match "^Offre d'emploi pour le poste\s+(.+?)\s+chez\s+(.+?)$") {
+            $ruleIds.Add('Employer.TitleConvention')
             $fields.JobTitle = $matches[1].Trim()
             $fields.Company = $matches[2].Trim()
         }
