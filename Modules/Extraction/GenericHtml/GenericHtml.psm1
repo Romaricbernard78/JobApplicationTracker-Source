@@ -379,18 +379,14 @@ function Get-JatGenericLocation {
             if ($country -is [System.Collections.IDictionary]) {
                 if ($country.Contains('name')) {
                     $country = [string]$country['name']
-                }
-                elseif ($country.Contains('value')) {
+                }elseif ($country.Contains('value')) {
                     $country = [string]$country['value']
-                }
-                elseif ($country.Contains('@value')) {
+                }elseif ($country.Contains('@value')) {
                     $country = [string]$country['@value']
-                }
-                else {
+                }else {
                     $country = ''
                 }
-            }
-            else {
+            }else {
                 $country = [string]$country
             }
 
@@ -746,6 +742,9 @@ function Invoke-JatModule {
 
         $diagnostics.Add(
             'Generic extraction is in migration mode. Legacy fallback remains enabled.'
+        )
+        $diagnostics.Add(
+            'Legacy parity blockers: source-specific extraction rules, public ATS API enrichment, apply/partner URL extraction, and LinkedIn supplemental metadata are still handled by the legacy path.'
         )
 
         # ----------------------------------------------------
