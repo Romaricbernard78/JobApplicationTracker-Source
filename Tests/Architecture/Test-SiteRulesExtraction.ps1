@@ -41,7 +41,7 @@ Assert-JatSiteRule -Name 'Davidson rule normalizes employer and title and clears
     if ($davidson.Status -ne 'Partial' -or -not $davidson.NeedsLegacyFallback) { throw 'Davidson rule must retain migration fallback.' }
     if ($davidson.Data.Fields.Company -ne 'Davidson') { throw "Company: $($davidson.Data.Fields.Company)" }
     if ($davidson.Data.Fields.JobTitle -ne 'Administrateur systèmes') { throw "Title: $($davidson.Data.Fields.JobTitle)" }
-    if ($davidson.Data.ClearFields -notcontains 'Location') { throw 'Location was not marked for clearing.' }
+    if ($davidson.Data.ClearFieldsAfterRules -notcontains 'Location') { throw 'Location was not marked for final clearing.' }
 }
 
 $reel = & $invoke -Context @{
@@ -53,7 +53,7 @@ $reel = & $invoke -Context @{
 Assert-JatSiteRule -Name 'REEL rule removes ATS suffix and internal reference' -Test {
     if ($reel.Data.Fields.Company -ne 'REEL') { throw "Company: $($reel.Data.Fields.Company)" }
     if ($reel.Data.Fields.JobTitle -ne 'Technicien Support N2') { throw "Title: $($reel.Data.Fields.JobTitle)" }
-    if ($reel.Data.ClearFields -notcontains 'Reference') { throw 'Internal ATS reference was not marked for clearing.' }
+    if ($reel.Data.ClearFieldsAfterRules -notcontains 'Reference') { throw 'Internal ATS reference was not marked for final clearing.' }
 }
 
 $bouyguesHtml = @'
