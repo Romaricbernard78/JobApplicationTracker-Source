@@ -129,12 +129,12 @@ Assert-JatPlannerTest -Name "Le plan schema 2 expose les maîtres et non les enf
 }
 
 Assert-JatPlannerTest -Name "Une capture non spécialisée sélectionne GenericHtml en schema 2" -Test {
-    $genericPlan = Get-JatModulePlan -Metadata $genericMetadata -Registry $registry -HasExternalSource $false
-    if ($genericPlan.RequiresLegacyFallback) { throw "GenericHtml fallback was not selected." }
-    if (@($genericPlan.ModuleIds) -notcontains "Master.Extraction") { throw "Master.Extraction missing from generic plan." }
-    if (@($genericPlan.SelectedChildIds) -notcontains "Extraction.GenericHtml") { throw "Extraction.GenericHtml missing from generic plan." }
-    if (@($genericPlan.SelectedChildIds) -notcontains "Extraction.SiteRules") { throw "Extraction.SiteRules missing from generic plan." }
-    if (@($genericPlan.ModuleIds) -contains "Extraction.GenericHtml" -or @($genericPlan.ModuleIds) -contains "Extraction.SiteRules") { throw "An extraction child was exposed directly to Engine." }
+    $script:GenericPlan = Get-JatModulePlan -Metadata $genericMetadata -Registry $registry -HasExternalSource $false
+    if ($script:GenericPlan.RequiresLegacyFallback) { throw "GenericHtml fallback was not selected." }
+    if (@($script:GenericPlan.ModuleIds) -notcontains "Master.Extraction") { throw "Master.Extraction missing from generic plan." }
+    if (@($script:GenericPlan.SelectedChildIds) -notcontains "Extraction.GenericHtml") { throw "Extraction.GenericHtml missing from generic plan." }
+    if (@($script:GenericPlan.SelectedChildIds) -notcontains "Extraction.SiteRules") { throw "Extraction.SiteRules missing from generic plan." }
+    if (@($script:GenericPlan.ModuleIds) -contains "Extraction.GenericHtml" -or @($script:GenericPlan.ModuleIds) -contains "Extraction.SiteRules") { throw "An extraction child was exposed directly to Engine." }
 }
 
 Assert-JatPlannerTest -Name "Les dépendances entre maîtres priment sur les priorités" -Test {
@@ -154,7 +154,7 @@ Assert-JatPlannerTest -Name "Le plan conserve la liste des enfants sélectionné
 }
 
 Assert-JatPlannerTest -Name "SiteRules executes after GenericHtml" -Test {
-    $genericIndex = [array]::IndexOf(@($genericPlan.MasterChildMap["Master.Extraction"]), "Extraction.GenericHtml")
+    $genericIndex = [array]::IndexOf(@($script:GenericPlan.MasterChildMap["Master.Extraction"]), "Extraction.GenericHtml")
     $siteRulesIndex = [array]::IndexOf(@($genericPlan.MasterChildMap["Master.Extraction"]), "Extraction.SiteRules")
     if ($genericIndex -lt 0 -or $siteRulesIndex -lt 0 -or $genericIndex -ge $siteRulesIndex) {
         throw "Extraction.GenericHtml must execute before Extraction.SiteRules."
