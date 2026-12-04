@@ -652,6 +652,62 @@ try {
         }
     }
 
+    Assert-JatImportWorkflow 'Public ATS API enrichment is forwarded through the validated analysis context' {
+        $originalRecord = [PSCustomObject]@{ Company = ''; JobTitle = 'API Job'; Source = 'jenesuispasuncv' }
+        $analysisResult = [PSCustomObject]@{
+            Success = $true
+            RequiresLegacyFallback = $false
+            Error = $null
+            Diagnostics = @()
+            Results = @()
+        }
+        $captureState = [PSCustomObject]@{ Parameters = $null; ApiUrl = ''; ApiSource = '' }
+        $operations = @{
+            InvokeEngineAnalysis = {
+                param($Parameters)
+                $captureState.Parameters = $Parameters
+                $analysisResult
+            }.GetNewClosure()
+            GetAnalysisModuleResult = { param($AnalysisResult, $ModuleId) $null }
+            GetPublicApiEnrichment = {
+                param($SourceUrl, $Source)
+                $captureState.ApiUrl = $SourceUrl
+                $captureState.ApiSource = $Source
+                if ($Source -ne 'jenesuispasuncv') { return $null }
+                [PSCustomObject]@{
+                    Company = 'API Employer'
+                    JobTitle = 'API Job'
+                    Location = 'Lyon (69000)'
+                    Reference = 'API-123'
+                    PublishedDate = '2026-11-15'
+                    Source = 'jenesuispasuncv'
+                }
+            }.GetNewClosure()
+            InvokeRecordMerge = {
+                param($Record, $AnalysisResult)
+                [PSCustomObject]@{
+                    Record = $Record
+                    Applied = $true
+                    UpdatedFields = @()
+                    IgnoredFields = @()
+                    Diagnostics = @()
+                }
+            }
+        }
+
+        $apiUrl = 'https://jenesuispasuncv.fr/recruitment/12345678-1234-1234-1234-123456789abc'
+        $result = Invoke-JatImportAnalysis -Html '<html>primary</html>' -SourceUrl $apiUrl -ProjectRoot $sourceRoot -Record $originalRecord -Operations $operations
+        $apiContext = $captureState.Parameters.AdditionalContext.JenesuispasuncvApiData
+        if ($captureState.ApiUrl -ne $apiUrl -or
+            $captureState.ApiSource -ne 'jenesuispasuncv' -or
+            $captureState.Parameters.AdditionalContext.Source -ne 'jenesuispasuncv' -or
+            $apiContext.Company -ne 'API Employer' -or
+            $apiContext.Reference -ne 'API-123' -or
+            $null -eq $result.AnalysisResult) {
+            throw 'Public API enrichment was not forwarded through AdditionalContext.'
+        }
+    }
+
     Assert-JatImportWorkflow 'Legacy fallback keeps the original record and skips modular merge' {
         $originalRecord = [PSCustomObject]@{ Company = 'Legacy company'; JobTitle = 'Systems Administrator' }
         $analysisResult = [PSCustomObject]@{
