@@ -638,15 +638,10 @@ function Get-JatLinkedInJsonLdFields {
                                 $country = $address['addressCountry']
 
                                 if ($country -is [System.Collections.IDictionary]) {
-                                    if ($country.Contains('name')) {
-                                        $country = [string]$country['name']
-                                    }elseif ($country.Contains('value')) {
-                                        $country = [string]$country['value']
-                                    }elseif ($country.Contains('@value')) {
-                                        $country = [string]$country['@value']
-                                    }else {
-                                        $country = ''
-                                    }
+                                    $countryName = [string]$country['name']
+                                    if (-not $countryName) { $countryName = [string]$country['value'] }
+                                    if (-not $countryName) { $countryName = [string]$country['@value'] }
+                                    $country = $countryName
                                 }else {
                                     $country = [string]$country
                                 }
