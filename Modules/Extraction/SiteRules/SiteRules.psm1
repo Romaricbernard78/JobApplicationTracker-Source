@@ -64,6 +64,30 @@ function Get-JatSiteRuleDataCyText {
     return Get-JatSiteRuleText -Value $match.Groups['value'].Value
 }
 
+function Get-JatSiteRuleDataTagText {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Html,
+        [Parameter(Mandatory)][string]$Name
+    )
+
+    $escapedName = [regex]::Escape($Name)
+    $pattern = '(?is)<(?<tag>[a-z][a-z0-9:-]*)\b(?=[^>]*\bdata-tag\s*=\s*["'']' + $escapedName + '["''])[^>]*>(?<value>.*?)</\k<tag>\s*>'
+    $match = [regex]::Match($Html, $pattern)
+    if (-not $match.Success) { return '' }
+    return Get-JatSiteRuleText -Value $match.Groups['value'].Value
+}
+
+function Get-JatSiteRulePlainText {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Html)
+
+    $text = [regex]::Replace($Html, '(?is)<(script|style)\b.*?</\1>', ' ')
+    $text = [regex]::Replace($text, '(?is)<[^>]+>', ' ')
+    $text = [System.Net.WebUtility]::HtmlDecode($text)
+    return [regex]::Replace($text, '\s+', ' ').Trim()
+}
+
 function Get-JatSiteRuleCaptureDate {
     [CmdletBinding()]
     param(
@@ -351,6 +375,101 @@ function Invoke-JatModule {
             if ($locationMatch.Success) {
                 $fields.Location = Get-JatSiteRuleText -Value $locationMatch.Groups['value'].Value
             }
+        }
+    }
+
+    # Agrial - CSOD data-tag fields and recruiting-entity normalization.
+    if ($source -eq 'Agrial') {
+        $ruleIds.Add('Agrial.CSOD')
+
+        $agrialTitle = Get-JatSiteRuleDataTagText -Html $html -Name 'ReqTitle'
+        if ($agrialTitle) { $fields.JobTitle = $agrialTitle }
+
+        $agrialLocation = Get-JatSiteRuleDataTagText -Html $html -Name 'displayLocationMessage'
+        if ($agrialLocation -match '^(?<city>.+?),\s*(?<department>\d{2,3})(?:,|$)') {
+            $culture = [System.Globalization.CultureInfo]::GetCultureInfo('fr-FR')
+            $city = $culture.TextInfo.ToTitleCase($matches.city.Trim().ToLower($culture))
+            $fields.Location = "$city ($($matches.department))"
+        }elseif ($agrialLocation) {
+            $fields.Location = $agrialLocation
+        }
+
+        $agrialReference = Get-JatSiteRuleDataTagText -Html $html -Name 'ReqId'
+        if ($agrialReference) { $fields.Reference = $agrialReference }
+
+        $postingDate = ''
+        $postingDateTag = [regex]::Match(
+            $html,
+            '(?is)<(?<tag>[a-z][a-z0-9:-]*)\b(?=[^>]*\bdata-tag\s*=\s*["'']postingDates["''])[^>]*>'
+        )
+        if ($postingDateTag.Success) {
+            $ariaLabel = [regex]::Match(
+                $postingDateTag.Value,
+                '(?is)\baria-label\s*=\s*["''](?<value>[^"'']*)["'']'
+            )
+            if ($ariaLabel.Success) {
+                $postingDate = [System.Net.WebUtility]::HtmlDecode($ariaLabel.Groups['value'].Value)
+            }
+        }
+        if (-not $postingDate) {
+            $postingDate = Get-JatSiteRuleDataTagText -Html $html -Name 'postingDates'
+        }
+
+        $dateMatch = [regex]::Match(
+            $postingDate,
+            '(?i)(?<date>\d{1,2}/\d{1,2}/\d{4}|\d{1,2}\s+[\p{L}.]+\s+\d{4})'
+        )
+        if ($dateMatch.Success) {
+            $dateText = $dateMatch.Groups['date'].Value.Trim()
+            $parsedDate = [datetime]::MinValue
+            $cultures = @(
+                [System.Globalization.CultureInfo]::GetCultureInfo('fr-FR'),
+                [System.Globalization.CultureInfo]::GetCultureInfo('en-US'),
+                [System.Globalization.CultureInfo]::InvariantCulture
+            )
+            foreach ($culture in $cultures) {
+                if ([datetime]::TryParse($dateText, $culture, [System.Globalization.DateTimeStyles]::None, [ref]$parsedDate)) {
+                    break
+                }
+            }
+            if ($parsedDate -ne [datetime]::MinValue) {
+                $fields.PublishedDate = $parsedDate.ToString('yyyy-MM-dd')
+            }
+        }
+
+        $plainAd = Get-JatSiteRulePlainText -Html $html
+        if ($plainAd -match '(?i)La Maison des Charcutiers' -and $plainAd -match '(?i)Entité\s*:\s*LMDC') {
+            $fields.Company = 'La Maison des Charcutiers (LMDC)'
+        }
+    }
+
+    # Welljob - visible title, location icon and explicit reference.
+    if ($source -eq 'Welljob') {
+        $ruleIds.Add('Welljob.VisibleFields')
+
+        $titleTag = [regex]::Match($html, '(?is)<title\b[^>]*>(?<value>.*?)</title>')
+        if ($titleTag.Success) {
+            $title = Get-JatSiteRuleText -Value $titleTag.Groups['value'].Value
+            if ($title) { $fields.JobTitle = $title }
+        }
+
+        $locationIcon = [regex]::Match(
+            $html,
+            '(?is)fa-map-marker-alt[^>]*></i>\s*(?<value>[^<]+)'
+        )
+        if ($locationIcon.Success -and $locationIcon.Groups['value'].Value -match '(?<postal>\d{5})\s*,\s*(?<city>[^,]+)') {
+            $culture = [System.Globalization.CultureInfo]::GetCultureInfo('fr-FR')
+            $city = $culture.TextInfo.ToTitleCase($matches.city.Trim().ToLower($culture))
+            $city = $city -replace '(?i)^St\s+', 'Saint-'
+            $fields.Location = "$city ($($matches.postal))"
+        }
+
+        $referenceMatch = [regex]::Match(
+            $html,
+            '(?is)Référence\s+de\s+l''annonce\s*:\s*<b[^>]*>(?<value>[^<]+)</b>'
+        )
+        if ($referenceMatch.Success) {
+            $fields.Reference = $referenceMatch.Groups['value'].Value.Trim()
         }
     }
 
