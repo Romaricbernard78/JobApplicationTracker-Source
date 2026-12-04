@@ -71,6 +71,10 @@ jobs:
         shell: pwsh
         run: ./Tests/Architecture/Test-GenericHtmlExtractionParity.ps1
 
+      - name: Test site-specific extraction rules
+        shell: pwsh
+        run: ./Tests/Architecture/Test-SiteRulesExtraction.ps1
+
       - name: Test Engine-managed services
         shell: pwsh
         run: ./Tests/Architecture/Test-EngineServices.ps1
