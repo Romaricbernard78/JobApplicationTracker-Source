@@ -1,0 +1,105 @@
+# Extraction migration and legacy parity
+
+## Current execution model
+
+The schema 2 extraction pipeline is split into three children under `Master.Extraction`:
+
+1. **LinkedIn capture**: the planner selects `Extraction.LinkedIn`. The specialized LinkedIn child remains isolated from generic employer-page parsing.
+2. **Other HTML captures**: the planner selects `Extraction.GenericHtml`, followed by `Extraction.SiteRules`.
+3. **Site-specific overrides**: `Extraction.SiteRules` depends on `Extraction.GenericHtml`. It receives the generic result and returns only explicit field overrides and fields to clear. The master applies those changes after generic extraction.
+
+The Engine still sees only master-module results. Child modules are invoked through the master's controlled dispatcher.
+
+## Migration safety
+
+Legacy fallback is intentionally still enabled.
+
+- `Extraction.GenericHtml` returns `NeedsLegacyFallback = true`.
+- A matched `Extraction.SiteRules` rule also returns `NeedsLegacyFallback = true`.
+- An unmatched site-rules child returns `Skipped` without independently requesting fallback.
+- A failed site-rules child leaves the generic result intact and forces legacy fallback.
+- `Master.Extraction` merges only explicit site-rule fields; it does not persist extraction output itself.
+- The legacy extractor must not be removed until field parity is demonstrated on representative archived captures and the Engine can safely persist without fallback.
+
+LinkedIn-to-employer association remains a separate workflow. External content matches still require manual confirmation; extraction evidence does not authorize automatic attachment.
+
+## Migrated coverage
+
+### LinkedIn child
+
+The child now covers the following legacy behaviors:
+
+- JSON-LD `JobPosting` parsing, including nested `@graph` and schema type URLs.
+- JSON-LD title and employer precedence over visible fallback text.
+- Multiple JSON-LD locations, string addresses, country objects and legacy French-country formatting.
+- Publication-date parsing with an ISO date-prefix fallback.
+- LinkedIn header location and relative publication-date handling based on capture time.
+- Republished listing detection and clearing of the original publication date.
+- Apply evidence only from the actual LinkedIn Apply button, including `/safety/go` destination decoding.
+- Rejection of unrelated external links and ambiguous multiple Apply destinations.
+- LinkedIn listing ID remains separate from the employer's job reference.
+
+Primary tests:
+
+- `Tests/Architecture/Test-LinkedInExtractionParity.ps1`
+- `Tests/Test-LinkedInModule.ps1`
+- `Tests/Architecture/Test-RealMasterModules.ps1`
+
+### Generic HTML child
+
+The generic child now covers:
+
+- JSON-LD `JobPosting` data and common metadata fallbacks.
+- Open Graph title, site name, description and URL.
+- `geo.placename` location and `job:identifier` reference metadata.
+- Publication metadata and datePosted fallback.
+- Canonical URL resolution.
+- Generic Apply link extraction and relative URL resolution, rejecting non-web schemes.
+- The legacy mojibake repair table for extracted text.
+
+Primary tests:
+
+- `Tests/Architecture/Test-ExtractionChildren.ps1`
+- `Tests/Test-GenericHtmlModule.ps1`
+- `Tests/Architecture/Test-GenericHtmlExtractionParity.ps1`
+
+### Site-specific child
+
+Migrated source rules:
+
+| Rule | Migrated behavior |
+| --- | --- |
+| Gestmax / Département de Saône-et-Loire | Employer, title, reference and location |
+| Davidson | Employer and title normalization; clears unconfirmed location |
+| REEL / Intervieweb | Resolves the recruiting company as REEL, normalizes title and clears the internal ATS reference |
+| Bouygues Telecom / SuccessFactors | Employer, location and publication date |
+| France Travail | `data-cy` fields, title/reference fallbacks and relative publication date |
+| Indeed | Title parsing and structured company/location panel |
+| Michael Page | Avoids treating the publisher as the hiring employer; extracts JN reference |
+| Hellowork | Clears internal ATS identifiers from the employer reference only |
+
+Primary tests:
+
+- `Tests/Architecture/Test-SiteRulesExtraction.ps1`
+- `Tests/Architecture/Test-RealMasterModules.ps1`
+
+## Remaining legacy-only work
+
+The following behaviors still require migration or parity evidence:
+
+- Agrial, Cadremploi, Apec, Meteojob, LesJeudis and Welljob source-specific parsing.
+- Hellowork title, location and BreadcrumbList extraction.
+- The generic `Offre d'emploi pour le poste ... chez ...` rule used by some employer pages.
+- Database-driven `SiteExtractionRules` lookup and execution. The child currently has no direct database dependency; rules need to be supplied through a validated context/service contract.
+- Public ATS API enrichment for sites such as `jenesuispasuncv.fr`.
+- Full comparison against archived real-world captures, including malformed HTML and source-specific changes.
+
+The generic diagnostic string lists these remaining blockers. Do not interpret the migrated fixture tests as proof that all sources are at parity.
+
+## Next migration sequence
+
+1. Add archived fixtures for each remaining source rule before moving its implementation.
+2. Migrate deterministic HTML-only rules into `Extraction.SiteRules`, keeping their source-specific logic out of `GenericHtml`.
+3. Design a validated Engine context/service contract for database-driven site rules and external API enrichment.
+4. Compare child output against the legacy result field-by-field on archived captures.
+5. Keep fallback active until all required fields and safety behaviors are covered by tests.
