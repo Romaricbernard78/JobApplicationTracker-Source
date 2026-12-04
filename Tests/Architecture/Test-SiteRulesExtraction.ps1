@@ -301,6 +301,37 @@ Assert-JatSiteRule -Name 'Unavailable public API response leaves generic HTML fi
     if ($emptyJenesuisApi.Status -ne 'Skipped' -or $emptyJenesuisApi.Data) { throw 'An empty API response should not create a site-rule override.' }
 }
 
+$publicApiData = [PSCustomObject]@{
+    Company = 'API Employer'
+    JobTitle = 'API Job Title'
+    Location = 'Lyon (69000)'
+    Reference = 'API-2026-123'
+    PublishedDate = '2026-11-15'
+    Source = 'jenesuispasuncv'
+}
+$publicApiResult = & $invoke -Context @{
+    Html = '<html><body><h1>HTML Job Title</h1></body></html>'
+    SourceUrl = 'https://jenesuispasuncv.fr/recruitment/12345678-1234-1234-1234-123456789abc'
+    Source = 'jenesuispasuncv'
+    GenericData = @{
+        Company = 'HTML Employer'
+        JobTitle = 'HTML Job Title'
+        Location = 'Paris'
+        Reference = 'HTML-REF'
+        PublishedDate = '2026-11-14'
+    }
+    JenesuispasuncvApiData = $publicApiData
+}
+Assert-JatSiteRule -Name 'Host-provided public API data overrides HTML fields for its source' -Test {
+    if ($publicApiResult.Data.Fields.Company -ne 'API Employer') { throw "Company: $($publicApiResult.Data.Fields.Company)" }
+    if ($publicApiResult.Data.Fields.JobTitle -ne 'API Job Title') { throw "Title: $($publicApiResult.Data.Fields.JobTitle)" }
+    if ($publicApiResult.Data.Fields.Location -ne 'Lyon (69000)') { throw "Location: $($publicApiResult.Data.Fields.Location)" }
+    if ($publicApiResult.Data.Fields.Reference -ne 'API-2026-123') { throw "Reference: $($publicApiResult.Data.Fields.Reference)" }
+    if ($publicApiResult.Data.Fields.PublishedDate -ne '2026-11-15') { throw "PublishedDate: $($publicApiResult.Data.Fields.PublishedDate)" }
+    if ($publicApiResult.Data.Fields.Source -ne 'jenesuispasuncv') { throw "Source: $($publicApiResult.Data.Fields.Source)" }
+    if ($publicApiResult.Data.RuleIds -notcontains 'jenesuispasuncv.PublicApi') { throw 'Public API enrichment was not reported.' }
+}
+
 $databaseRule = [PSCustomObject]@{
     Domain = 'example.test'
     FieldName = 'Company'
