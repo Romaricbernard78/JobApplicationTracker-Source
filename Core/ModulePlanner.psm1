@@ -153,6 +153,10 @@ function Get-JatModulePlan {
         Add-JatSelectedModule `
             -ModuleId 'Extraction.GenericHtml' `
             -Reason 'Generic HTML extraction selected as the schema 2 fallback.'
+
+        Add-JatSelectedModule `
+            -ModuleId 'Extraction.SiteRules' `
+            -Reason 'Site-specific extraction rules are evaluated after generic extraction.'
     }
 
     # Schema 1 keeps its historical module selection behavior.
