@@ -90,8 +90,7 @@ function Invoke-JatModule {
                         foreach ($key in $extractedData.Keys) {
                             $mergedData[[string]$key] = $extractedData[$key]
                         }
-                    }
-                    elseif ($null -ne $extractedData) {
+                    }elseif ($null -ne $extractedData) {
                         foreach ($property in $extractedData.PSObject.Properties) {
                             $mergedData[[string]$property.Name] = $property.Value
                         }
