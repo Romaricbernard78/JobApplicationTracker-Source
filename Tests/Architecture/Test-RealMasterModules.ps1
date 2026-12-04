@@ -434,6 +434,9 @@ try {
         $result = @($gestmaxAnalysis.Results | Where-Object { $_.ModuleId -eq 'Master.Extraction' })[0]
         if ($null -eq $result) { throw 'Master.Extraction result was not returned.' }
         if ($result.Data.ExtractionModuleId -ne 'Extraction.GenericHtml') { throw 'GenericHtml was not the primary extraction child.' }
+        if ($null -eq $result.Data.SiteRules) {
+            throw ('SiteRules child did not return data. Master diagnostics: ' + (@($result.Diagnostics) -join ' | '))
+        }
         if ($result.Data.SiteRules.RuleIds -notcontains 'Gestmax.SaoneEtLoire') { throw 'Gestmax site rule was not applied.' }
         if ($result.Data.Company -ne 'Département de Saône-et-Loire') { throw "Unexpected company: $($result.Data.Company)" }
         if ($result.Data.JobTitle -ne 'Technicien support informatique') { throw "Unexpected title: $($result.Data.JobTitle)" }
