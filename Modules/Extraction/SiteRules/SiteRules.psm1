@@ -470,6 +470,7 @@ function Invoke-JatModule {
     # Hellowork - parse the title with the final BreadcrumbList item when available.
     if ($source -eq 'Hellowork') {
         $ruleIds.Add('Hellowork.TitleLocation')
+        $clearFields.Add('Reference')
         $title = Get-JatSiteRuleTitleTag -Html $html
         $breadcrumbJob = Get-JatSiteRuleBreadcrumbJob -Html $html
         $titleParts = [regex]::Match(
