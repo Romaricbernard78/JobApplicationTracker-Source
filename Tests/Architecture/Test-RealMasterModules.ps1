@@ -152,7 +152,7 @@ try {
 <meta name="jat-captured-at" content="2026-11-16T10:00:00+01:00">
 </head>
 <body>
-<a href="https://inrecruitingfr.intervieweb.it/reel/jobs/44574408/fr">Postuler</a>
+<a href="https://www.linkedin.com/safety/go?url=https%3A%2F%2Finrecruitingfr.intervieweb.it%2Freel%2Fjobs%2F44574408%2Ffr&amp;trk=public_jobs_apply-link-offsite">Postuler</a>
 </body>
 </html>
 '@
@@ -230,7 +230,10 @@ try {
     }
 
     $contactRhUrl = 'https://bouygues-telecom.contactrh.com/jobs/12/44574408/fr_FR'
-    $contactRhHtml = $linkedinHtml.Replace('https://inrecruitingfr.intervieweb.it/reel/jobs/44574408/fr', $contactRhUrl)
+    $contactRhHtml = $linkedinHtml.Replace(
+        'https%3A%2F%2Finrecruitingfr.intervieweb.it%2Freel%2Fjobs%2F44574408%2Ffr',
+        [uri]::EscapeDataString($contactRhUrl)
+    )
     $contactRhContext = @{
         Html = $contactRhHtml
         SourcePath = 'Annonces_test/linkedin/bouygues-linkedin.htm'
