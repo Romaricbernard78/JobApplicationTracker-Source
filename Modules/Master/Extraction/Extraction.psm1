@@ -111,6 +111,13 @@ function Invoke-JatModule {
                         }
                     }
 
+                    foreach ($fieldName in @($siteRulesData.ClearFieldsAfterRules)) {
+                        $fieldKey = [string]$fieldName
+                        if (-not [string]::IsNullOrWhiteSpace($fieldKey)) {
+                            $mergedData[$fieldKey] = ''
+                        }
+                    }
+
                     $extractedData = $mergedData
                 }
             }elseif ($siteRulesStatus -in @('Failed', 'Rejected')) {
