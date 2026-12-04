@@ -150,19 +150,39 @@ function Get-JatLinkedInNormalizedUrlKey {
             $hostName = $hostName.Substring(4)
         }
 
-        $path = [uri]::UnescapeDataString($uri.AbsolutePath).TrimEnd('/')
+        # Preserve non-default ports.
+        if (-not $uri.IsDefaultPort) {
+            $hostName = "$hostName`:$($uri.Port)"
+        }
 
-        # Keep the exact legacy key semantics during migration: only the
-        # language suffixes already recognized by the application are removed.
-        if ($hostName -match '(?i)(^|\.)intervieweb\.it$') {
-            $path = $path -replace '(?i)/(fr|en|it|de|es|nl|pt)$', ''
+        $path = [uri]::UnescapeDataString($uri.AbsolutePath)
+
+        $path = [regex]::Replace(
+            $path,
+            '/+',
+            '/'
+        )
+
+        $path = $path.TrimEnd('/')
+
+        # Intervieweb language variants identify the same job page.
+        if (
+            $uri.IdnHost -match '(?i)(^|\.)intervieweb\.it$'
+        ) {
+            $path = [regex]::Replace(
+                $path,
+                '(?i)/(fr|en|de|it|es|nl|pt|pl|ro|hu|cs|sk|sv|da|fi)$',
+                ''
+            )
+
+            $path = $path.TrimEnd('/')
         }
 
         if ([string]::IsNullOrWhiteSpace($path)) {
             $path = '/'
         }
 
-        return ($hostName + $path).ToLowerInvariant()
+        return "$hostName$path"
     }
     catch {
         return ''
@@ -170,6 +190,7 @@ function Get-JatLinkedInNormalizedUrlKey {
 }
 
 function Get-JatLinkedInExternalEvidence {
+    [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [string]$Html,
@@ -184,115 +205,101 @@ function Get-JatLinkedInExternalEvidence {
         LinkedInUrl = $LinkedInUrl
     }
 
-    $hrefMatches = [regex]::Matches(
+    # Match the legacy extractor: only the actual LinkedIn Apply button is
+    # evidence. An unrelated external link must never become an ATS target.
+    $anchorMatches = [regex]::Matches(
         $Html,
-        '(?is)\bhref\s*=\s*["''](?<href>[^"'']+)["'']'
+        '(?is)<a\b[^>]*>.*?</a>'
     )
 
-    foreach ($hrefMatch in $hrefMatches) {
+    $applyDestinations = @{}
+
+    foreach ($anchorMatch in $anchorMatches) {
+        $anchorHtml = $anchorMatch.Value
+        $linkText = [regex]::Replace($anchorHtml, '<[^>]+>', ' ')
+        $linkText = [System.Net.WebUtility]::HtmlDecode($linkText).Trim()
+
+        $ariaMatch = [regex]::Match(
+            $anchorHtml,
+            '(?is)\baria-label\s*=\s*["''](?<value>[^"'']*)["'']'
+        )
+        $ariaLabel = ''
+        if ($ariaMatch.Success) {
+            $ariaLabel = [System.Net.WebUtility]::HtmlDecode(
+                $ariaMatch.Groups['value'].Value
+            ).Trim()
+        }
+
+        $isApplyButton = (
+            $linkText -eq 'Postuler' -or
+            $ariaLabel -match '(?i)^Postuler sur\b'
+        )
+        if (-not $isApplyButton) { continue }
+
+        $hrefMatch = [regex]::Match(
+            $anchorHtml,
+            '(?is)\bhref\s*=\s*["''](?<href>[^"'']+)["'']'
+        )
+        if (-not $hrefMatch.Success) { continue }
 
         $href = [System.Net.WebUtility]::HtmlDecode(
             $hrefMatch.Groups['href'].Value
         ).Trim()
-
-        if (-not $href) {
-            continue
-        }
-
-        $candidateUrl = $href
+        if (-not $href) { continue }
 
         try {
             $outerUri = [uri]$href
+            if ($outerUri.Scheme -notin @('http', 'https')) { continue }
+            if ($outerUri.Host -notmatch '(?i)(^|\.)linkedin\.com$') { continue }
+            if ($outerUri.AbsolutePath -notmatch '(?i)^/safety/go/?$') { continue }
 
-            if ($outerUri.Host -match '(?i)(^|\.)linkedin\.com$') {
+            # Decode only the destination parameter, not the complete wrapper.
+            $destinationMatch = [regex]::Match(
+                $href,
+                '(?i)(?:\?|&)url=(?<destination>[^&]*)'
+            )
+            if (
+                -not $destinationMatch.Success -or
+                [string]::IsNullOrWhiteSpace($destinationMatch.Groups['destination'].Value)
+            ) { continue }
 
-                if ($outerUri.AbsolutePath -notmatch '(?i)^/safety/go/?$') {
-                    continue
-                }
-
-                # Extract the encoded destination before decoding it.
-                $destinationMatch = [regex]::Match(
-                    $href,
-                    '(?i)(?:\?|&)url=(?<destination>[^&]*)'
-                )
-
-                if (
-                    -not $destinationMatch.Success -or
-                    -not $destinationMatch.Groups['destination'].Value
-                ) {
-                    continue
-                }
-
-                $candidateUrl = [uri]::UnescapeDataString(
-                    $destinationMatch.Groups['destination'].Value
-                )
-            }
-
+            $candidateUrl = [uri]::UnescapeDataString(
+                $destinationMatch.Groups['destination'].Value
+            )
             $uri = [uri]$candidateUrl
+            if ($uri.Scheme -notin @('http', 'https')) { continue }
+            if ($uri.Host -match '(?i)(^|\.)linkedin\.com$') { continue }
 
-            if ($uri.Scheme -notin @('http', 'https')) {
-                continue
+            # Reject static resources, session/form tokens and application forms.
+            if ($uri.Host -match '(?i)(^|\.)(licdn\.com|licdn\.net|linkedinusercontent\.com|akamaihd\.net)$') { continue }
+            if ($uri.Host -match '(?i)^(static|media|image|images|px)\.') { continue }
+            if ($uri.AbsolutePath -match '(?i)\.(css|js|png|jpe?g|gif|svg|webp|woff2?|ttf|ico)(?:$|\?)') { continue }
+            if ($uri.Query -match '(?i)(CSRFToken|CSRFHash|session|token)=') { continue }
+            if ($uri.AbsolutePath -match '(?i)(candidateuser|applyform|application-form|/apply(?:/|$)|/login|/register)') { continue }
+
+            $stableUrl = $uri.GetLeftPart([System.UriPartial]::Authority) + $uri.AbsolutePath.TrimEnd('/')
+            if ($stableUrl -notmatch '^https?://[^/]+/.+') {
+                $stableUrl = $uri.GetLeftPart([System.UriPartial]::Authority) + '/'
             }
 
-            if ($uri.Host -match '(?i)(^|\.)linkedin\.com$') {
-                continue
-            }
-
-            # Reject static resources and CDN assets.
-            if ($uri.Host -match '(?i)(^|\.)(licdn\.com|licdn\.net|linkedinusercontent\.com|akamaihd\.net)$') {
-                continue
-            }
-
-            if ($uri.Host -match '(?i)^(static|media|image|images|px)\.') {
-                continue
-            }
-
-            if ($uri.AbsolutePath -match '(?i)\.(css|js|png|jpe?g|gif|svg|webp|woff2?|ttf|ico)$') {
-                continue
-            }
-
-            # Reject URLs containing session or form tokens.
-            if ($uri.Query -match '(?i)(CSRFToken|CSRFHash|session|token)=') {
-                continue
-            }
-
-            if ($uri.AbsolutePath -match '(?i)(candidateuser|applyform|application-form|/apply(?:/|$)|/login|/register)') {
-                continue
-            }
-
-            $path = $uri.AbsolutePath.TrimEnd('/')
-
-            if (-not $path) {
-                $path = '/'
-            }
-
-            $stableUrl = $uri.GetLeftPart(
-                [System.UriPartial]::Authority
-            ) + $path
-
-            # Preserve Intervieweb language variants in the URL.
-            if ($uri.Host -match '(?i)intervieweb\.it') {
-
-                $queryWithoutPrefix = $uri.Query.TrimStart('?')
-
-				$languageMatch = [regex]::Match(
-					$queryWithoutPrefix,
-					'(?i)(?:^|&)l=(?<language>[A-Za-z-]+)'
-				)
-
+            # Preserve Intervieweb's language query in the navigable URL.
+            if ($uri.Host -match '(?i)(^|\.)intervieweb\.it$') {
+                $languageMatch = [regex]::Match(
+                    $uri.Query,
+                    '(?i)(?:\?|&)l=(?<language>[A-Za-z-]+)'
+                )
                 if ($languageMatch.Success) {
                     $stableUrl += '?l=' + $languageMatch.Groups['language'].Value
                 }
             }
 
             $key = Get-JatLinkedInNormalizedUrlKey -Url $stableUrl
-
-            if ($key) {
-                $result.PartnerUrl = $stableUrl
-                $result.PartnerUrlKey = $key
-                $result.PartnerHost = $uri.Host.ToLowerInvariant()
-
-                return [PSCustomObject]$result
+            if ($key -and -not $applyDestinations.ContainsKey($key)) {
+                $applyDestinations[$key] = [PSCustomObject]@{
+                    PartnerUrl = $stableUrl
+                    PartnerUrlKey = $key
+                    PartnerHost = $uri.Host.ToLowerInvariant()
+                }
             }
         }
         catch {
@@ -300,9 +307,18 @@ function Get-JatLinkedInExternalEvidence {
         }
     }
 
+    # Ambiguous Apply buttons are not reliable association evidence.
+    if ($applyDestinations.Count -ne 1) {
+        return [PSCustomObject]$result
+    }
+
+    $destination = @($applyDestinations.Values)[0]
+    $result.PartnerUrl = $destination.PartnerUrl
+    $result.PartnerUrlKey = $destination.PartnerUrlKey
+    $result.PartnerHost = $destination.PartnerHost
+
     return [PSCustomObject]$result
 }
-
 
 function Get-JatLinkedInCanonicalUrl {
     [CmdletBinding()]
@@ -410,6 +426,7 @@ function Get-JatLinkedInRelativePublicationDate {
     )
 
     $result = [ordered]@{
+        Location = ''
         PublishedDate = ''
         Republished = $false
     }
@@ -422,6 +439,10 @@ function Get-JatLinkedInRelativePublicationDate {
     if (-not $match.Success) {
         return [PSCustomObject]$result
     }
+
+    $result.Location = [System.Net.WebUtility]::HtmlDecode(
+        $match.Groups['location'].Value
+    ).Trim()
 
     $dateText = [System.Net.WebUtility]::HtmlDecode(
         $match.Groups['date'].Value
@@ -591,74 +612,64 @@ function Get-JatLinkedInJsonLdFields {
                                 ).ToString('yyyy-MM-dd')
                             }
                             catch {
-                                # Invalid JSON-LD dates are ignored.
+                                # Preserve a valid ISO date prefix, matching the legacy extractor.
+                                if ([string]$node['datePosted'] -match '^\d{4}-\d{2}-\d{2}') {
+                                    $result.PublishedDate = $matches[0]
+                                }
                             }
                         }
 
                         if (-not $result.Location -and $node['jobLocation']) {
+                            $locationValues = [System.Collections.Generic.List[string]]::new()
 
                             foreach ($place in @($node['jobLocation'])) {
-
-                                if ($place -isnot [System.Collections.IDictionary]) {
-                                    continue
-                                }
+                                if ($place -isnot [System.Collections.IDictionary]) { continue }
 
                                 $address = $place['address']
-
-                                if ($address -isnot [System.Collections.IDictionary]) {
+                                if ($address -is [string] -and -not [string]::IsNullOrWhiteSpace($address)) {
+                                    $locationValues.Add($address.Trim())
                                     continue
                                 }
+                                if ($address -isnot [System.Collections.IDictionary]) { continue }
 
                                 $city = [string]$address['addressLocality']
                                 $region = [string]$address['addressRegion']
                                 $postal = [string]$address['postalCode']
+                                $country = $address['addressCountry']
 
-                                $country = ''
-
-                                if ($address['addressCountry']) {
-                                    $countryValue = $address['addressCountry']
-
-                                    if ($countryValue -is [System.Collections.IDictionary]) {
-                                        $country = [string]$countryValue['name']
-                                    }
-                                    elseif ($countryValue -is [string]) {
-                                        $country = $countryValue
-                                    }
+                                if ($country -is [System.Collections.IDictionary]) {
+                                    $countryName = [string]$country['name']
+                                    if (-not $countryName) { $countryName = [string]$country['value'] }
+                                    if (-not $countryName) { $countryName = [string]$country['@value'] }
+                                    $country = $countryName
+                                }else {
+                                    $country = [string]$country
                                 }
 
-                                $parts = @()
+                                $location = ''
+                                if ($city -and $postal) { $location = "$city ($postal)" }
+                                elseif ($city) { $location = $city }
+                                elseif ($postal) { $location = $postal }
 
-                                if ($city -and $postal) {
-                                    $parts += "$city ($postal)"
-                                }
-                                elseif ($city) {
-                                    $parts += $city
-                                }
-                                elseif ($postal) {
-                                    $parts += $postal
-                                }
+                                $locationParts = [System.Collections.Generic.List[string]]::new()
+                                if ($location) { $locationParts.Add($location) }
+                                if ($region -and $region -ne $city) { $locationParts.Add($region) }
 
+                                $location = $locationParts -join ', '
+                                if (-not $location -and $country) { $location = $country }
                                 if (
-                                    $region -and
-                                    $region -ne $city -and
-                                    $region -ne $country
+                                    $location -and $country -and
+                                    $country -notin @('FR', 'France') -and
+                                    $location -notmatch [regex]::Escape($country)
                                 ) {
-                                    $parts += $region
+                                    $location = "$location, $country"
                                 }
 
-                                if (
-                                    $country -and
-                                    $country -notin $parts
-                                ) {
-                                    $parts += $country
-                                }
+                                if ($location) { $locationValues.Add($location) }
+                            }
 
-                                $location = $parts -join ', '
-
-                                if ($location) {
-                                    $result.Location = $location
-                                    break
-                                }
+                            if ($locationValues.Count -gt 0) {
+                                $result.Location = @($locationValues | Select-Object -Unique) -join ' / '
                             }
                         }
                     }
@@ -828,89 +839,105 @@ function Invoke-JatModule {
 		$location = [string]$jsonLd.Location
 		$publishedDate = [string]$jsonLd.PublishedDate
 
-		# Extract the visible job title from the LinkedIn details panel.
-		$jobTitle = ''
+        # Match the legacy precedence: JSON-LD first, then page metadata,
+        # then visible page content. The details panel must not override JSON-LD.
+        $jobTitle = [string]$jsonLd.JobTitle
+        $company = [string]$jsonLd.Company
 
-		$detailsPanelMatch = [regex]::Match(
-			$html,
-			'(?is)data-testid\s*=\s*["'']lazy-column["'']'
-		)
+        $pageTitle = ''
+        $titleTagMatch = [regex]::Match(
+            $html,
+            '(?is)<title\b[^>]*>(?<value>.*?)</title>'
+        )
+        if ($titleTagMatch.Success) {
+            $pageTitle = [regex]::Replace($titleTagMatch.Groups['value'].Value, '<[^>]+>', ' ')
+            $pageTitle = [System.Net.WebUtility]::HtmlDecode($pageTitle).Trim()
+        }
+        if (-not $pageTitle) {
+            $pageTitle = Get-JatLinkedInMetaContent -Html $html -Name 'og:title'
+        }
+        if (-not $pageTitle) {
+            $pageTitle = Get-JatLinkedInMetaContent -Html $html -Name 'twitter:title'
+        }
 
-		if ($detailsPanelMatch.Success) {
+        if ($pageTitle -match '(?is)^(?<job>.+?)\s*\|\s*(?<company>[^|]+?)\s*\|\s*LinkedIn(?:\.com)?$') {
+            if (-not $jobTitle) { $jobTitle = $matches.job.Trim() }
+            if (-not $company) { $company = $matches.company.Trim() }
+        }
 
-			$panelStart = $detailsPanelMatch.Index +
-				$detailsPanelMatch.Length
+        if (-not $jobTitle -and $pageTitle) {
+            $jobTitle = $pageTitle -replace '\s*[|–—-]\s*LinkedIn\s*$', ''
+        }
 
-			# The "About this job" heading marks the end of the job header.
-			$aboutHeadingMatch = [regex]::Match(
-				$html.Substring($panelStart),
-				"(?is)<h2\b[^>]*>\s*À\s*propos\s+de\s+l['’]offre\s+d['’]emploi\s*</h2>"
-			)
+        # Fallback to the title in the LinkedIn details panel.
+        if (-not $jobTitle) {
+            $detailsPanelMatch = [regex]::Match(
+                $html,
+                '(?is)data-testid\s*=\s*["'']lazy-column["'']'
+            )
+            if ($detailsPanelMatch.Success) {
+                $panelStart = $detailsPanelMatch.Index + $detailsPanelMatch.Length
+                $aboutHeadingMatch = [regex]::Match(
+                    $html.Substring($panelStart),
+                    "(?is)<h2\b[^>]*>\s*À\s*propos\s+de\s+l['’]offre\s+d['’]emploi\s*</h2>"
+                )
+                if ($aboutHeadingMatch.Success) {
+                    $panelHeaderHtml = $html.Substring($panelStart, $aboutHeadingMatch.Index)
+                    $titleParagraphMatch = [regex]::Match(
+                        $panelHeaderHtml,
+                        '(?is)<p\b[^>]*>\s*(?<title>[^<]+)'
+                    )
+                    if ($titleParagraphMatch.Success) {
+                        $jobTitle = [System.Net.WebUtility]::HtmlDecode(
+                            $titleParagraphMatch.Groups['title'].Value
+                        ).Trim()
+                    }
+                }
+            }
+        }
 
-			if ($aboutHeadingMatch.Success) {
+        # Last visible fallback: H1.
+        if (-not $jobTitle) {
+            $titleMatch = [regex]::Match($html, '(?is)<h1\b[^>]*>(?<value>.*?)</h1>')
+            if ($titleMatch.Success) {
+                $jobTitle = [regex]::Replace($titleMatch.Groups['value'].Value, '<[^>]+>', ' ')
+                $jobTitle = [System.Net.WebUtility]::HtmlDecode($jobTitle)
+                $jobTitle = [regex]::Replace($jobTitle, '\s+', ' ').Trim()
+            }
+        }
 
-				$panelHeaderHtml = $html.Substring(
-					$panelStart,
-					$aboutHeadingMatch.Index
-				)
+        # Legacy company fallback from the first non-UI aria-label.
+        if (-not $company) {
+            $ariaMatches = [regex]::Matches(
+                $html,
+                '(?is)aria-label\s*=\s*["''](?<value>[^"'']+)["'']'
+            )
+            foreach ($ariaMatch in $ariaMatches) {
+                $candidate = [System.Net.WebUtility]::HtmlDecode(
+                    $ariaMatch.Groups['value'].Value
+                ).Trim()
+                if (
+                    $candidate -and
+                    $candidate -notmatch '(?i)LinkedIn|Postuler|Apply|^(Menu|Accueil|Home|Search|Recherche|Close|Fermer)$'
+                ) {
+                    $company = $candidate
+                    break
+                }
+            }
+        }
 
-				# The first text node inside the first paragraph is the job title.
-				$titleParagraphMatch = [regex]::Match(
-					$panelHeaderHtml,
-					'(?is)<p\b[^>]*>\s*(?<title>[^<]+)'
-				)
-
-				if ($titleParagraphMatch.Success) {
-
-					$jobTitle = [System.Net.WebUtility]::HtmlDecode(
-						$titleParagraphMatch.Groups['title'].Value
-					).Trim()
-				}
-			}
-		}
-
-		# Fallback 1: JSON-LD JobPosting title.
-		if ([string]::IsNullOrWhiteSpace($jobTitle)) {
-			$jobTitle = [string]$jsonLd.JobTitle
-		}
-
-		# Fallback 2: Open Graph title.
-		if ([string]::IsNullOrWhiteSpace($jobTitle)) {
-
-			$jobTitle = Get-JatLinkedInMetaContent `
-				-Html $html `
-				-Name 'og:title'
-
-			$jobTitle = $jobTitle -replace '\s*[|–—-]\s*LinkedIn\s*$', ''
-		}
-
-		# Fallback 3: Visible H1 heading.
-		if ([string]::IsNullOrWhiteSpace($jobTitle)) {
-
-			$titleMatch = [regex]::Match(
-				$html,
-				'(?is)<h1\b[^>]*>(?<value>.*?)</h1>'
-			)
-
-			if ($titleMatch.Success) {
-
-				$jobTitle = [regex]::Replace(
-					$titleMatch.Groups['value'].Value,
-					'<[^>]+>',
-					' '
-				)
-
-				$jobTitle = [System.Net.WebUtility]::HtmlDecode(
-					$jobTitle
-				)
-
-				$jobTitle = [regex]::Replace(
-					$jobTitle,
-					'\s+',
-					' '
-				).Trim()
-			}
-		}
+        # Additional structured page fallback from company links.
+        if (-not $company) {
+            $companyMatch = [regex]::Match(
+                $html,
+                '(?is)<a\b(?=[^>]*href=["''][^"'']*/company/[^"'']*["''])[^>]*>(?<value>.*?)</a>'
+            )
+            if ($companyMatch.Success) {
+                $company = [regex]::Replace($companyMatch.Groups['value'].Value, '<[^>]+>', ' ')
+                $company = [System.Net.WebUtility]::HtmlDecode($company)
+                $company = [regex]::Replace($company, '\s+', ' ').Trim()
+            }
+        }
 
         # Company fallback from LinkedIn company links.
         if (-not $company) {
@@ -952,18 +979,10 @@ function Invoke-JatModule {
             $publishedDate = $relativeDate.PublishedDate
         }
 
-        if (-not $location) {
-
-            $headerMatch = [regex]::Match(
-                $html,
-                '(?is)<span[^>]*>(?<location>[^<]+)</span><span[^>]*>\s*</span>\s*·'
-            )
-
-            if ($headerMatch.Success) {
-                $location = [System.Net.WebUtility]::HtmlDecode(
-                    $headerMatch.Groups['location'].Value
-                ).Trim()
-            }
+        # The legacy extractor gives LinkedIn's adjacent header location priority
+        # over JSON-LD location when that header is present.
+        if ($relativeDate.Location) {
+            $location = $relativeDate.Location
         }
 
         # --------------------------------------------------------------------
@@ -990,7 +1009,7 @@ function Invoke-JatModule {
         $extractionWarning = ''
 
         if ($html -match '(?i)Cette offre (?:d''emploi )?n''est plus disponible|job is no longer available|This job is no longer available') {
-            $extractionWarning = 'LinkedIn job posting is no longer available.'
+            $extractionWarning = 'Page LinkedIn expirée ou annonce indisponible.'
         }
 		
 		# --------------------------------------------------------------------
