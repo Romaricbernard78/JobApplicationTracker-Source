@@ -3381,6 +3381,10 @@ function Show-ImportDialog {
                     param($AnalysisResult, $ModuleId)
                     Get-JatAnalysisModuleResult -AnalysisResult $AnalysisResult -ModuleId $ModuleId
                 }.GetNewClosure()
+                GetSiteExtractionRules = {
+                    param($SourceUrl)
+                    Get-SiteExtractionRulesForUrl -Url $SourceUrl
+                }.GetNewClosure()
                 InvokeRecordMerge = {
                     param($Record, $AnalysisResult)
                     & $script:InvokeRecordMergeCommand -Record $Record -AnalysisResult $AnalysisResult
