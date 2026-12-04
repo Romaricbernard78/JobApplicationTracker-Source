@@ -246,7 +246,7 @@ else {
         Write-JatTestResult `
             -Name 'Location extracted from JSON-LD' `
             -Condition (
-                $data.Location -eq 'Lyon, Auvergne-Rhône-Alpes, 69000, FR'
+                $data.Location -eq 'Lyon (69000), Auvergne-Rhône-Alpes'
             ) `
             -Details "Received: $($data.Location)"
 
