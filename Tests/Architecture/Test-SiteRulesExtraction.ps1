@@ -241,7 +241,7 @@ Assert-JatSiteRule -Name 'Hellowork rule uses BreadcrumbList and extracts city, 
     if ($hellowork.Data.Fields.Location -ne 'Lyon 1er (69)') { throw "Location: $($hellowork.Data.Fields.Location)" }
     if ($hellowork.Data.Fields.PublishedDate -ne '13/11/2026') { throw "PublishedDate: $($hellowork.Data.Fields.PublishedDate)" }
     if ($hellowork.Data.Fields.Reference -ne 'AB1234') { throw "Reference: $($hellowork.Data.Fields.Reference)" }
-    if (@($hellowork.Data.ClearFields) -contains 'Reference') { throw 'A real Hellowork publication reference was incorrectly cleared.' }
+    if (@($hellowork.Data.ClearFields) -notcontains 'Reference') { throw 'The internal JSON-LD reference was not marked for clearing.' }
 }
 
 $employerTitle = & $invoke -Context @{
