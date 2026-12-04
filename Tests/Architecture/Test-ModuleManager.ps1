@@ -121,7 +121,7 @@ $validRegistry = @{
             Enabled = $true
             Priority = 10
             Dependencies = @()
-            ChildModules = @('Extraction.LinkedIn', 'Extraction.GenericHtml')
+            ChildModules = @('Extraction.LinkedIn', 'Extraction.GenericHtml', 'Extraction.SiteRules')
         },
         @{
             Id = 'Extraction.LinkedIn'
@@ -146,6 +146,17 @@ $validRegistry = @{
             Dependencies = @()
         },
         @{
+            Id = 'Extraction.SiteRules'
+            Name = 'Site rules'
+            Type = 'Extraction'
+            Role = 'Child'
+            ParentId = 'Master.Extraction'
+            Path = 'Modules/Extraction/SiteRules/SiteRules.psm1'
+            Enabled = $true
+            Priority = 100
+            Dependencies = @('Extraction.GenericHtml')
+        },
+        @{
             Id = 'Interface.GUI'
             Name = 'GUI'
             Type = 'Interface'
@@ -168,7 +179,7 @@ try {
 
     Assert-JatTest -Name 'Les enfants sont récupérés uniquement par leur maître' -Test {
         $children = @(Get-JatChildModuleDefinitions -ParentId 'Master.Extraction' -ProjectRoot $ProjectRoot -Registry $script:HierarchicalRegistry)
-        if ($children.Count -ne 2) { throw "2 enfants attendus, $($children.Count) reçus." }
+        if ($children.Count -ne 3) { throw "3 enfants attendus, $($children.Count) reçus." }
         if ([string]$children[0].Id -ne 'Extraction.LinkedIn') { throw 'Le tri par priorité est incorrect.' }
     }
 
