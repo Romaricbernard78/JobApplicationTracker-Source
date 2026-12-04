@@ -51,7 +51,7 @@ $html = @"
         "@type": "PostalAddress",
         "addressLocality": "Montréal",
         "postalCode": "H2X 1Y4",
-        "addressCountry": { "@type": "Country", "value": "Canada" }
+        "addressCountry": { "@type": "Country", "name": "", "value": "Canada" }
       }
     },
     {
