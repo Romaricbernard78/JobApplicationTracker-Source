@@ -260,8 +260,8 @@ $jenesuisApi = & $invoke -Context @{
     SourceUrl = $jenesuisUrl
     Source = 'jenesuispasuncv'
     GenericData = @{ Company = 'HTML Employer'; JobTitle = 'HTML title'; Location = 'Paris'; Reference = ''; PublishedDate = '' }
-    PublicApiResponse = @{
-        data = @{
+    PublicApiResponse = [PSCustomObject]@{
+        data = [PSCustomObject]@{
             organizationName = 'API Employer'
             jobTitle = 'Administrateur systèmes'
             city = 'Lyon'
@@ -288,6 +288,17 @@ $invalidJenesuisApi = & $invoke -Context @{
 }
 Assert-JatSiteRule -Name 'Public API enrichment is restricted to the approved source host' -Test {
     if ($invalidJenesuisApi.Data -and $invalidJenesuisApi.Data.Fields.Company) { throw 'API data was applied to an unrelated host.' }
+}
+
+$emptyJenesuisApi = & $invoke -Context @{
+    Html = '<html></html>'
+    SourceUrl = $jenesuisUrl
+    Source = 'jenesuispasuncv'
+    GenericData = @{ Company = 'HTML Employer'; JobTitle = 'HTML title'; Location = 'Paris'; Reference = ''; PublishedDate = '' }
+    PublicApiResponse = @{ data = @{} }
+}
+Assert-JatSiteRule -Name 'Unavailable public API response leaves generic HTML fields available' -Test {
+    if ($emptyJenesuisApi.Status -ne 'Skipped' -or $emptyJenesuisApi.Data) { throw 'An empty API response should not create a site-rule override.' }
 }
 
 $databaseRule = [PSCustomObject]@{
