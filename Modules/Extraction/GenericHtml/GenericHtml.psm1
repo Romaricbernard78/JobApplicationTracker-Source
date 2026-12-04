@@ -871,7 +871,7 @@ function Invoke-JatModule {
             'Generic extraction is in migration mode. Legacy fallback remains enabled.'
         )
         $diagnostics.Add(
-            'Legacy parity blockers: source-specific extraction rules, public ATS API enrichment, apply/partner URL extraction, and LinkedIn supplemental metadata are still handled by the legacy path.'
+            'Remaining legacy parity blockers: unported source-specific rules (Agrial, Cadremploi, Apec, Meteojob, LesJeudis, Welljob, and Hellowork title/location), database-driven SiteExtractionRules, public ATS API enrichment, and full parity validation on real captured pages. Generic Apply URL extraction and LinkedIn supplemental metadata now live in dedicated child modules.'
         )
 
         # ----------------------------------------------------
