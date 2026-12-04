@@ -67,6 +67,10 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File ./Tests/Test-GenericHtmlModule.ps1
 
+      - name: Test generic HTML extraction legacy parity and application URL handling
+        shell: pwsh
+        run: ./Tests/Architecture/Test-GenericHtmlExtractionParity.ps1
+
       - name: Test Engine-managed services
         shell: pwsh
         run: ./Tests/Architecture/Test-EngineServices.ps1
