@@ -215,6 +215,93 @@ function Get-JatFranceTravailRelativeDate {
     return ''
 }
 
+function Get-JatJenesuispasuncvApiFields {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Url,
+        [Parameter(Mandatory)][hashtable]$Context
+    )
+
+    $uri = $null
+    if (-not [uri]::TryCreate($Url, [UriKind]::Absolute, [ref]$uri) -or
+        $uri.Scheme -notin @('http', 'https') -or
+        $uri.Host -notmatch '(?i)(^|\.)jenesuispasuncv\.fr$') {
+        return $null
+    }
+
+    $uuidMatch = [regex]::Match(
+        $uri.AbsolutePath,
+        '(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+    )
+    if (-not $uuidMatch.Success) { return $null }
+
+    try {
+        if ($Context.ContainsKey('PublicApiResponse')) {
+            $apiResponse = $Context['PublicApiResponse']
+        }else {
+            $apiUrl = 'https://api.jenesuispasuncv.fr/api/odas/public/recruitment/' + $uuidMatch.Value
+            $apiResponse = Invoke-RestMethod -Uri $apiUrl -Method Get -TimeoutSec 15 -Headers @{
+                Accept = 'application/json'
+                'User-Agent' = 'JobApplicationTracker/0.4.32'
+            } -ErrorAction Stop
+        }
+
+        if ($null -eq $apiResponse) { return $null }
+        $data = $apiResponse
+        foreach ($wrapper in @('data', 'result', 'recruitment', 'offer')) {
+            $wrappedData = Get-JatSiteRulePropertyValue -Rule $data -Names @($wrapper)
+            if ($null -ne $wrappedData) {
+                $data = $wrappedData
+                break
+            }
+        }
+
+        $company = [string](Get-JatSiteRulePropertyValue -Rule $data -Names @('organizationName'))
+        $jobTitle = [string](Get-JatSiteRulePropertyValue -Rule $data -Names @('jobTitle'))
+        $city = [string](Get-JatSiteRulePropertyValue -Rule $data -Names @('city'))
+        $zipCode = [string](Get-JatSiteRulePropertyValue -Rule $data -Names @('zipCode'))
+        $reference = [string](Get-JatSiteRulePropertyValue -Rule $data -Names @('id'))
+        if (-not $reference) { $reference = [string](Get-JatSiteRulePropertyValue -Rule $data -Names @('code')) }
+        $publishedDate = [string](Get-JatSiteRulePropertyValue -Rule $data -Names @('publicationDate'))
+
+        $location = ''
+        if ($city -and $zipCode) { $location = "$city ($zipCode)" }
+        elseif ($city) { $location = $city }
+        elseif ($zipCode) { $location = $zipCode }
+
+        if ($publishedDate) {
+            try {
+                $publishedDate = ([datetimeoffset]::Parse($publishedDate)).ToString('yyyy-MM-dd')
+            }
+            catch {
+                if ($publishedDate -match '^\d{4}-\d{2}-\d{2}') {
+                    $publishedDate = $matches[0]
+                }
+            }
+        }
+
+        $fields = [ordered]@{}
+        foreach ($entry in @(
+            @{ Name = 'Company'; Value = $company },
+            @{ Name = 'JobTitle'; Value = $jobTitle },
+            @{ Name = 'Location'; Value = $location },
+            @{ Name = 'Reference'; Value = $reference },
+            @{ Name = 'PublishedDate'; Value = $publishedDate }
+        )) {
+            if (-not [string]::IsNullOrWhiteSpace([string]$entry.Value)) {
+                $fields[$entry.Name] = [string]$entry.Value
+            }
+        }
+
+        if ($fields.Count -eq 0) { return $null }
+        return $fields
+    }
+    catch {
+        # API enrichment is optional; the generic HTML result remains available.
+        return $null
+    }
+}
+
 function Invoke-JatModule {
     [CmdletBinding()]
     param([Parameter(Mandatory)][hashtable]$Context)
@@ -544,6 +631,18 @@ function Invoke-JatModule {
         if ($url -match '(?i)/ref/(?<ref>JN-[A-Z0-9-]+)') {
             if (-not $genericData -or [string]::IsNullOrWhiteSpace([string]$genericData.Reference)) {
                 $fields.Reference = $matches.ref.ToUpperInvariant()
+            }
+        }
+    }
+
+    # jenesuispasuncv exposes an optional public recruitment API.
+    # Its structured values are authoritative over HTML guesses, as in the legacy flow.
+    if ($source -eq 'jenesuispasuncv') {
+        $apiFields = Get-JatJenesuispasuncvApiFields -Url $url -Context $Context
+        if ($null -ne $apiFields -and $apiFields.Count -gt 0) {
+            $ruleIds.Add('Jenesuispasuncv.PublicApi')
+            foreach ($fieldName in $apiFields.Keys) {
+                $fields[[string]$fieldName] = [string]$apiFields[$fieldName]
             }
         }
     }
