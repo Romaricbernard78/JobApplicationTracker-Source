@@ -273,6 +273,33 @@ Assert-JatSiteRule -Name 'Injected database rule matches a subdomain and fills a
     if ($databaseResult.Data.RuleIds -notcontains 'Database.SiteExtractionRules') { throw 'Database rule application was not reported.' }
 }
 
+$dictionaryRules = @(
+    @{
+        Domain = 'example.test'
+        SelectorType = 'Regex'
+        Selector = '<div class="employer">(?<value>[^<]+)</div>'
+        Priority = 0
+    },
+    @{
+        Domain = 'example.test'
+        Field = 'Company'
+        SelectorType = 'Regex'
+        Selector = '<div class="employer">(?<value>[^<]+)</div>'
+        Priority = 1
+    }
+)
+$dictionaryRuleResult = & $invoke -Context @{
+    Html = '<html><body><div class="employer">Dictionary Employer</div></body></html>'
+    SourceUrl = 'https://jobs.example.test/offres/123'
+    Source = 'Employer website'
+    GenericData = @{ Company = ''; JobTitle = ''; Location = ''; Reference = ''; PublishedDate = '' }
+    SiteExtractionRules = $dictionaryRules
+}
+Assert-JatSiteRule -Name 'Dictionary-based and incomplete database rules are read safely' -Test {
+    if ($dictionaryRuleResult.Data.Fields.Company -ne 'Dictionary Employer') { throw "Company: $($dictionaryRuleResult.Data.Fields.Company)" }
+    if ($dictionaryRuleResult.Data.RuleIds -notcontains 'Database.SiteExtractionRules') { throw 'Dictionary rule application was not reported.' }
+}
+
 $existingCompanyResult = & $invoke -Context @{
     Html = '<html><body><div class="employer">Dynamic Employer</div></body></html>'
     SourceUrl = 'https://jobs.example.test/offres/123'
