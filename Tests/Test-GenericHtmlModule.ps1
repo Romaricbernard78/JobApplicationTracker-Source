@@ -299,6 +299,15 @@ else {
                 }).Count -gt 0
             )
 
+        Write-JatTestResult `
+            -Name 'Remaining legacy parity blockers are explicitly reported' `
+            -Condition (
+                @($result.Diagnostics | Where-Object {
+                    $_ -match 'source-specific extraction rules' -and
+                    $_ -match 'LinkedIn supplemental metadata'
+                }).Count -gt 0
+            )
+
         # ----------------------------------------------------
         # 10. Verify Runspace lifecycle
         # ----------------------------------------------------
