@@ -5,6 +5,8 @@ on:
     paths:
       - 'Core/**'
       - 'Modules/Extraction/**'
+      - 'Modules/Association/**'
+      - 'Modules/Master/**'
       - 'Modules/Communication/Chrome/**'
       - 'Modules/Interface/GUI/**'
       - 'SuiviCandidatures.ps1'
@@ -17,6 +19,8 @@ on:
     paths:
       - 'Core/**'
       - 'Modules/Extraction/**'
+      - 'Modules/Association/**'
+      - 'Modules/Master/**'
       - 'Modules/Communication/Chrome/**'
       - 'ChromeExtension/**'
       - 'Docs/Architecture/**'
