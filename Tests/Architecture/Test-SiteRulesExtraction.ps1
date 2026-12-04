@@ -31,7 +31,7 @@ function Assert-JatSiteRule {
 }
 
 $davidson = & $invoke -Context @{
-    Html = '<html><head><meta property="og:title" content="Administrateur systèmes – Davidson consulting"></head></html>'
+    Html = '<html><head><meta property="og:title" content="Administrateur systÃ¨mes – Davidson consulting"></head></html>'
     SourceUrl = 'https://www.davidson.fr/nos-offres/administrateur-systemes'
     Source = 'Company website'
     GenericData = @{ Company = ''; JobTitle = 'Ancien titre'; Location = 'Paris'; Reference = ''; PublishedDate = '' }
