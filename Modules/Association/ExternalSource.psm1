@@ -81,39 +81,20 @@ function ConvertTo-JatStableUrlKey {
             $hostName = $hostName.Substring(4)
         }
 
-        # Preserve non-default ports.
-        if (-not $parsedUri.IsDefaultPort) {
-            $hostName = "$hostName`:$($parsedUri.Port)"
-        }
+        $path = [uri]::UnescapeDataString($parsedUri.AbsolutePath).TrimEnd('/')
 
-        $path = [uri]::UnescapeDataString($parsedUri.AbsolutePath)
-
-        $path = [regex]::Replace(
-            $path,
-            '/+',
-            '/'
-        )
-
-        $path = $path.TrimEnd('/')
-
-        # Intervieweb language variants identify the same job page.
-        if (
-            $parsedUri.IdnHost -match '(?i)(^|\.)intervieweb\.it$'
-        ) {
-            $path = [regex]::Replace(
-                $path,
-                '(?i)/(fr|en|de|it|es|nl|pt|pl|ro|hu|cs|sk|sv|da|fi)$',
-                ''
-            )
-
-            $path = $path.TrimEnd('/')
+        # Match the legacy Get-NormalizedAnnouncementUrlKey semantics so
+        # LinkedIn evidence and external captures produce identical stable keys.
+        if ($hostName -match '(?i)(^|\.)intervieweb\.it$') {
+            $path = $path -replace '(?i)/(fr|en|it|de|es|nl|pt)$', ''
         }
 
         if ([string]::IsNullOrWhiteSpace($path)) {
             $path = '/'
         }
 
-        return "$hostName$path"
+        return ($hostName + $path).ToLowerInvariant()
+
     }
     catch {
         return ''
