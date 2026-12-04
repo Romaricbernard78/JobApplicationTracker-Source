@@ -815,20 +815,50 @@ Export-ModuleMember -Function @('Invoke-JatModule')
         $ruleIds.Add('MichaelPage.PublisherNormalization')
         $existingCompany = ''
         if ($genericData) { $existingCompany = [string]$genericData.Company }
-        if ($existingCompany -match '(?i)^Michael\s*Page(?:\s+France)?$') {
+        if ($existingCompany -match '(?i)^Michael\s*Page(?:\s+France)?
+
+    if ($ruleIds.Count -eq 0) {
+        return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Skipped' -Data $null -Diagnostics @('No migrated site-specific extraction rule matched this capture.') -NeedsLegacyFallback $false
+    }
+
+    return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Partial' -Data @{
+        Matched = $true
+        RuleIds = @($ruleIds.ToArray())
+        Fields = $fields
+        ClearFields = @($clearFields.ToArray() | Select-Object -Unique)
+    } -Diagnostics @("Migrated site-specific rules applied: $($ruleIds -join ', ').") -NeedsLegacyFallback $true
+}
+
+Export-ModuleMember -Function @('Invoke-JatModule')
+) {
             $clearFields.Add('Company')
         }
+
+        $candidateTitle = Get-JatSiteRuleMetaContent -Html $html -Names @('og:title')
+        if (-not $candidateTitle) { $candidateTitle = Get-JatSiteRuleTitleTag -Html $html }
+        $candidateTitle = $candidateTitle -replace '\s*[|–—-]\s*Michael Page(?: France)?\s*
+
+    if ($ruleIds.Count -eq 0) {
+        return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Skipped' -Data $null -Diagnostics @('No migrated site-specific extraction rule matched this capture.') -NeedsLegacyFallback $false
+    }
+
+    return New-JatModuleResult -ModuleId 'Extraction.SiteRules' -Status 'Partial' -Data @{
+        Matched = $true
+        RuleIds = @($ruleIds.ToArray())
+        Fields = $fields
+        ClearFields = @($clearFields.ToArray() | Select-Object -Unique)
+    } -Diagnostics @("Migrated site-specific rules applied: $($ruleIds -join ', ').") -NeedsLegacyFallback $true
+}
+
+Export-ModuleMember -Function @('Invoke-JatModule')
+, ''
+        if ($candidateTitle) { $fields.JobTitle = $candidateTitle.Trim() }
+
         if ($url -match '(?i)/ref/(?<ref>JN-[A-Z0-9-]+)') {
             if (-not $genericData -or [string]::IsNullOrWhiteSpace([string]$genericData.Reference)) {
                 $fields.Reference = $matches.ref.ToUpperInvariant()
             }
         }
-    }
-
-    # Hellowork identifiers can be internal ATS identifiers, not employer references.
-    if ($source -eq 'Hellowork') {
-        $ruleIds.Add('Hellowork.InternalIdentifier')
-        $clearFields.Add('Reference')
     }
 
     if ($ruleIds.Count -eq 0) {
