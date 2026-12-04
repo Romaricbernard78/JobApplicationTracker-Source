@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'Core/**'
+      - 'Modules/Extraction/**'
       - 'Modules/Communication/Chrome/**'
       - 'Modules/Interface/GUI/**'
       - 'SuiviCandidatures.ps1'
@@ -15,6 +16,7 @@ on:
   pull_request:
     paths:
       - 'Core/**'
+      - 'Modules/Extraction/**'
       - 'Modules/Communication/Chrome/**'
       - 'ChromeExtension/**'
       - 'Docs/Architecture/**'
