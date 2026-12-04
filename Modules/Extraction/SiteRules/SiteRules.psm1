@@ -50,6 +50,43 @@ function Get-JatSiteRulePageTitle {
     return $value
 }
 
+function Get-JatSiteRuleTitleTag {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Html)
+
+    $match = [regex]::Match($Html, '(?is)<title\b[^>]*>(?<value>.*?)</title>')
+    if (-not $match.Success) { return '' }
+    return Get-JatSiteRuleText -Value $match.Groups['value'].Value
+}
+
+function Get-JatSiteRuleBreadcrumbJob {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Html)
+
+    $jsonLdPattern = '<script\b(?=[^>]*\btype\s*=\s*["'']application/ld\+json["''])[^>]*>(?<json>.*?)</script\s*>'
+    foreach ($scriptTag in [regex]::Matches($Html, $jsonLdPattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [System.Text.RegularExpressions.RegexOptions]::Singleline)) {
+        try {
+            $node = ConvertFrom-Json -InputObject ([System.Net.WebUtility]::HtmlDecode($scriptTag.Groups['json'].Value)) -AsHashtable -ErrorAction Stop
+            foreach ($candidate in @($node)) {
+                if ($candidate -is [System.Collections.IDictionary] -and [string]$candidate['@type'] -eq 'BreadcrumbList') {
+                    $items = @($candidate['itemListElement'])
+                    if ($items.Count -gt 0) {
+                        $lastItem = $items[-1]
+                        if ($lastItem -is [System.Collections.IDictionary] -and $lastItem['name']) {
+                            return [string]$lastItem['name']
+                        }
+                    }
+                }
+            }
+        }
+        catch {
+            continue
+        }
+    }
+
+    return ''
+}
+
 function Get-JatSiteRuleDataCyText {
     [CmdletBinding()]
     param(
