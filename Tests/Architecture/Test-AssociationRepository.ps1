@@ -147,7 +147,7 @@ try {
     $script:FailAssociationLink = $true
     $linkConflictCaught = $false
     try {
-        $null = & $commands['Confirm-JatLinkedInContentAssociation'] -DataSource $dbPath -TransactionCommand $transactionCommand -ApplicationId 22 -AnnouncementLinkId 33 -LinkedInData $linkedinData
+        $null = & $commands['Confirm-JatLinkedInContentAssociation'] -DataSource ($dbPath + '.fail') -TransactionCommand $transactionCommand.ScriptBlock -ApplicationId 22 -AnnouncementLinkId 33 -LinkedInData $linkedinData
     } catch {
         $linkConflictCaught = $_.Exception.Message -match 'could not be linked'
     }
