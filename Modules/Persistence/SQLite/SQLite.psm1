@@ -1,6 +1,7 @@
 Set-StrictMode -Version Latest
 
 $script:SqliteQueryExecutor = $null
+$script:SqliteConnectionFactory = $null
 
 function Invoke-JatSqliteQuery {
     [CmdletBinding()]
@@ -34,6 +35,55 @@ function Invoke-JatSqliteQuery {
     }
 
     return & $script:SqliteQueryExecutor -DataSource $DataSource -Query $queryWithForeignKeys -ErrorAction Stop
+}
+
+function Invoke-JatSqliteTransaction {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DataSource,
+        [Parameter(Mandatory)][scriptblock]$Operations
+    )
+
+    if ($null -eq $script:SqliteConnectionFactory) {
+        throw 'The PSSQLite connection factory has not been registered with Persistence.SQLite.'
+    }
+
+    $connection = $null
+    $transaction = $null
+    try {
+        $connection = & $script:SqliteConnectionFactory -DataSource $DataSource
+        if ($null -eq $connection) {
+            throw 'PSSQLite did not return a SQLite connection.'
+        }
+        $transaction = $connection.BeginTransaction()
+        if ($null -eq $transaction) {
+            throw 'SQLite did not create a transaction.'
+        }
+
+        $result = & $Operations -Connection $connection -Transaction $transaction
+        $transaction.Commit()
+        return $result
+    }
+    catch {
+        if ($null -ne $transaction) {
+            try {
+                $transaction.Rollback()
+            }
+            catch {
+                Write-Warning "SQLite rollback failed: $($_.Exception.Message)"
+            }
+        }
+        throw
+    }
+    finally {
+        if ($null -ne $transaction) {
+            try { $transaction.Dispose() } catch { }
+        }
+        if ($null -ne $connection) {
+            try { $connection.Close() } catch { }
+            try { $connection.Dispose() } catch { }
+        }
+    }
 }
 
 function Initialize-JatDatabase {
@@ -200,6 +250,10 @@ function Start-JatService {
     if ($sqliteExecutor -isnot [System.Management.Automation.CommandInfo]) {
         throw 'Persistence.SQLite requires a PSSQLite Invoke-SqliteQuery command supplied by the host.'
     }
+    $connectionFactory = $Context['SqliteConnectionFactory']
+    if ($connectionFactory -isnot [System.Management.Automation.CommandInfo]) {
+        throw 'Persistence.SQLite requires a PSSQLite New-SQLiteConnection command supplied by the host.'
+    }
 
     $registerCommand = $Context['OnDatabaseReady']
     if ($registerCommand -isnot [scriptblock]) {
@@ -207,15 +261,18 @@ function Start-JatService {
     }
 
     $script:SqliteQueryExecutor = $sqliteExecutor
+    $script:SqliteConnectionFactory = $connectionFactory
     $queryCommand = Get-Command -Name 'Invoke-JatSqliteQuery' -CommandType Function -ErrorAction Stop
     $initializeCommand = Get-Command -Name 'Initialize-JatDatabase' -CommandType Function -ErrorAction Stop
-    & $registerCommand -QueryCommand $queryCommand -InitializeCommand $initializeCommand
+    $transactionCommand = Get-Command -Name 'Invoke-JatSqliteTransaction' -CommandType Function -ErrorAction Stop
+    & $registerCommand -QueryCommand $queryCommand -InitializeCommand $initializeCommand -TransactionCommand $transactionCommand
 
     return [PSCustomObject]@{
         ServiceId = 'Persistence.SQLite'
         Status = 'Started'
         QueryCommand = $queryCommand.Name
         InitializeCommand = $initializeCommand.Name
+        TransactionCommand = $transactionCommand.Name
     }
 }
 
@@ -227,6 +284,7 @@ function Stop-JatService {
     )
 
     $script:SqliteQueryExecutor = $null
+    $script:SqliteConnectionFactory = $null
     $unregisterCommand = $Context['OnDatabaseStopped']
     if ($unregisterCommand -is [scriptblock]) {
         & $unregisterCommand
@@ -241,6 +299,7 @@ function Stop-JatService {
 Export-ModuleMember -Function @(
     'Invoke-JatSqliteQuery',
     'Initialize-JatDatabase',
+    'Invoke-JatSqliteTransaction',
     'Start-JatService',
     'Stop-JatService'
 )

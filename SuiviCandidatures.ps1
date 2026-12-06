@@ -3299,24 +3299,31 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 
 $sqliteQueryCommandReference = [ref]$script:InvokeSqliteQueryCommand
 $sqliteInitializeCommandReference = [ref]$script:InitializeSqliteDatabaseCommand
+$sqliteTransactionCommandReference = [ref]$script:InvokeSqliteTransactionCommand
 
 $engineContext = @{
     SqliteQueryExecutor = Get-Command -Name 'Invoke-SqliteQuery' -CommandType Function -ErrorAction Stop
+    SqliteConnectionFactory = Get-Command -Name 'New-SQLiteConnection' -CommandType Function -ErrorAction Stop
     OnDatabaseReady = {
-        param($QueryCommand, $InitializeCommand)
+        param($QueryCommand, $InitializeCommand, $TransactionCommand)
         if ($null -eq $QueryCommand -or $QueryCommand.Name -ne 'Invoke-JatSqliteQuery') {
             throw 'Persistence.SQLite registered an invalid query command.'
         }
         if ($null -eq $InitializeCommand -or $InitializeCommand.Name -ne 'Initialize-JatDatabase') {
             throw 'Persistence.SQLite registered an invalid initialization command.'
         }
+        if ($null -eq $TransactionCommand -or $TransactionCommand.Name -ne 'Invoke-JatSqliteTransaction') {
+            throw 'Persistence.SQLite registered an invalid transaction command.'
+        }
         $sqliteQueryCommandReference.Value = $QueryCommand
         $sqliteInitializeCommandReference.Value = $InitializeCommand
+        $sqliteTransactionCommandReference.Value = $TransactionCommand
     }.GetNewClosure()
 
     OnDatabaseStopped = {
         $sqliteQueryCommandReference.Value = $null
         $sqliteInitializeCommandReference.Value = $null
+        $sqliteTransactionCommandReference.Value = $null
     }.GetNewClosure()
 
     StartGui = {

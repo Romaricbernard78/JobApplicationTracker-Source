@@ -1,15 +1,44 @@
 [CmdletBinding()]
 param()
 
+class JatTestSqliteTransaction {
+    [bool]$Committed = $false
+    [bool]$RolledBack = $false
+    [bool]$Disposed = $false
+    [void] Commit() { $this.Committed = $true }
+    [void] Rollback() { $this.RolledBack = $true }
+    [void] Dispose() { $this.Disposed = $true }
+}
+
+class JatTestSqliteConnection {
+    [JatTestSqliteTransaction]$Transaction
+    [bool]$Closed = $false
+    [bool]$Disposed = $false
+    JatTestSqliteConnection() { $this.Transaction = [JatTestSqliteTransaction]::new() }
+    [JatTestSqliteTransaction] BeginTransaction() { return $this.Transaction }
+    [void] Close() { $this.Closed = $true }
+    [void] Dispose() { $this.Disposed = $true }
+}
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $script:Calls = [System.Collections.Generic.List[object]]::new()
 $script:RegisteredQueryCommand = $null
 $script:RegisteredInitializeCommand = $null
+$script:RegisteredTransactionCommand = $null
+$script:FakeConnection = $null
+$script:FactoryDataSource = ''
 $script:Passed = 0
 $script:Failed = 0
 $script:Failures = [System.Collections.Generic.List[string]]::new()
+
+function New-SQLiteConnection {
+    [CmdletBinding()]
+    param([string]$DataSource)
+    $script:FactoryDataSource = $DataSource
+    return $script:FakeConnection
+}
 
 function Invoke-SqliteQuery {
     [CmdletBinding()]
@@ -63,15 +92,19 @@ try {
     $stop = $module.ExportedCommands['Stop-JatService']
     $registeredQueryCommandReference = [ref]$script:RegisteredQueryCommand
     $registeredInitializeCommandReference = [ref]$script:RegisteredInitializeCommand
+    $registeredTransactionCommandReference = [ref]$script:RegisteredTransactionCommand
     $registeredCallback = {
-        param($QueryCommand, $InitializeCommand)
+        param($QueryCommand, $InitializeCommand, $TransactionCommand)
         $registeredQueryCommandReference.Value = $QueryCommand
         $registeredInitializeCommandReference.Value = $InitializeCommand
+        $registeredTransactionCommandReference.Value = $TransactionCommand
     }.GetNewClosure()
 
     $sqliteExecutor = Get-Command -Name 'Invoke-SqliteQuery' -CommandType Function -ErrorAction Stop
+    $connectionFactory = Get-Command -Name 'New-SQLiteConnection' -CommandType Function -ErrorAction Stop
     $startResult = & $start -Context @{
         SqliteQueryExecutor = $sqliteExecutor
+        SqliteConnectionFactory = $connectionFactory
         OnDatabaseReady = $registeredCallback
     }
 
@@ -85,9 +118,49 @@ try {
         if ($script:RegisteredInitializeCommand.Name -ne 'Initialize-JatDatabase') {
             throw 'The database initialization command was not registered.'
         }
+        if ($script:RegisteredTransactionCommand.Name -ne 'Invoke-JatSqliteTransaction') {
+            throw 'The transaction command was not registered.'
+        }
     }
 
     $databasePath = Join-Path ([System.IO.Path]::GetTempPath()) ('jat-persistence-' + [Guid]::NewGuid().ToString('N') + '.db')
+    $script:FakeConnection = [JatTestSqliteConnection]::new()
+    $successTransactionResult = & $script:RegisteredTransactionCommand -DataSource $databasePath -Operations {
+        param($Connection, $Transaction)
+        if ($null -eq $Connection -or $null -eq $Transaction) { throw 'Transaction context was not provided.' }
+        return 'transaction-success'
+    }
+    Assert-JatSqliteServiceTest -Name 'Transaction service commits and disposes a successful transaction' -Test {
+        if ($successTransactionResult -ne 'transaction-success') { throw 'The transaction result was not returned.' }
+        if (-not $script:FakeConnection.Transaction.Committed -or $script:FakeConnection.Transaction.RolledBack) {
+            throw 'The transaction was not committed exactly as expected.'
+        }
+        if (-not $script:FakeConnection.Transaction.Disposed -or -not $script:FakeConnection.Closed -or -not $script:FakeConnection.Disposed) {
+            throw 'Transaction or connection resources were not disposed.'
+        }
+        if ($script:FactoryDataSource -ne $databasePath) { throw 'The transaction used the wrong database path.' }
+    }
+
+    $script:FakeConnection = [JatTestSqliteConnection]::new()
+    $transactionFailureCaught = $false
+    try {
+        $null = & $script:RegisteredTransactionCommand -DataSource $databasePath -Operations {
+            param($Connection, $Transaction)
+            throw 'Simulated transaction failure.'
+        }
+    } catch {
+        $transactionFailureCaught = $_.Exception.Message -match 'Simulated transaction failure'
+    }
+    Assert-JatSqliteServiceTest -Name 'Transaction service rolls back on failure and still disposes resources' -Test {
+        if (-not $transactionFailureCaught) { throw 'The transaction error was not propagated.' }
+        if (-not $script:FakeConnection.Transaction.RolledBack -or $script:FakeConnection.Transaction.Committed) {
+            throw 'The failed transaction was not rolled back.'
+        }
+        if (-not $script:FakeConnection.Transaction.Disposed -or -not $script:FakeConnection.Closed -or -not $script:FakeConnection.Disposed) {
+            throw 'Failed transaction resources were not disposed.'
+        }
+    }
+
     $fixtureRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('jat-init-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
     $schemaPath = Join-Path $fixtureRoot 'schema.json'
@@ -181,11 +254,12 @@ try {
         OnDatabaseStopped = {
             $registeredQueryCommandReference.Value = $null
             $registeredInitializeCommandReference.Value = $null
+            $registeredTransactionCommandReference.Value = $null
         }.GetNewClosure()
     }
     Assert-JatSqliteServiceTest -Name 'Service shutdown unregisters its persistence commands' -Test {
         if ($stopResult.Status -ne 'Stopped') { throw 'The service did not stop cleanly.' }
-        if ($null -ne $script:RegisteredQueryCommand -or $null -ne $script:RegisteredInitializeCommand) {
+        if ($null -ne $script:RegisteredQueryCommand -or $null -ne $script:RegisteredInitializeCommand -or $null -ne $script:RegisteredTransactionCommand) {
             throw 'A persistence command remained registered after shutdown.'
         }
     }
