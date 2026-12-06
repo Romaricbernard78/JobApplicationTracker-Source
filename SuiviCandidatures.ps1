@@ -358,16 +358,26 @@ try {
     exit 1
 }
 
+# Set by the Engine-managed Persistence.SQLite service before database initialization.
+$script:InvokeSqliteQueryCommand = $null
+
 function Invoke-DbQuery {
     param(
         [Parameter(Mandatory)][string]$Query,
         [hashtable]$Parameters = @{}
     )
 
-    # Enable SQLite foreign key enforcement on the connection
-    # used to execute this query.
-    $queryWithForeignKeys = "PRAGMA foreign_keys = ON;`n$Query"
+    # The Engine-managed Persistence.SQLite service is authoritative once it
+    # has registered its query command. The direct PSSQLite path remains a
+    # bootstrap-only compatibility fallback.
+    if ($null -ne $script:InvokeSqliteQueryCommand) {
+        return & $script:InvokeSqliteQueryCommand `
+            -DataSource $script:DbPath `
+            -Query $Query `
+            -Parameters $Parameters
+    }
 
+    $queryWithForeignKeys = "PRAGMA foreign_keys = ON;`n$Query"
     if ($Parameters.Count -gt 0) {
         Invoke-SqliteQuery -DataSource $script:DbPath -Query $queryWithForeignKeys -SqlParameters $Parameters -ErrorAction Stop
     }else {
@@ -3970,6 +3980,14 @@ $analysisCommand = $script:InvokeAnalysisJobCommand
 $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Function -ErrorAction Stop
 
 $engineContext = @{
+    OnDatabaseReady = {
+        param($QueryCommand)
+        if ($null -eq $QueryCommand -or $QueryCommand.Name -ne 'Invoke-JatSqliteQuery') {
+            throw 'Persistence.SQLite registered an invalid query command.'
+        }
+        $script:InvokeSqliteQueryCommand = $QueryCommand
+    }.GetNewClosure()
+
     StartGui = {
         param($GuiContext)
         & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -GetPendingChromeCapturePaths $GuiContext.GetPendingChromeCapturePaths -StopChromeReception $GuiContext.StopChromeReception -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -CloseDialog $GuiContext.CloseDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -ShowImportDialog $GuiContext.ShowImportDialog -ShowModalDialog $GuiContext.ShowModalDialog -ShowMainWindow $GuiContext.ShowMainWindow -ShowMessageBox $GuiContext.ShowMessageBox -StartChromeRequestPump $GuiContext.StartChromeRequestPump -StopChromeRequestPump $GuiContext.StopChromeRequestPump

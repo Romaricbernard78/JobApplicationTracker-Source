@@ -83,6 +83,10 @@ jobs:
         shell: pwsh
         run: ./Tests/Architecture/Test-EngineServices.ps1
 
+      - name: Test Engine-managed SQLite persistence service
+        shell: pwsh
+        run: ./Tests/Architecture/Test-SqlitePersistenceService.ps1
+
       - name: Test Chrome extension Native Messaging integration contract
         shell: pwsh
         run: ./Tests/Architecture/Test-ChromeExtensionIntegration.ps1

@@ -110,8 +110,19 @@
       "Enabled": true,
       "Priority": 100,
       "Dependencies": [
-        "Communication.Chrome"
+        "Communication.Chrome",
+        "Persistence.SQLite"
       ]
+    },
+    {
+      "Id": "Persistence.SQLite",
+      "Name": "SQLite persistence service",
+      "Type": "Persistence",
+      "Role": "Service",
+      "Path": "Modules/Persistence/SQLite/SQLite.psm1",
+      "Enabled": true,
+      "Priority": 20,
+      "Dependencies": []
     }
   ]
 }

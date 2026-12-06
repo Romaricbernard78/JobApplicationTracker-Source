@@ -25,6 +25,8 @@ The application uses registry schema 2. The Engine is the only component that se
         |
         +--> Communication.Chrome
         |
+        +--> Persistence.SQLite
+        |
         +--> Interface.GUI
 
 The Chrome extension remains an external component. Communication.Chrome only transports messages between the extension/native host and the application; it does not capture pages or perform extraction.
@@ -63,7 +65,10 @@ A service is a long-lived application component, not a request-time business mod
 Current services:
 
 - Communication.Chrome: owns the Windows named-pipe transport.
+- Persistence.SQLite: owns the PSSQLite query boundary and enforces foreign keys for each query. The host retains schema initialization and passes the active TEST/PRODUCTION database path per operation.
 - Interface.GUI: owns the GUI lifecycle boundary and receives Engine callbacks.
+
+The host imports PSSQLite before Engine startup. Engine starts Persistence.SQLite before Interface.GUI; the persistence service registers its query command with the host. The host's existing Invoke-DbQuery function delegates to that command once available, while retaining a bootstrap-only direct PSSQLite fallback. This is an incremental boundary migration: schema creation/migrations, source seeding, and business CRUD/association operations remain host responsibilities and are not yet considered migrated.
 
 Engine starts background services before the GUI and stops services in reverse order. Service dependencies are declared in the registry and checked before startup.
 
