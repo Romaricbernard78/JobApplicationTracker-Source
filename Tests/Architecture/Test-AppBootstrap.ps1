@@ -94,13 +94,14 @@ if ($appText -match '(?m)^\s*Invoke-SqliteQuery\s+-DataSource') {
     throw 'The host must not execute PSSQLite queries directly.'
 }
 
+$configurationText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/Configuration.psm1') -Raw -Encoding UTF8
 if (
-    $configurationText -notmatch 'function Load-AppConfig' -or
-    $appText -notmatch '\$environment -notin @\(''PRODUCTION'',''TEST''\)' -or
-    $appText -notmatch 'ProductionDatabase = ''Database/candidatures\.db''' -or
-    $appText -notmatch 'TestDatabase = ''Database/candidatures_test\.db''' -or
-    $appText -notmatch 'ProductionArchives = ''Annonces''' -or
-    $appText -notmatch 'TestArchives = ''Annonces_test''' -or
+    $appText -notmatch 'function Load-AppConfig' -or
+    -not $configurationText.Contains('$environment -notin @(''PRODUCTION'',''TEST'')') -or
+    -not $configurationText.Contains('ProductionDatabase = ''Database/candidatures.db''') -or
+    -not $configurationText.Contains('TestDatabase = ''Database/candidatures_test.db''') -or
+    -not $configurationText.Contains('ProductionArchives = ''Annonces''') -or
+    -not $configurationText.Contains('TestArchives = ''Annonces_test''') -or
     $appText -notmatch 'ProductionDbPath -PathType Leaf' -or
     $appText -notmatch '\$script:SavedPostingsPath = \$script:ProductionSavedPostingsPath' -or
     $appText -notmatch '\$script:SavedPostingsPath = \$script:TestSavedPostingsPath' -or
