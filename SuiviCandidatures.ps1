@@ -100,6 +100,9 @@ $script:GetSourceDomainRowsCommand = $script:SourceRegistryModule.ExportedComman
 if ($null -eq $script:GetSourceFromUrlCommand -or $null -eq $script:GetArchiveSourceFolderNameCommand -or $null -eq $script:GetSourceDomainRowsCommand) {
     throw 'SourceRegistry entry points are not available.'
 }
+$script:ExportModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/Export.psm1') -Force -PassThru -ErrorAction Stop
+$script:ExportApplicationsCommand = $script:ExportModule.ExportedCommands['Export-JatApplicationsToExcel']
+if ($null -eq $script:ExportApplicationsCommand) { throw 'Export module entry point is not available.' }
 $script:ConfigurationModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/Configuration.psm1') -Force -PassThru -ErrorAction Stop
 $script:SaveAppConfigCommand = $script:ConfigurationModule.ExportedCommands['Save-JatAppConfig']
 $script:ReadAppConfigCommand = $script:ConfigurationModule.ExportedCommands['Read-JatAppConfig']
@@ -2657,24 +2660,24 @@ function Show-EditApplicationDialog {
 function Export-ToExcel {
     try {
         if (-not (Get-Module -ListAvailable -Name ImportExcel)) {
-            throw "The ImportExcel module is not installed.`nInstall it with: Install-Module ImportExcel -Scope CurrentUser"
+            throw "The ImportExcel module is not installed. Install it with: Install-Module ImportExcel -Scope CurrentUser"
         }
         Import-Module ImportExcel -ErrorAction Stop
+        $exportCommand = Get-Command -Name 'Export-Excel' -CommandType Function -ErrorAction Stop
         $rows = @(Get-ApplicationRows)
         if ($rows.Count -eq 0) { throw 'There are no applications to export.' }
 
         $path = Join-Path $script:ExportPath ("Job_Applications_{0}.xlsx" -f (Get-Date -Format 'yyyyMMdd_HHmm'))
-        $exportRows = $rows | Select-Object Id, Company, JobTitle, Location, Reference,
-            @{Name='PublishedDate';Expression={ ConvertTo-FrenchDisplayDate ([string]$_.PublishedDate) }},
-            @{Name='CandidateDate';Expression={ ConvertTo-FrenchDisplayDate ([string]$_.CandidateDate) }},
-            Source, Status, RefusalBy, ImportMethod
-        $exportRows | Export-Excel -Path $path -WorksheetName 'Applications' -AutoSize -AutoFilter -FreezeTopRow -BoldTopRow -TableName 'Applications'
-        Show-AppMessage -Arguments @("Export completed:`n$path", 'Excel export', 'OK', 'Information') | Out-Null
+        $formatDate = {
+            param([string]$Value)
+            ConvertTo-FrenchDisplayDate $Value
+        }.GetNewClosure()
+        $null = & $script:ExportApplicationsCommand -Rows $rows -Path $path -ExportCommand $exportCommand -FormatDate $formatDate
+        Show-AppMessage -Arguments @("Export completed: $path", 'Excel export', 'OK', 'Information') | Out-Null
     } catch {
         Show-AppMessage -Arguments @($_.Exception.Message, 'Excel export', 'OK', 'Warning') | Out-Null
     }
 }
-
 function Show-StatusDialog {
     $selected = $script:Grid.SelectedItem
     if (-not $selected) {

@@ -107,6 +107,10 @@ jobs:
         shell: pwsh
         run: ./Tests/Architecture/Test-Configuration.ps1
 
+      - name: Test application Excel export module
+        shell: pwsh
+        run: ./Tests/Architecture/Test-Export.ps1
+
       - name: Test Chrome extension Native Messaging integration contract
         shell: pwsh
         run: ./Tests/Architecture/Test-ChromeExtensionIntegration.ps1
