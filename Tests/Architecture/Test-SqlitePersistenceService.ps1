@@ -141,11 +141,12 @@ try {
     Remove-Item -LiteralPath $fixtureRoot -Recurse -Force
 
     $parameters = @{ ApplicationId = 42; Company = "O'Brien" }
+    $queryCallStart = $script:Calls.Count
     $null = & $script:RegisteredQueryCommand -DataSource $databasePath -Query 'SELECT @ApplicationId, @Company;' -Parameters $parameters
 
     Assert-JatSqliteServiceTest -Name 'Parameterized query is delegated with foreign keys enabled' -Test {
-        if ($script:Calls.Count -ne 1) { throw 'Expected exactly one SQLite call.' }
-        $call = $script:Calls[0]
+        if ($script:Calls.Count -ne ($queryCallStart + 1)) { throw 'Expected exactly one additional SQLite call.' }
+        $call = $script:Calls[$queryCallStart]
         if ($call.DataSource -ne $databasePath) { throw 'The active database path was not forwarded.' }
         if ($call.Query -notmatch '^PRAGMA foreign_keys = ON;') { throw 'Foreign-key enforcement was not prepended.' }
         if ($call.Query -notmatch 'SELECT @ApplicationId, @Company;') { throw 'The SQL query was altered.' }
@@ -154,9 +155,14 @@ try {
         }
     }
 
-    $null = & $script:RegisteredQueryCommand -DataSource $databasePath -Query 'SELECT 1;'
-    Assert-JatSqliteServiceTest -Name 'Queries without parameters are supported' -Test {
-        if ($script:Calls.Count -ne 2 -or $script:Calls[1].Parameters.Count -ne 0) {
+    $alternateDatabasePath = Join-Path ([System.IO.Path]::GetTempPath()) ('jat-persistence-test-' + [Guid]::NewGuid().ToString('N') + '.db')
+    $null = & $script:RegisteredQueryCommand -DataSource $alternateDatabasePath -Query 'SELECT 1;'
+    Assert-JatSqliteServiceTest -Name 'The active TEST/PRODUCTION database path is supplied per query' -Test {
+        if ($script:Calls.Count -ne ($queryCallStart + 2)) { throw 'The second SQLite call was not recorded.' }
+        if ($script:Calls[$queryCallStart + 1].DataSource -ne $alternateDatabasePath) {
+            throw 'The service retained a stale database path after an environment switch.'
+        }
+        if ($script:Calls[$queryCallStart + 1].Parameters.Count -ne 0) {
             throw 'The parameterless query path failed.'
         }
     }
