@@ -85,6 +85,12 @@ $script:InvokeRecordMergeCommand = $script:RecordMergerModule.ExportedCommands['
 if ($null -eq $script:InvokeRecordMergeCommand) {
     throw 'RecordMerger entry point is not available.'
 }
+$script:SourceRegistryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/SourceRegistry.psm1') -Force -PassThru -ErrorAction Stop
+$script:GetSourceFromUrlCommand = $script:SourceRegistryModule.ExportedCommands['Get-JatSourceFromUrl']
+$script:GetArchiveSourceFolderNameCommand = $script:SourceRegistryModule.ExportedCommands['Get-JatArchiveSourceFolderName']
+if ($null -eq $script:GetSourceFromUrlCommand -or $null -eq $script:GetArchiveSourceFolderNameCommand) {
+    throw 'SourceRegistry entry points are not available.'
+}
 $script:ApplicationRepositoryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/ApplicationRepository.psm1') -Force -PassThru -ErrorAction Stop
 $script:GetApplicationRowsCommand = $script:ApplicationRepositoryModule.ExportedCommands['Get-JatApplicationRows']
 $script:FindApplicationDuplicateCommand = $script:ApplicationRepositoryModule.ExportedCommands['Find-JatApplicationDuplicate']
@@ -1415,142 +1421,12 @@ function Link-PendingFranceTravailEvidence {
 
 function Get-SourceFromUrl {
     param([string]$Url)
-
-    if ([string]::IsNullOrWhiteSpace($Url)) { return '' }
-
-    try {
-        # REEL uses the shared Intervieweb ATS host.
-        # Preserve its existing special handling.
-        if ($Url -match '(?i)^https?://inrecruitingfr\.intervieweb\.it/reel/jobs/') {
-            return 'Company website'
-        }
-
-        # Extract and normalize the hostname.
-        $hostName = ([uri]$Url).Host.TrimEnd('.').ToLowerInvariant()
-
-        if ([string]::IsNullOrWhiteSpace($hostName)) {
-            return ''
-        }
-
-        # Retrieve active source/domain associations from the central registry.
-        $domainRows = @(
-            Invoke-DbQuery -Query @"
-SELECT
-    sd.Domain,
-    s.Name
-FROM SourceDomains sd
-INNER JOIN Sources s
-    ON s.Id = sd.SourceId
-WHERE
-    sd.IsActive = 1
-    AND s.IsActive = 1
-ORDER BY LENGTH(sd.Domain) DESC;
-"@
-        )
-
-        # Match the exact domain or one of its subdomains.
-        # Longest domains are checked first to avoid ambiguous matches.
-        foreach ($domainRow in $domainRows) {
-            $domain = ([string]$domainRow.Domain).Trim().TrimEnd('.').ToLowerInvariant()
-
-            if ([string]::IsNullOrWhiteSpace($domain)) { continue }
-
-            if (
-                $hostName -eq $domain -or
-                $hostName.EndsWith(
-                    '.' + $domain,
-                    [System.StringComparison]::OrdinalIgnoreCase
-                )
-            ) {
-                return [string]$domainRow.Name
-            }
-        }
-
-        # An unlisted domain is treated as a direct employer/company website.
-        return 'Company website'
-
-    } catch {
-        return ''
-    }
+    return & $script:GetSourceFromUrlCommand -Url $Url -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand
 }
-
 function Get-ArchiveSourceFolderName {
     param([AllowNull()][string]$Source)
-
-    if ([string]::IsNullOrWhiteSpace($Source)) {
-        return 'source_inconnue'
-    }
-
-    $value = $Source.Trim().ToLowerInvariant()
-    $lookupName = $Source.Trim()
-
-    # Preserve compatibility with historical source names and aliases.
-    $sourceAliases = @{
-        'france travail' = 'France Travail'
-        'francetravail' = 'France Travail'
-        'pôle emploi' = 'France Travail'
-        'pole emploi' = 'France Travail'
-        'pole-emploi' = 'France Travail'
-        'wttj' = 'Welcome to the Jungle'
-        'michaelpage' = 'Michael Page'
-    }
-
-    if ($sourceAliases.ContainsKey($value)) {
-        $lookupName = $sourceAliases[$value]
-    }
-
-    # Retrieve the archive folder from the central SQLite registry.
-    try {
-        $sourceRecord = Invoke-DbQuery -Query @"
-SELECT FolderName
-FROM Sources
-WHERE Name = @Name COLLATE NOCASE
-LIMIT 1;
-"@ -Parameters @{
-            Name = $lookupName
-        }
-
-        if (
-            $sourceRecord -and
-            -not [string]::IsNullOrWhiteSpace([string]$sourceRecord.FolderName)
-        ) {
-            return [string]$sourceRecord.FolderName
-        }
-    } catch {
-        # Continue with the legacy normalization fallback.
-    }
-
-    # For an unknown or manually entered source,
-    # create a safe and readable folder name.
-    $normalized = $Source.Trim().Normalize([Text.NormalizationForm]::FormD)
-    $builder = [System.Text.StringBuilder]::new()
-
-    foreach ($character in $normalized.ToCharArray()) {
-        $category = [Globalization.CharUnicodeInfo]::GetUnicodeCategory($character)
-
-        if ($category -eq [Globalization.UnicodeCategory]::NonSpacingMark) {
-            continue
-        }
-
-        if ([char]::IsLetterOrDigit($character)) {
-            [void]$builder.Append([char]::ToLowerInvariant($character))
-        } elseif (
-            $builder.Length -gt 0 -and
-            $builder[$builder.Length - 1] -ne '_'
-        ) {
-            [void]$builder.Append('_')
-        }
-    }
-
-    $folder = $builder.ToString().Trim('_')
-
-    if ([string]::IsNullOrWhiteSpace($folder)) {
-        return 'source_inconnue'
-    }
-
-    return $folder
+    return & $script:GetArchiveSourceFolderNameCommand -Source $Source -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand
 }
-
 function Get-ArchivedPostingPath {
     param(
         [Parameter(Mandatory)][string]$Source,

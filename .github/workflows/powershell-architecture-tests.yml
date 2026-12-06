@@ -91,6 +91,10 @@ jobs:
         shell: pwsh
         run: ./Tests/Architecture/Test-ApplicationRepository.ps1
 
+      - name: Test source registry resolution and archive folders
+        shell: pwsh
+        run: ./Tests/Architecture/Test-SourceRegistry.ps1
+
       - name: Test Chrome extension Native Messaging integration contract
         shell: pwsh
         run: ./Tests/Architecture/Test-ChromeExtensionIntegration.ps1
