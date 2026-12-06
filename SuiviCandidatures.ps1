@@ -100,6 +100,12 @@ $script:GetSourceDomainRowsCommand = $script:SourceRegistryModule.ExportedComman
 if ($null -eq $script:GetSourceFromUrlCommand -or $null -eq $script:GetArchiveSourceFolderNameCommand -or $null -eq $script:GetSourceDomainRowsCommand) {
     throw 'SourceRegistry entry points are not available.'
 }
+$script:ConfigurationModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/Configuration.psm1') -Force -PassThru -ErrorAction Stop
+$script:SaveAppConfigCommand = $script:ConfigurationModule.ExportedCommands['Save-JatAppConfig']
+$script:ReadAppConfigCommand = $script:ConfigurationModule.ExportedCommands['Read-JatAppConfig']
+if ($null -eq $script:SaveAppConfigCommand -or $null -eq $script:ReadAppConfigCommand) {
+    throw 'Configuration module entry points are not available.'
+}
 $script:ApplicationRepositoryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/ApplicationRepository.psm1') -Force -PassThru -ErrorAction Stop
 $script:GetApplicationRowsCommand = $script:ApplicationRepositoryModule.ExportedCommands['Get-JatApplicationRows']
 $script:FindApplicationDuplicateCommand = $script:ApplicationRepositoryModule.ExportedCommands['Find-JatApplicationDuplicate']
@@ -245,62 +251,28 @@ $script:ImportedHtml = ''
 
 function Save-AppConfig {
     param([Parameter(Mandatory)][ValidateSet('PRODUCTION','TEST')][string]$Environment)
-	$configDirectory = Split-Path -Parent $script:ConfigPath
-
-    if (-not (Test-Path -LiteralPath $configDirectory -PathType Container)) {
-        New-Item -ItemType Directory -Path $configDirectory -Force | Out-Null
-    }
-    $config = [ordered]@{
-        ConfigVersion = 1
-        Environment = $Environment
-        Paths = [ordered]@{
-            ProductionDatabase = 'Database/candidatures.db'
-            TestDatabase = 'Database/candidatures_test.db'
-            ProductionArchives = 'Annonces'
-            TestArchives = 'Annonces_test'
-        }
-        UpdatedAt = (Get-Date).ToString('o')
-    }
-    $json = $config | ConvertTo-Json -Depth 5
-    $temporaryPath = "$($script:ConfigPath).tmp"
-    Set-Content -LiteralPath $temporaryPath -Value $json -Encoding UTF8
-    Move-Item -LiteralPath $temporaryPath -Destination $script:ConfigPath -Force
+    return & $script:SaveAppConfigCommand -ConfigPath $script:ConfigPath -Environment $Environment
 }
 
 function Load-AppConfig {
     if (-not (Test-Path -LiteralPath $script:ConfigPath -PathType Leaf)) {
         $choice = Show-AppMessage -Arguments @(
-            "Le fichier de configuration est absent :`n$($script:ConfigPath)`n`nOui : démarrer en PRODUCTION`nNon : démarrer en TEST`nAnnuler : quitter sans ouvrir de base.",
+            "Le fichier de configuration est absent : $($script:ConfigPath). Oui : PRODUCTION. Non : TEST. Annuler : quitter.",
             'Initialisation de la configuration', 'YesNoCancel', 'Warning'
         )
-        if ($choice -eq [System.Windows.MessageBoxResult]::Cancel) { throw 'Démarrage annulé : configuration absente.' }
+        if ($choice -eq [System.Windows.MessageBoxResult]::Cancel) {
+            throw 'Démarrage annulé : configuration absente.'
+        }
         $environment = if ($choice -eq [System.Windows.MessageBoxResult]::Yes) { 'PRODUCTION' } else { 'TEST' }
         Save-AppConfig -Environment $environment
     }
 
-    try {
-        $config = Get-Content -LiteralPath $script:ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
-        $environment = ([string]$config.Environment).ToUpperInvariant()
-        if ($environment -notin @('PRODUCTION','TEST')) { throw "Valeur Environment invalide : '$environment'." }
-        if ($config.ConfigVersion -ne 1) { throw 'Version de EnvProdHomol.json non prise en charge.' }
-        $expectedPaths = @{
-            ProductionDatabase = 'Database/candidatures.db'
-            TestDatabase = 'Database/candidatures_test.db'
-            ProductionArchives = 'Annonces'
-            TestArchives = 'Annonces_test'
-        }
-        foreach ($key in $expectedPaths.Keys) {
-            if ([string]$config.Paths.$key -ne $expectedPaths[$key]) {
-                throw "Chemin de configuration inattendu pour '$key'."
-            }
-        }
-    } catch {
-        throw "Le fichier EnvProdHomol.json est invalide. Démarrage bloqué pour protéger les données.`n$($_.Exception.Message)`n`nCorrige ou restaure : $($script:ConfigPath)"
-    }
+    $config = & $script:ReadAppConfigCommand -ConfigPath $script:ConfigPath
+    $environment = [string]$config.Environment
 
     if ($environment -eq 'PRODUCTION') {
         if (-not (Test-Path -LiteralPath $script:ProductionDbPath -PathType Leaf)) {
-            throw "Base de production introuvable. Démarrage bloqué :`n$($script:ProductionDbPath)"
+            throw "Base de production introuvable. Démarrage bloqué : $($script:ProductionDbPath)"
         }
         $script:DbPath = $script:ProductionDbPath
         $script:SavedPostingsPath = $script:ProductionSavedPostingsPath
@@ -312,95 +284,6 @@ function Load-AppConfig {
     }
     $script:DatabaseEnvironment = $environment
 }
-
-function Get-SingleFileMetadata {
-    param([Parameter(Mandatory)][string]$Html)
-
-    $result = [pscustomobject]@{ Url = '' }
-
-    # Chrome JobApplicationTracker captures store the real browser URL in a
-    # dedicated meta tag. This must take precedence over canonical/og:url,
-    # which may point to the employer or a redirect destination.
-    $jatUrl = Get-MetaContent -Html $Html -Pattern '<meta\b(?=[^>]*\bname=["'']jat-source-url["''])[^>]*\bcontent=["''](.*?)["''][^>]*>'
-    if (-not $jatUrl) {
-        $jatUrl = Get-MetaContent -Html $Html -Pattern '<meta\b(?=[^>]*\bcontent=["''](.*?)["''])[^>]*\bname=["'']jat-source-url["''][^>]*>'
-    }
-    if ($jatUrl) {
-        try {
-            $parsedJatUrl = [uri]$jatUrl
-            if ($parsedJatUrl.IsAbsoluteUri -and $parsedJatUrl.Scheme -in @('http','https')) {
-                $result.Url = $parsedJatUrl.AbsoluteUri
-                return $result
-            }
-        } catch { }
-    }
-
-    # SingleFile fallback: only the original URL is used to identify the
-    # publisher/source. Its saved date is intentionally not tracked.
-    $urlMatch = [regex]::Match($Html, '(?im)^\s*url:\s*(?<value>https?://[^\s<]+)')
-    if ($urlMatch.Success) {
-        $result.Url = [System.Net.WebUtility]::HtmlDecode($urlMatch.Groups['value'].Value.Trim())
-    }
-    return $result
-}
-
-function Get-SingleFilePages {
-    # Scan the dedicated SingleFile download folder; do not modify files here.
-    if (-not $script:SavedPagesPath -or -not (Test-Path -LiteralPath $script:SavedPagesPath -PathType Container)) {
-        return @()
-    }
-    return @(Get-ChildItem -LiteralPath $script:SavedPagesPath -File -Recurse -ErrorAction SilentlyContinue |
-        Where-Object { $_.Extension -in @('.html', '.htm') } |
-        Sort-Object LastWriteTime -Descending)
-}
-
-function Clear-TemporaryCaptureFiles {
-    # Remove only temporary .htm/.html captures from the dedicated Downloads folder.
-    # Archived postings are stored elsewhere and are never touched.
-    if ([string]::IsNullOrWhiteSpace([string]$script:SavedPagesPath)) { return }
-    if (-not (Test-Path -LiteralPath $script:SavedPagesPath -PathType Container)) { return }
-
-    try {
-        $preservedPaths = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-        if ($script:GetPendingChromeCapturePaths -is [scriptblock]) {
-            $pendingPaths = @(& $script:GetPendingChromeCapturePaths)
-            foreach ($pendingPath in $pendingPaths) {
-                if (-not [string]::IsNullOrWhiteSpace([string]$pendingPath)) {
-                    $preservedPaths.Add([System.IO.Path]::GetFullPath([string]$pendingPath)) | Out-Null
-                }
-            }
-        }
-
-        $temporaryFiles = @(
-            Get-ChildItem -LiteralPath $script:SavedPagesPath -File -Recurse -ErrorAction Stop |
-                Where-Object { [System.IO.Path]::GetExtension($_.Name) -in @('.htm', '.html') }
-        )
-        foreach ($file in $temporaryFiles) {
-            $fullPath = [System.IO.Path]::GetFullPath($file.FullName)
-            if ($preservedPaths.Contains($fullPath)) {
-                continue
-            }
-            & $script:RemoveTemporaryCaptureFileCommand -Path $fullPath -CaptureRoot $script:SavedPagesPath -ArchiveRoot $script:SavedPostingsPath | Out-Null
-        }
-    } catch {
-        try {
-            [System.Diagnostics.Debug]::WriteLine("JobApplicationTracker cleanup warning: $($_.Exception.Message)")
-        } catch { }
-    }
-}
-
-Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
-
-try {
-    Import-Module PSSQLite -ErrorAction Stop
-} catch {
-    Write-Error "Le module PSSQLite est introuvable. Install it with: Install-Module PSSQLite -Scope CurrentUser"
-    exit 1
-}
-
-# Set by the Engine-managed Persistence.SQLite service before database initialization.
-$script:InvokeSqliteQueryCommand = $null
-
 function Update-EnvironmentVisuals {
     if ($script:SetGuiEnvironment -isnot [scriptblock]) {
         throw 'Interface.GUI did not provide the environment presentation operation.'

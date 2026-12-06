@@ -12,6 +12,7 @@ $files = @(
     (Join-Path $projectRoot 'Core/ApplicationRepository.psm1'),
     (Join-Path $projectRoot 'Core/SourceRegistry.psm1'),
     (Join-Path $projectRoot 'Core/SiteRulesRepository.psm1'),
+    (Join-Path $projectRoot 'Core/Configuration.psm1'),
     (Join-Path $projectRoot 'Core/AssociationRepository.psm1'),
     (Join-Path $projectRoot 'Modules/Persistence/SQLite/SQLite.psm1'),
     (Join-Path $projectRoot 'Modules/Interface/GUI/GUI.psm1'),
