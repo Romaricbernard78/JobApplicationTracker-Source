@@ -2372,7 +2372,7 @@ function Remove-SelectedTestApplication {
             'TEST row deleted', 'OK', 'Information'
         ) | Out-Null
     } catch {
-        try { Invoke-DbQuery -Query 'ROLLBACK;' | Out-Null } catch { }
+        # Persistence.SQLite already rolls back the transaction on failure.
         Show-AppMessage -Arguments @(
             "The TEST row could not be deleted:`n$($_.Exception.Message)",
             'Deletion failed', 'OK', 'Error'
