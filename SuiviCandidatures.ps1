@@ -85,6 +85,11 @@ $script:InvokeRecordMergeCommand = $script:RecordMergerModule.ExportedCommands['
 if ($null -eq $script:InvokeRecordMergeCommand) {
     throw 'RecordMerger entry point is not available.'
 }
+$script:AssociationRepositoryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AssociationRepository.psm1') -Force -PassThru -ErrorAction Stop
+$script:AssociationRepositoryCommands = $script:AssociationRepositoryModule.ExportedCommands
+if ($script:AssociationRepositoryCommands.Count -ne 11) {
+    throw 'AssociationRepository entry points are incomplete.'
+}
 $script:SourceRegistryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/SourceRegistry.psm1') -Force -PassThru -ErrorAction Stop
 $script:GetSourceFromUrlCommand = $script:SourceRegistryModule.ExportedCommands['Get-JatSourceFromUrl']
 $script:GetArchiveSourceFolderNameCommand = $script:SourceRegistryModule.ExportedCommands['Get-JatArchiveSourceFolderName']
@@ -719,7 +724,7 @@ function Find-ExternalLinkedInTargetApplication {
     param([Parameter(Mandatory)][string]$PartnerUrl)
     $key = Get-NormalizedAnnouncementUrlKey $PartnerUrl
     if (-not $key) { return $null }
-    $rows = @(Invoke-DbQuery -Query "SELECT Id, Source, Company, JobTitle, Location, ApplyUrl, HtmlFilePath FROM Applications WHERE Source <> 'LinkedIn' AND HtmlFilePath IS NOT NULL AND TRIM(HtmlFilePath) <> '' ORDER BY Id DESC;")
+    $rows = @(& $script:AssociationRepositoryCommands['Get-JatExternalLinkedInTargetRows'] -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand)
     foreach ($row in $rows) {
         if ((Get-NormalizedAnnouncementUrlKey ([string]$row.ApplyUrl)) -eq $key) { return $row }
         $path = [string]$row.HtmlFilePath
@@ -735,21 +740,12 @@ function Find-ExternalLinkedInTargetApplication {
     }
     return $null
 }
-
 function Get-ExternalLinkedInContentCandidateInputs {
     [CmdletBinding()]
     param()
 
     $rows = @(
-        Invoke-DbQuery -Query @'
-SELECT Id, Source, Company, JobTitle, Location, ApplyUrl, HtmlFilePath
-FROM Applications
-WHERE COALESCE(Source, '') <> 'LinkedIn'
-  AND HtmlFilePath IS NOT NULL
-  AND TRIM(HtmlFilePath) <> ''
-ORDER BY Id DESC
-LIMIT 100;
-'@
+        & $script:AssociationRepositoryCommands['Get-JatExternalLinkedInContentCandidateRows'] -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand
     )
 
     $candidates = [System.Collections.Generic.List[object]]::new()
@@ -810,14 +806,7 @@ function Find-LinkedInExternalContentCandidates {
     }
 
     $rows = @(
-        Invoke-DbQuery -Query @'
-SELECT Id, ApplicationId, Status, SecondaryUrl, PartnerUrl, EvidenceHtmlPath
-FROM AnnouncementLinks
-WHERE SecondarySource = 'LinkedIn'
-  AND EvidenceHtmlPath IS NOT NULL
-  AND TRIM(EvidenceHtmlPath) <> ''
-ORDER BY Id DESC;
-'@
+        & $script:AssociationRepositoryCommands['Get-JatLinkedInEvidenceRows'] -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand
     )
 
     $candidates = [System.Collections.Generic.List[object]]::new()
@@ -878,122 +867,12 @@ ORDER BY Id DESC;
 
 function Save-LinkedInExternalEvidence {
     param(
-        [Parameter(Mandatory)]
-        [object]$Evidence,
-
-        [Parameter(Mandatory)]
-        [string]$ArchivedHtmlPath,
-
-        [AllowNull()]
-        [object]$Application
+        [Parameter(Mandatory)][object]$Evidence,
+        [Parameter(Mandatory)][string]$ArchivedHtmlPath,
+        [AllowNull()][object]$Application
     )
-
-    $key = [string]$Evidence.PartnerUrlKey
-
-    if ([string]::IsNullOrWhiteSpace($key)) {
-        throw 'The LinkedIn outbound offer URL could not be normalized safely.'
-    }
-
-    $existing = @(
-        Invoke-DbQuery `
-            -Query @'
-SELECT Id, ApplicationId, Status
-FROM AnnouncementLinks
-WHERE PartnerUrlKey = @key
-  AND SecondarySource = 'LinkedIn';
-'@ `
-            -Parameters @{ key = $key }
-    )
-
-    $appId = [DBNull]::Value
-    $status = 'Pending'
-    $primarySource = 'Company website'
-    $partnerName = ''
-
-    if ($Application) {
-        $appId = [int]$Application.Id
-        $status = 'Linked'
-        $primarySource = [string]$Application.Source
-        $partnerName = [string]$Application.Company
-    }
-
-    $params = @{
-        applicationId = $appId
-        primarySource = $primarySource
-        secondaryUrl = [string]$Evidence.LinkedInUrl
-        partnerName = $partnerName
-        partnerUrl = [string]$Evidence.PartnerUrl
-        partnerKey = $key
-        status = $status
-        evidencePath = $ArchivedHtmlPath
-    }
-
-    if ($existing.Count -gt 0) {
-
-        $existingApplicationId = $existing[0].ApplicationId
-        $existingStatus = [string]$existing[0].Status
-
-        # Never modify evidence already associated with an application.
-        if (
-            $null -ne $existingApplicationId -and
-            $existingApplicationId -isnot [DBNull]
-        ) {
-            return
-        }
-
-        # Only pending evidence without an application can be refreshed.
-        if ($existingStatus -ne 'Pending') {
-            return
-        }
-
-        $params.id = [int]$existing[0].Id
-
-        Invoke-DbQuery -Query @'
-UPDATE AnnouncementLinks
-SET PrimarySource = COALESCE(NULLIF(PrimarySource, ''), NULLIF(@primarySource, '')),
-    SecondaryUrl = COALESCE(NULLIF(SecondaryUrl, ''), NULLIF(@secondaryUrl, '')),
-    PartnerName = COALESCE(NULLIF(PartnerName, ''), NULLIF(@partnerName, '')),
-    PartnerUrl = COALESCE(NULLIF(PartnerUrl, ''), NULLIF(@partnerUrl, '')),
-    EvidenceHtmlPath = COALESCE(NULLIF(EvidenceHtmlPath, ''), NULLIF(@evidencePath, '')),
-    UpdatedAt = CURRENT_TIMESTAMP
-WHERE Id = @id
-  AND ApplicationId IS NULL
-  AND Status = 'Pending';
-'@ -Parameters $params | Out-Null
-
-    }else {
-
-        Invoke-DbQuery -Query @'
-INSERT INTO AnnouncementLinks (
-    ApplicationId,
-    PrimarySource,
-    SecondarySource,
-    SecondaryReference,
-    SecondaryUrl,
-    PartnerName,
-    PartnerUrl,
-    PartnerUrlKey,
-    RelationshipType,
-    Status,
-    EvidenceHtmlPath
-)
-VALUES (
-    @applicationId,
-    @primarySource,
-    'LinkedIn',
-    NULL,
-    @secondaryUrl,
-    @partnerName,
-    @partnerUrl,
-    @partnerKey,
-    'ExternalJobListing',
-    @status,
-    @evidencePath
-);
-'@ -Parameters $params | Out-Null
-    }
+    & $script:AssociationRepositoryCommands['Save-JatLinkedInExternalEvidence'] -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -Evidence $Evidence -ArchivedHtmlPath $ArchivedHtmlPath -Application $Application
 }
-
 function Confirm-LinkedInContentAssociation {
     [CmdletBinding()]
     param(
@@ -1209,17 +1088,11 @@ WHERE Id = @announcementLinkId
 }
 
 function Link-PendingLinkedInExternalEvidence {
-    param([Parameter(Mandatory)][int]$ApplicationId, [Parameter(Mandatory)][string]$PartnerUrl)
-    $key=Get-NormalizedAnnouncementUrlKey $PartnerUrl
+    param([Parameter(Mandatory)][int]$ApplicationId,[Parameter(Mandatory)][string]$PartnerUrl)
+    $key = Get-NormalizedAnnouncementUrlKey $PartnerUrl
     if (-not $key) { return 0 }
-    $pending=@(Invoke-DbQuery -Query "SELECT Id FROM AnnouncementLinks WHERE PartnerUrlKey=@key AND SecondarySource='LinkedIn' AND Status='Pending';" -Parameters @{key=$key})
-    $app=@(Invoke-DbQuery -Query 'SELECT Source, Company FROM Applications WHERE Id=@id;' -Parameters @{id=$ApplicationId})
-    $primarySource='Company website'; $partnerName=''
-    if ($app.Count -gt 0) { if ($app[0].Source) { $primarySource=[string]$app[0].Source }; if ($app[0].Company) { $partnerName=[string]$app[0].Company } }
-    foreach ($item in $pending) { Invoke-DbQuery -Query "UPDATE AnnouncementLinks SET ApplicationId=@appId, PrimarySource=@primarySource, PartnerName=@partnerName, Status='Linked', UpdatedAt=CURRENT_TIMESTAMP WHERE Id=@id;" -Parameters @{appId=$ApplicationId;primarySource=$primarySource;partnerName=$partnerName;id=$item.Id} | Out-Null }
-    return $pending.Count
+    return & $script:AssociationRepositoryCommands['Link-JatPendingLinkedInExternalEvidence'] -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -ApplicationId $ApplicationId -PartnerUrlKey $key
 }
-
 function Get-LinkedInDavidsonPartnerEvidence {
     param([Parameter(Mandatory)][string]$Html, [AllowEmptyString()][string]$LinkedInUrl = '')
 
@@ -1273,7 +1146,7 @@ function Find-DavidsonApplicationByPartnerUrl {
     param([Parameter(Mandatory)][string]$PartnerUrl)
     $targetKey = Get-NormalizedAnnouncementUrlKey $PartnerUrl
     if (-not $targetKey) { return $null }
-    $rows = @(Invoke-DbQuery -Query "SELECT Id, HtmlFilePath FROM Applications WHERE Company = 'Davidson' AND Source = 'Company website' AND HtmlFilePath IS NOT NULL AND TRIM(HtmlFilePath) <> '' ORDER BY Id DESC;")
+    $rows = @(& $script:AssociationRepositoryCommands['Get-JatDavidsonApplicationRows'] -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand)
     foreach ($row in $rows) {
         $path = [string]$row.HtmlFilePath
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
@@ -1286,67 +1159,25 @@ function Find-DavidsonApplicationByPartnerUrl {
     }
     return $null
 }
-
 function Save-LinkedInDavidsonEvidence {
     param(
         [Parameter(Mandatory)][object]$Evidence,
         [Parameter(Mandatory)][string]$ArchivedHtmlPath,
         [AllowNull()][object]$Application
     )
-    $partnerKey = [string]$Evidence.PartnerUrlKey
-    if (-not $partnerKey) { throw 'The LinkedIn capture contains a Davidson link, but its official URL could not be normalized safely.' }
-    $existing = @(Invoke-DbQuery -Query 'SELECT Id FROM AnnouncementLinks WHERE PartnerUrlKey = @key AND SecondarySource = @source;' -Parameters @{ key=$partnerKey; source='LinkedIn' })
-    $applicationId = [DBNull]::Value
-    $status = 'Pending'
-    if ($Application) { $applicationId = [int]$Application.Id; $status = 'Linked' }
-    $params = @{
-        applicationId = $applicationId
-        secondaryUrl = [string]$Evidence.LinkedInUrl
-        partnerName = 'Davidson'
-        partnerUrl = [string]$Evidence.PartnerUrl
-        partnerKey = $partnerKey
-        status = $status
-        evidencePath = $ArchivedHtmlPath
-    }
-    if ($existing.Count -gt 0) {
-        $params.id = [int]$existing[0].Id
-        Invoke-DbQuery -Query @'
-UPDATE AnnouncementLinks
-SET ApplicationId = COALESCE(@applicationId, ApplicationId),
-    SecondaryUrl = @secondaryUrl,
-    PartnerName = @partnerName,
-    PartnerUrl = @partnerUrl,
-    Status = CASE WHEN @status = 'Linked' THEN 'Linked' ELSE Status END,
-    EvidenceHtmlPath = @evidencePath,
-    UpdatedAt = CURRENT_TIMESTAMP
-WHERE Id = @id;
-'@ -Parameters $params | Out-Null
-    } else {
-        Invoke-DbQuery -Query @'
-INSERT INTO AnnouncementLinks
-(ApplicationId, PrimarySource, SecondarySource, SecondaryReference, SecondaryUrl, PartnerName, PartnerUrl, PartnerUrlKey, RelationshipType, Status, EvidenceHtmlPath)
-VALUES
-(@applicationId, 'Company website', 'LinkedIn', NULL, @secondaryUrl, @partnerName, @partnerUrl, @partnerKey, 'EmployerListing', @status, @evidencePath);
-'@ -Parameters $params | Out-Null
-    }
+    & $script:AssociationRepositoryCommands['Save-JatLinkedInDavidsonEvidence'] -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -Evidence $Evidence -ArchivedHtmlPath $ArchivedHtmlPath -Application $Application
 }
-
 function Link-PendingLinkedInEvidence {
-    param([Parameter(Mandatory)][int]$ApplicationId, [Parameter(Mandatory)][string]$DavidsonUrl)
+    param([Parameter(Mandatory)][int]$ApplicationId,[Parameter(Mandatory)][string]$DavidsonUrl)
     $key = Get-NormalizedAnnouncementUrlKey $DavidsonUrl
     if (-not $key) { return 0 }
-    $pending = @(Invoke-DbQuery -Query "SELECT Id FROM AnnouncementLinks WHERE PartnerUrlKey = @key AND SecondarySource = 'LinkedIn' AND Status = 'Pending';" -Parameters @{ key=$key })
-    foreach ($item in $pending) {
-        Invoke-DbQuery -Query "UPDATE AnnouncementLinks SET ApplicationId = @appId, Status = 'Linked', UpdatedAt = CURRENT_TIMESTAMP WHERE Id = @id;" -Parameters @{ appId=$ApplicationId; id=$item.Id } | Out-Null
-    }
-    return $pending.Count
+    return & $script:AssociationRepositoryCommands['Link-JatPendingLinkedInEvidence'] -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -ApplicationId $ApplicationId -PartnerUrlKey $key
 }
-
 function Find-HelloworkApplicationByPartnerUrl {
     param([Parameter(Mandatory)][string]$PartnerUrl)
     $targetKey = Get-NormalizedAnnouncementUrlKey $PartnerUrl
     if (-not $targetKey) { return $null }
-    $rows = @(Invoke-DbQuery -Query "SELECT Id, HtmlFilePath FROM Applications WHERE Source = 'Hellowork' AND HtmlFilePath IS NOT NULL AND TRIM(HtmlFilePath) <> '' ORDER BY Id DESC;")
+    $rows = @(& $script:AssociationRepositoryCommands['Get-JatHelloworkApplicationRows'] -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand)
     foreach ($row in $rows) {
         $path = [string]$row.HtmlFilePath
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
@@ -1360,7 +1191,6 @@ function Find-HelloworkApplicationByPartnerUrl {
     }
     return $null
 }
-
 function Save-FranceTravailPartnerEvidence {
     param(
         [Parameter(Mandatory)][object]$Evidence,
@@ -1369,56 +1199,14 @@ function Save-FranceTravailPartnerEvidence {
         [AllowNull()][object]$Application
     )
     $partnerKey = Get-NormalizedAnnouncementUrlKey ([string]$Evidence.PartnerUrl)
-    if (-not $partnerKey) { throw 'The France Travail page contains a partner link, but its URL could not be normalized safely.' }
-    $existing = @(Invoke-DbQuery -Query 'SELECT Id FROM AnnouncementLinks WHERE PartnerUrlKey = @key AND SecondarySource = @source;' -Parameters @{ key=$partnerKey; source='France Travail' })
-    $applicationId = [DBNull]::Value
-    $status = 'Pending'
-    if ($Application) { $applicationId = [int]$Application.Id; $status = 'Linked' }
-    $params = @{
-        applicationId = $applicationId
-        reference = [string]$Evidence.FranceTravailReference
-        secondaryUrl = $FranceTravailUrl
-        partnerName = [string]$Evidence.PartnerName
-        partnerUrl = [string]$Evidence.PartnerUrl
-        partnerKey = $partnerKey
-        status = $status
-        evidencePath = $ArchivedHtmlPath
-    }
-    if ($existing.Count -gt 0) {
-        $params.id = [int]$existing[0].Id
-        Invoke-DbQuery -Query @'
-UPDATE AnnouncementLinks
-SET ApplicationId = COALESCE(@applicationId, ApplicationId),
-    SecondaryReference = @reference,
-    SecondaryUrl = @secondaryUrl,
-    PartnerName = @partnerName,
-    PartnerUrl = @partnerUrl,
-    Status = CASE WHEN @status = 'Linked' THEN 'Linked' ELSE Status END,
-    EvidenceHtmlPath = @evidencePath,
-    UpdatedAt = CURRENT_TIMESTAMP
-WHERE Id = @id;
-'@ -Parameters $params | Out-Null
-    } else {
-        Invoke-DbQuery -Query @'
-INSERT INTO AnnouncementLinks
-(ApplicationId, PrimarySource, SecondarySource, SecondaryReference, SecondaryUrl, PartnerName, PartnerUrl, PartnerUrlKey, RelationshipType, Status, EvidenceHtmlPath)
-VALUES
-(@applicationId, 'Hellowork', 'France Travail', @reference, @secondaryUrl, @partnerName, @partnerUrl, @partnerKey, 'PartnerRedirect', @status, @evidencePath);
-'@ -Parameters $params | Out-Null
-    }
+    & $script:AssociationRepositoryCommands['Save-JatFranceTravailPartnerEvidence'] -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -Evidence $Evidence -FranceTravailUrl $FranceTravailUrl -ArchivedHtmlPath $ArchivedHtmlPath -Application $Application -PartnerUrlKey $partnerKey
 }
-
 function Link-PendingFranceTravailEvidence {
-    param([Parameter(Mandatory)][int]$ApplicationId, [Parameter(Mandatory)][string]$HelloworkUrl)
+    param([Parameter(Mandatory)][int]$ApplicationId,[Parameter(Mandatory)][string]$HelloworkUrl)
     $key = Get-NormalizedAnnouncementUrlKey $HelloworkUrl
     if (-not $key) { return 0 }
-    $pending = @(Invoke-DbQuery -Query "SELECT Id FROM AnnouncementLinks WHERE PartnerUrlKey = @key AND Status = 'Pending';" -Parameters @{ key=$key })
-    foreach ($item in $pending) {
-        Invoke-DbQuery -Query "UPDATE AnnouncementLinks SET ApplicationId = @appId, Status = 'Linked', UpdatedAt = CURRENT_TIMESTAMP WHERE Id = @id;" -Parameters @{ appId=$ApplicationId; id=$item.Id } | Out-Null
-    }
-    return $pending.Count
+    return & $script:AssociationRepositoryCommands['Link-JatPendingFranceTravailEvidence'] -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -ApplicationId $ApplicationId -PartnerUrlKey $key
 }
-
 function Get-SourceFromUrl {
     param([string]$Url)
     return & $script:GetSourceFromUrlCommand -Url $Url -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand
