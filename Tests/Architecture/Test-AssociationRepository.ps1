@@ -128,8 +128,10 @@ try {
     $before = $script:Calls.Count
     $davidsonCount = & $commands['Link-JatPendingLinkedInEvidence'] -DataSource $dbPath -QueryCommand $queryCommand -ApplicationId 22 -PartnerUrlKey 'https://davidson.fr/nos-offres/1'
     Assert-JatAssociationRepositoryTest -Name 'Pending Davidson LinkedIn evidence links only LinkedIn records' -Test {
-        $update = @($script:Calls | Select-Object -Skip $before | Where-Object { $_.Query -match 'UPDATE AnnouncementLinks' })[-1]
-        if ($davidsonCount -ne 2 -or $update.Query -notmatch "SecondarySource = 'LinkedIn'") {
+        $newCalls = @($script:Calls | Select-Object -Skip $before)
+        $selection = @($newCalls | Where-Object { $_.Query -match "SecondarySource = 'LinkedIn' AND Status = 'Pending'" })[-1]
+        $updates = @($newCalls | Where-Object { $_.Query -match 'UPDATE AnnouncementLinks' })
+        if ($davidsonCount -ne 2 -or $updates.Count -ne 2 -or $null -eq $selection) {
             throw 'Davidson pending evidence linking changed.'
         }
     }
