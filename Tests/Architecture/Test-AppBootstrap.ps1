@@ -15,6 +15,7 @@ $files = @(
     (Join-Path $projectRoot 'Core/Configuration.psm1'),
     (Join-Path $projectRoot 'Core/Export.psm1'),
     (Join-Path $projectRoot 'Core/ExternalApiAdapters.psm1'),
+    (Join-Path $projectRoot 'Core/ArchivePaths.psm1'),
     (Join-Path $projectRoot 'Core/AssociationRepository.psm1'),
     (Join-Path $projectRoot 'Modules/Persistence/SQLite/SQLite.psm1'),
     (Join-Path $projectRoot 'Modules/Interface/GUI/GUI.psm1'),

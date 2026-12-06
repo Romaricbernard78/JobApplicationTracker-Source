@@ -115,6 +115,10 @@ jobs:
         shell: pwsh
         run: ./Tests/Architecture/Test-ExternalApiAdapters.ps1
 
+      - name: Test archive path helpers
+        shell: pwsh
+        run: ./Tests/Architecture/Test-ArchivePaths.ps1
+
       - name: Test Chrome extension Native Messaging integration contract
         shell: pwsh
         run: ./Tests/Architecture/Test-ChromeExtensionIntegration.ps1
