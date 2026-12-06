@@ -56,7 +56,11 @@ try {
         $script:RegisteredQueryCommand = $QueryCommand
     }.GetNewClosure()
 
-    $startResult = & $start -Context @{ OnDatabaseReady = $registeredCallback }
+    $sqliteExecutor = Get-Command -Name 'Invoke-SqliteQuery' -CommandType Function -ErrorAction Stop
+    $startResult = & $start -Context @{
+        SqliteQueryExecutor = $sqliteExecutor
+        OnDatabaseReady = $registeredCallback
+    }
 
     Assert-JatSqliteServiceTest -Name 'Service starts and registers its query command with Engine' -Test {
         if ($startResult.Status -ne 'Started' -or $null -eq $script:RegisteredQueryCommand) {

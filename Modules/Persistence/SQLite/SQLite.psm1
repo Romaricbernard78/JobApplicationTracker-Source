@@ -1,5 +1,7 @@
 Set-StrictMode -Version Latest
 
+$script:SqliteQueryExecutor = $null
+
 function Invoke-JatSqliteQuery {
     [CmdletBinding()]
     param(
@@ -23,13 +25,15 @@ function Invoke-JatSqliteQuery {
     }
 
     $queryWithForeignKeys = "PRAGMA foreign_keys = ON;`n$Query"
-    $sqliteCommand = Get-Command -Name 'Invoke-SqliteQuery' -ErrorAction Stop
-
-    if ($Parameters.Count -gt 0) {
-        return & $sqliteCommand -DataSource $DataSource -Query $queryWithForeignKeys -SqlParameters $Parameters -ErrorAction Stop
+    if ($null -eq $script:SqliteQueryExecutor) {
+        throw 'The PSSQLite query executor has not been registered with Persistence.SQLite.'
     }
 
-    return & $sqliteCommand -DataSource $DataSource -Query $queryWithForeignKeys -ErrorAction Stop
+    if ($Parameters.Count -gt 0) {
+        return & $script:SqliteQueryExecutor -DataSource $DataSource -Query $queryWithForeignKeys -SqlParameters $Parameters -ErrorAction Stop
+    }
+
+    return & $script:SqliteQueryExecutor -DataSource $DataSource -Query $queryWithForeignKeys -ErrorAction Stop
 }
 
 function Start-JatService {
@@ -39,12 +43,17 @@ function Start-JatService {
         [hashtable]$Context = @{}
     )
 
-    $null = Get-Command -Name 'Invoke-SqliteQuery' -ErrorAction Stop
+    $sqliteExecutor = $Context['SqliteQueryExecutor']
+    if ($sqliteExecutor -isnot [System.Management.Automation.CommandInfo]) {
+        throw 'Persistence.SQLite requires a PSSQLite Invoke-SqliteQuery command supplied by the host.'
+    }
+
     $registerCommand = $Context['OnDatabaseReady']
     if ($registerCommand -isnot [scriptblock]) {
         throw 'Persistence.SQLite requires the OnDatabaseReady Engine callback.'
     }
 
+    $script:SqliteQueryExecutor = $sqliteExecutor
     $queryCommand = Get-Command -Name 'Invoke-JatSqliteQuery' -CommandType Function -ErrorAction Stop
     & $registerCommand -QueryCommand $queryCommand
 
@@ -62,6 +71,7 @@ function Stop-JatService {
         [hashtable]$Context = @{}
     )
 
+    $script:SqliteQueryExecutor = $null
     $unregisterCommand = $Context['OnDatabaseStopped']
     if ($unregisterCommand -is [scriptblock]) {
         & $unregisterCommand

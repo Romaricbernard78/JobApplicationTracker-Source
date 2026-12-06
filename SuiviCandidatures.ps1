@@ -3980,6 +3980,7 @@ $analysisCommand = $script:InvokeAnalysisJobCommand
 $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Function -ErrorAction Stop
 
 $engineContext = @{
+    SqliteQueryExecutor = Get-Command -Name 'Invoke-SqliteQuery' -CommandType Function -ErrorAction Stop
     OnDatabaseReady = {
         param($QueryCommand)
         if ($null -eq $QueryCommand -or $QueryCommand.Name -ne 'Invoke-JatSqliteQuery') {
