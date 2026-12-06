@@ -16,7 +16,7 @@ function Confirm-JatLinkedInContentAssociation {
     param(
         [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$ApplicationId,
         [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$AnnouncementLinkId,
-        [Parameter(Mandatory)][System.Management.Automation.CommandInfo]$TransactionCommand,
+        [Parameter(Mandatory)][scriptblock]$TransactionCommand,
         [Parameter(Mandatory)][object]$LinkedInData,
         [Parameter()][AllowEmptyString()][string]$LinkedInUrlFallback = ''
     )

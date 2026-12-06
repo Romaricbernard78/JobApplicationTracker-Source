@@ -886,7 +886,7 @@ function Confirm-LinkedInContentAssociation {
     }
     return & $script:AssociationRepositoryCommands['Confirm-JatLinkedInContentAssociation'] `
         -DataSource $script:DbPath `
-        -TransactionCommand $script:InvokeSqliteTransactionCommand `
+        -TransactionCommand $script:InvokeSqliteTransactionCommand.ScriptBlock `
         -ApplicationId $ApplicationId `
         -AnnouncementLinkId $AnnouncementLinkId `
         -LinkedInData $LinkedInData `

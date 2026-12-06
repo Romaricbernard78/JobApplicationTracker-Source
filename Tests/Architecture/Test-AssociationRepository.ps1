@@ -127,7 +127,7 @@ try {
         Location = 'Cluny'
         LinkedInUrl = 'https://linkedin.com/jobs/view/123'
     }
-    $confirmation = & $commands['Confirm-JatLinkedInContentAssociation'] -DataSource $dbPath -TransactionCommand $transactionCommand -ApplicationId 22 -AnnouncementLinkId 33 -LinkedInData $linkedinData
+    $confirmation = & $commands['Confirm-JatLinkedInContentAssociation'] -DataSource $dbPath -TransactionCommand $transactionCommand.ScriptBlock -ApplicationId 22 -AnnouncementLinkId 33 -LinkedInData $linkedinData
     Assert-JatAssociationRepositoryTest -Name 'Manual LinkedIn content association updates the application and evidence in one transaction' -Test {
         if (-not $confirmation.Success -or $confirmation.ApplicationId -ne 22 -or $confirmation.AnnouncementLinkId -ne 33) {
             throw 'The manual association result is incorrect.'
