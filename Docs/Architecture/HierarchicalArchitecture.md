@@ -65,10 +65,10 @@ A service is a long-lived application component, not a request-time business mod
 Current services:
 
 - Communication.Chrome: owns the Windows named-pipe transport.
-- Persistence.SQLite: owns the PSSQLite query boundary and enforces foreign keys for each query. The host retains schema initialization and passes the active TEST/PRODUCTION database path per operation.
+- Persistence.SQLite: owns the PSSQLite query boundary, schema creation, source seeding, compatibility migrations and default site-rule seeding. It enforces foreign keys for each query and accepts the active TEST/PRODUCTION database path per operation.
 - Interface.GUI: owns the GUI lifecycle boundary and receives Engine callbacks.
 
-The host imports PSSQLite before Engine startup. Engine starts Persistence.SQLite before Interface.GUI; the persistence service registers its query command with the host. The host's existing Invoke-DbQuery function delegates to that command once available, while retaining a bootstrap-only direct PSSQLite fallback. This is an incremental boundary migration: schema creation/migrations, source seeding, and business CRUD/association operations remain host responsibilities and are not yet considered migrated.
+The host imports PSSQLite before Engine startup and injects its Invoke-SqliteQuery command into Engine context. Engine starts Persistence.SQLite before Interface.GUI; the persistence service registers both its query and database-initialization commands with the host. The host's existing Invoke-DbQuery function delegates to the query command, while Initialize-Database now only prepares application directories and delegates schema creation, source seeding, compatibility migrations and default site-rule seeding to Persistence.SQLite. The service receives the host's source-resolution callback for legacy URL migration. Business CRUD/association operations and application-specific source resolution remain host responsibilities and are not yet considered migrated.
 
 Engine starts background services before the GUI and stops services in reverse order. Service dependencies are declared in the registry and checked before startup.
 

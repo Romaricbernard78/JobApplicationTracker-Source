@@ -80,10 +80,14 @@ try {
             throw 'The service did not register a usable query command.'
         }
         if ($script:RegisteredQueryCommand.Name -ne 'Invoke-JatSqliteQuery') {
-            throw 'The registered command has an unexpected name.'
+            throw 'The registered query command has an unexpected name.'
+        }
+        if ($script:RegisteredInitializeCommand.Name -ne 'Initialize-JatDatabase') {
+            throw 'The database initialization command was not registered.'
         }
     }
 
+    $databasePath = Join-Path ([System.IO.Path]::GetTempPath()) ('jat-persistence-' + [Guid]::NewGuid().ToString('N') + '.db')
     $fixtureRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('jat-init-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
     $schemaPath = Join-Path $fixtureRoot 'schema.json'
@@ -136,7 +140,6 @@ try {
     }
     Remove-Item -LiteralPath $fixtureRoot -Recurse -Force
 
-    $databasePath = Join-Path ([System.IO.Path]::GetTempPath()) ('jat-persistence-' + [Guid]::NewGuid().ToString('N') + '.db')
     $parameters = @{ ApplicationId = 42; Company = "O'Brien" }
     $null = & $script:RegisteredQueryCommand -DataSource $databasePath -Query 'SELECT @ApplicationId, @Company;' -Parameters $parameters
 
