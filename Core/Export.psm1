@@ -35,7 +35,7 @@ function Export-JatApplicationsToExcel {
         [Parameter(Mandatory)][scriptblock]$FormatDate
     )
 
-    if ($Rows.Count -eq 0) {
+    if ($null -eq $Rows -or @($Rows).Count -eq 0) {
         throw 'There are no applications to export.'
     }
 

@@ -66,8 +66,9 @@ try {
         }
     }
 
+    $emptyRows = [object[]]@()
     $emptyRejected=$false
-    try { $null=& $commands['Export-JatApplicationsToExcel'] -Rows @() -Path $path -ExportCommand $exportCommand -FormatDate $formatDate } catch { $emptyRejected=$_.Exception.Message -match 'no applications to export' }
+    try { $null=& $commands['Export-JatApplicationsToExcel'] -Rows $emptyRows -Path $path -ExportCommand $exportCommand -FormatDate $formatDate } catch { $emptyRejected=$_.Exception.Message -match 'no applications to export' }
     Assert-JatExportTest -Name 'Empty application lists are rejected before creating an export' -Test {
         if (-not $emptyRejected) { throw 'An empty export was accepted.' }
     }
