@@ -87,7 +87,7 @@ if ($null -eq $script:InvokeRecordMergeCommand) {
 }
 $script:AssociationRepositoryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AssociationRepository.psm1') -Force -PassThru -ErrorAction Stop
 $script:AssociationRepositoryCommands = $script:AssociationRepositoryModule.ExportedCommands
-if ($script:AssociationRepositoryCommands.Count -ne 11) {
+if ($script:AssociationRepositoryCommands.Count -ne 12) {
     throw 'AssociationRepository entry points are incomplete.'
 }
 $script:SourceRegistryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/SourceRegistry.psm1') -Force -PassThru -ErrorAction Stop
@@ -876,217 +876,22 @@ function Save-LinkedInExternalEvidence {
 function Confirm-LinkedInContentAssociation {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)]
-        [ValidateRange(1, [int]::MaxValue)]
-        [int]$ApplicationId,
-
-        [Parameter(Mandatory)]
-        [ValidateRange(1, [int]::MaxValue)]
-        [int]$AnnouncementLinkId,
-
-        [Parameter(Mandatory)]
-        [object]$LinkedInData,
-
-        [Parameter()]
-        [AllowEmptyString()]
-        [string]$LinkedInUrlFallback = ''
+        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$ApplicationId,
+        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$AnnouncementLinkId,
+        [Parameter(Mandatory)][object]$LinkedInData,
+        [Parameter()][AllowEmptyString()][string]$LinkedInUrlFallback = ''
     )
-
-    $connection = $null
-    $transaction = $null
-
-    try {
-        if ([string]::IsNullOrWhiteSpace($script:DbPath)) {
-            throw 'Database path is not configured.'
-        }
-
-        $connection = New-SQLiteConnection -DataSource $script:DbPath
-        $transaction = $connection.BeginTransaction()
-
-        # Read and validate the target application.
-        $applicationCommand = $connection.CreateCommand()
-        $applicationCommand.Transaction = $transaction
-        $applicationCommand.CommandText = @'
-SELECT Company, Source
-FROM Applications
-WHERE Id = @applicationId;
-'@
-
-        [void]$applicationCommand.Parameters.AddWithValue(
-            '@applicationId',
-            $ApplicationId
-        )
-
-        $applicationReader = $applicationCommand.ExecuteReader()
-
-        if (-not $applicationReader.Read()) {
-            $applicationReader.Close()
-            throw "Application $ApplicationId was not found."
-        }
-
-        $currentSource = [string]$applicationReader['Source']
-
-        $applicationReader.Close()
-        $applicationCommand.Dispose()
-
-        if ([string]::IsNullOrWhiteSpace($currentSource)) {
-            throw "Application $ApplicationId has no source."
-        }
-
-        if ($currentSource -ieq 'LinkedIn') {
-            throw "Application $ApplicationId is already a LinkedIn application. Content association is only allowed with external applications."
-        }
-
-        # Prepare LinkedIn values.
-        $linkedinCompany = [string]$LinkedInData.Company
-        $linkedinLocation = [string]$LinkedInData.Location
-        $linkedinUrl = [string]$LinkedInData.LinkedInUrl
-
-        if ([string]::IsNullOrWhiteSpace($linkedinUrl)) {
-            $linkedinUrl = $LinkedInUrlFallback
-        }
-
-        # Fill only empty application fields.
-        $updateApplicationCommand = $connection.CreateCommand()
-        $updateApplicationCommand.Transaction = $transaction
-        $updateApplicationCommand.CommandText = @'
-UPDATE Applications
-SET Company = CASE
-        WHEN Company IS NULL OR TRIM(Company) = ''
-        THEN NULLIF(@company, '')
-        ELSE Company
-    END,
-    Location = CASE
-        WHEN Location IS NULL OR TRIM(Location) = ''
-        THEN NULLIF(@location, '')
-        ELSE Location
-    END,
-    LinkedInUrl = CASE
-        WHEN LinkedInUrl IS NULL OR TRIM(LinkedInUrl) = ''
-        THEN NULLIF(@linkedinUrl, '')
-        ELSE LinkedInUrl
-    END,
-    UpdatedAt = CURRENT_TIMESTAMP
-WHERE Id = @applicationId;
-'@
-
-        [void]$updateApplicationCommand.Parameters.AddWithValue(
-            '@company', $linkedinCompany
-        )
-        [void]$updateApplicationCommand.Parameters.AddWithValue(
-            '@location', $linkedinLocation
-        )
-        [void]$updateApplicationCommand.Parameters.AddWithValue(
-            '@linkedinUrl', $linkedinUrl
-        )
-        [void]$updateApplicationCommand.Parameters.AddWithValue(
-            '@applicationId', $ApplicationId
-        )
-
-        $applicationRows = $updateApplicationCommand.ExecuteNonQuery()
-        $updateApplicationCommand.Dispose()
-
-        if ($applicationRows -ne 1) {
-            throw "Application update failed for ID $ApplicationId."
-        }
-
-        # Retrieve the final application values for the evidence record.
-        $finalCommand = $connection.CreateCommand()
-        $finalCommand.Transaction = $transaction
-        $finalCommand.CommandText = @'
-SELECT Company, Source
-FROM Applications
-WHERE Id = @applicationId;
-'@
-
-        [void]$finalCommand.Parameters.AddWithValue(
-            '@applicationId', $ApplicationId
-        )
-
-        $finalReader = $finalCommand.ExecuteReader()
-
-        if (-not $finalReader.Read()) {
-            $finalReader.Close()
-            throw "Application $ApplicationId could not be retrieved after update."
-        }
-
-        $finalCompany = [string]$finalReader['Company']
-        $finalSource = [string]$finalReader['Source']
-
-        $finalReader.Close()
-        $finalCommand.Dispose()
-
-        # Link the LinkedIn evidence to the application.
-        # Refuse the operation if it belongs to another application.
-        $linkCommand = $connection.CreateCommand()
-        $linkCommand.Transaction = $transaction
-        $linkCommand.CommandText = @'
-UPDATE AnnouncementLinks
-SET ApplicationId = @applicationId,
-    PrimarySource = @primarySource,
-    PartnerName = @partnerName,
-    Status = 'Linked',
-    UpdatedAt = CURRENT_TIMESTAMP
-WHERE Id = @announcementLinkId
-  AND SecondarySource = 'LinkedIn'
-  AND Status IN ('Pending', 'Linked')
-  AND (ApplicationId IS NULL OR ApplicationId = @applicationId);
-'@
-
-        [void]$linkCommand.Parameters.AddWithValue(
-            '@applicationId', $ApplicationId
-        )
-        [void]$linkCommand.Parameters.AddWithValue(
-            '@primarySource', $finalSource
-        )
-        [void]$linkCommand.Parameters.AddWithValue(
-            '@partnerName', $finalCompany
-        )
-        [void]$linkCommand.Parameters.AddWithValue(
-            '@announcementLinkId', $AnnouncementLinkId
-        )
-
-        $linkRows = $linkCommand.ExecuteNonQuery()
-        $linkCommand.Dispose()
-
-        if ($linkRows -ne 1) {
-            throw "LinkedIn evidence $AnnouncementLinkId could not be linked. It may be missing, invalid, or already assigned to another application."
-        }
-
-        $transaction.Commit()
-
-        return [PSCustomObject]@{
-            Success = $true
-            ApplicationId = $ApplicationId
-            AnnouncementLinkId = $AnnouncementLinkId
-            Company = $finalCompany
-            Source = $finalSource
-        }
+    if ($null -eq $script:InvokeSqliteTransactionCommand) {
+        throw 'Persistence.SQLite transaction command is not available.'
     }
-    catch {
-        if ($transaction) {
-            try {
-                $transaction.Rollback()
-            }
-            catch {
-                Write-Warning "SQLite rollback failed: $($_.Exception.Message)"
-            }
-        }
-
-        throw
-    }
-    finally {
-        if ($transaction) {
-            $transaction.Dispose()
-        }
-
-        if ($connection) {
-            $connection.Close()
-            $connection.Dispose()
-        }
-    }
+    return & $script:AssociationRepositoryCommands['Confirm-JatLinkedInContentAssociation'] `
+        -DataSource $script:DbPath `
+        -TransactionCommand $script:InvokeSqliteTransactionCommand `
+        -ApplicationId $ApplicationId `
+        -AnnouncementLinkId $AnnouncementLinkId `
+        -LinkedInData $LinkedInData `
+        -LinkedInUrlFallback $LinkedInUrlFallback
 }
-
 function Link-PendingLinkedInExternalEvidence {
     param([Parameter(Mandatory)][int]$ApplicationId,[Parameter(Mandatory)][string]$PartnerUrl)
     $key = Get-NormalizedAnnouncementUrlKey $PartnerUrl

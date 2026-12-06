@@ -1,6 +1,59 @@
 [CmdletBinding()]
 param()
 
+class JatFakeAssociationTransaction {
+    [bool]$Committed = $false
+    [bool]$RolledBack = $false
+    [void] Commit() { $this.Committed = $true }
+    [void] Rollback() { $this.RolledBack = $true }
+}
+
+class JatFakeAssociationParameters {
+    [hashtable]$Values
+    JatFakeAssociationParameters() { $this.Values = @{} }
+    [void] AddWithValue([string]$Name,[object]$Value) { $this.Values[$Name] = $Value }
+}
+
+class JatFakeAssociationCommand {
+    [string]$CommandText = ''
+    [object]$Transaction
+    [JatFakeAssociationParameters]$Parameters
+    [int]$RowsAffected = 1
+    JatFakeAssociationCommand() { $this.Parameters = [JatFakeAssociationParameters]::new() }
+    [int] ExecuteNonQuery() { return $this.RowsAffected }
+    [System.Data.IDataReader] ExecuteReader() {
+        $table = [System.Data.DataTable]::new()
+        [void]$table.Columns.Add('Company',[string])
+        [void]$table.Columns.Add('Source',[string])
+        $row = $table.NewRow()
+        $row['Company'] = 'Employer'
+        $row['Source'] = 'Company website'
+        $table.Rows.Add($row)
+        return $table.CreateDataReader()
+    }
+    [void] Dispose() {}
+}
+
+class JatFakeAssociationConnection {
+    [JatFakeAssociationTransaction]$Transaction
+    [System.Collections.Generic.List[object]]$Commands
+    [bool]$FailLink = $false
+    JatFakeAssociationConnection() {
+        $this.Transaction = [JatFakeAssociationTransaction]::new()
+        $this.Commands = [System.Collections.Generic.List[object]]::new()
+    }
+    [JatFakeAssociationTransaction] BeginTransaction() { return $this.Transaction }
+    [JatFakeAssociationCommand] CreateCommand() {
+        $command = [JatFakeAssociationCommand]::new()
+        $command.Transaction = $this.Transaction
+        $this.Commands.Add($command)
+        if ($this.FailLink -and $this.Commands.Count -eq 4) { $command.RowsAffected = 0 }
+        return $command
+    }
+    [void] Close() {}
+    [void] Dispose() {}
+}
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -10,9 +63,28 @@ $script:ExistingIds = @()
 $script:PendingIds = @()
 $script:ApplicationInfo = @()
 $script:Rows = @()
+$script:FailAssociationLink = $false
+$script:LastTransactionConnection = $null
 $script:Passed = 0
 $script:Failed = 0
 $script:Failures = [System.Collections.Generic.List[string]]::new()
+
+function Invoke-JatSqliteTransaction {
+    [CmdletBinding()]
+    param([string]$DataSource,[scriptblock]$Operations)
+    $connection = [JatFakeAssociationConnection]::new()
+    $connection.FailLink = $script:FailAssociationLink
+    $script:LastTransactionConnection = $connection
+    $transaction = $connection.BeginTransaction()
+    try {
+        $result = & $Operations -Connection $connection -Transaction $transaction
+        $transaction.Commit()
+        return $result
+    } catch {
+        $transaction.Rollback()
+        throw
+    }
+}
 
 function Invoke-JatSqliteQuery {
     [CmdletBinding()]
@@ -49,6 +121,44 @@ $queryCommand = Get-Command -Name 'Invoke-JatSqliteQuery' -CommandType Function 
 $dbPath = Join-Path ([System.IO.Path]::GetTempPath()) 'jat-association-repository-test.db'
 
 try {
+    $transactionCommand = Get-Command -Name 'Invoke-JatSqliteTransaction' -CommandType Function -ErrorAction Stop
+    $linkedinData = [PSCustomObject]@{
+        Company = 'Employer'
+        Location = 'Cluny'
+        LinkedInUrl = 'https://linkedin.com/jobs/view/123'
+    }
+    $confirmation = & $commands['Confirm-JatLinkedInContentAssociation'] -DataSource $dbPath -TransactionCommand $transactionCommand -ApplicationId 22 -AnnouncementLinkId 33 -LinkedInData $linkedinData
+    Assert-JatAssociationRepositoryTest -Name 'Manual LinkedIn content association updates the application and evidence in one transaction' -Test {
+        if (-not $confirmation.Success -or $confirmation.ApplicationId -ne 22 -or $confirmation.AnnouncementLinkId -ne 33) {
+            throw 'The manual association result is incorrect.'
+        }
+        if (-not $script:LastTransactionConnection.Transaction.Committed -or $script:LastTransactionConnection.Transaction.RolledBack) {
+            throw 'The manual association transaction was not committed.'
+        }
+        if ($script:LastTransactionConnection.Commands.Count -ne 4) {
+            throw 'The manual association did not execute all four expected SQL commands.'
+        }
+        $linkCommand = $script:LastTransactionConnection.Commands[3]
+        if ($linkCommand.CommandText -notmatch "SecondarySource = 'LinkedIn'" -or $linkCommand.CommandText -notmatch 'ApplicationId IS NULL OR ApplicationId = @applicationId') {
+            throw 'The manual association no longer prevents cross-application evidence reassignment.'
+        }
+    }
+
+    $script:FailAssociationLink = $true
+    $linkConflictCaught = $false
+    try {
+        $null = & $commands['Confirm-JatLinkedInContentAssociation'] -DataSource $dbPath -TransactionCommand $transactionCommand -ApplicationId 22 -AnnouncementLinkId 33 -LinkedInData $linkedinData
+    } catch {
+        $linkConflictCaught = $_.Exception.Message -match 'could not be linked'
+    }
+    Assert-JatAssociationRepositoryTest -Name 'Manual association rolls back if evidence cannot be assigned to the selected application' -Test {
+        if (-not $linkConflictCaught) { throw 'The conflicting evidence link was not rejected.' }
+        if (-not $script:LastTransactionConnection.Transaction.RolledBack -or $script:LastTransactionConnection.Transaction.Committed) {
+            throw 'A conflicting evidence association was not rolled back.'
+        }
+    }
+    $script:FailAssociationLink = $false
+
     $rows = & $commands['Get-JatExternalLinkedInTargetRows'] -DataSource $dbPath -QueryCommand $queryCommand
     $contentRows = & $commands['Get-JatExternalLinkedInContentCandidateRows'] -DataSource $dbPath -QueryCommand $queryCommand
     $evidenceRows = & $commands['Get-JatLinkedInEvidenceRows'] -DataSource $dbPath -QueryCommand $queryCommand

@@ -11,6 +11,143 @@ function Invoke-JatAssociationQuery {
     return & $QueryCommand -DataSource $DataSource -Query $Query -Parameters $Parameters
 }
 
+function Confirm-JatLinkedInContentAssociation {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$ApplicationId,
+        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$AnnouncementLinkId,
+        [Parameter(Mandatory)][System.Management.Automation.CommandInfo]$TransactionCommand,
+        [Parameter(Mandatory)][object]$LinkedInData,
+        [Parameter()][AllowEmptyString()][string]$LinkedInUrlFallback = ''
+    )
+
+    $applicationIdValue = $ApplicationId
+    $announcementLinkIdValue = $AnnouncementLinkId
+    $linkedinDataValue = $LinkedInData
+    $linkedinUrlFallbackValue = $LinkedInUrlFallback
+
+    $operations = {
+        param($Connection, $Transaction)
+
+        $applicationCommand = $Connection.CreateCommand()
+        $applicationCommand.Transaction = $Transaction
+        $applicationCommand.CommandText = @'
+SELECT Company, Source
+FROM Applications
+WHERE Id = @applicationId;
+'@
+        [void]$applicationCommand.Parameters.AddWithValue('@applicationId', $applicationIdValue)
+        $applicationReader = $applicationCommand.ExecuteReader()
+        if (-not $applicationReader.Read()) {
+            $applicationReader.Close()
+            $applicationCommand.Dispose()
+            throw "Application $applicationIdValue was not found."
+        }
+        $currentSource = [string]$applicationReader['Source']
+        $applicationReader.Close()
+        $applicationCommand.Dispose()
+
+        if ([string]::IsNullOrWhiteSpace($currentSource)) {
+            throw "Application $applicationIdValue has no source."
+        }
+        if ($currentSource -ieq 'LinkedIn') {
+            throw "Application $applicationIdValue is already a LinkedIn application. Content association is only allowed with external applications."
+        }
+
+        $linkedinCompany = [string]$linkedinDataValue.Company
+        $linkedinLocation = [string]$linkedinDataValue.Location
+        $linkedinUrl = [string]$linkedinDataValue.LinkedInUrl
+        if ([string]::IsNullOrWhiteSpace($linkedinUrl)) {
+            $linkedinUrl = $linkedinUrlFallbackValue
+        }
+
+        $updateApplicationCommand = $Connection.CreateCommand()
+        $updateApplicationCommand.Transaction = $Transaction
+        $updateApplicationCommand.CommandText = @'
+UPDATE Applications
+SET Company = CASE
+        WHEN Company IS NULL OR TRIM(Company) = ''
+        THEN NULLIF(@company, '')
+        ELSE Company
+    END,
+    Location = CASE
+        WHEN Location IS NULL OR TRIM(Location) = ''
+        THEN NULLIF(@location, '')
+        ELSE Location
+    END,
+    LinkedInUrl = CASE
+        WHEN LinkedInUrl IS NULL OR TRIM(LinkedInUrl) = ''
+        THEN NULLIF(@linkedinUrl, '')
+        ELSE LinkedInUrl
+    END,
+    UpdatedAt = CURRENT_TIMESTAMP
+WHERE Id = @applicationId;
+'@
+        [void]$updateApplicationCommand.Parameters.AddWithValue('@company', $linkedinCompany)
+        [void]$updateApplicationCommand.Parameters.AddWithValue('@location', $linkedinLocation)
+        [void]$updateApplicationCommand.Parameters.AddWithValue('@linkedinUrl', $linkedinUrl)
+        [void]$updateApplicationCommand.Parameters.AddWithValue('@applicationId', $applicationIdValue)
+        $applicationRows = $updateApplicationCommand.ExecuteNonQuery()
+        $updateApplicationCommand.Dispose()
+        if ($applicationRows -ne 1) {
+            throw "Application update failed for ID $applicationIdValue."
+        }
+
+        $finalCommand = $Connection.CreateCommand()
+        $finalCommand.Transaction = $Transaction
+        $finalCommand.CommandText = @'
+SELECT Company, Source
+FROM Applications
+WHERE Id = @applicationId;
+'@
+        [void]$finalCommand.Parameters.AddWithValue('@applicationId', $applicationIdValue)
+        $finalReader = $finalCommand.ExecuteReader()
+        if (-not $finalReader.Read()) {
+            $finalReader.Close()
+            $finalCommand.Dispose()
+            throw "Application $applicationIdValue could not be retrieved after update."
+        }
+        $finalCompany = [string]$finalReader['Company']
+        $finalSource = [string]$finalReader['Source']
+        $finalReader.Close()
+        $finalCommand.Dispose()
+
+        $linkCommand = $Connection.CreateCommand()
+        $linkCommand.Transaction = $Transaction
+        $linkCommand.CommandText = @'
+UPDATE AnnouncementLinks
+SET ApplicationId = @applicationId,
+    PrimarySource = @primarySource,
+    PartnerName = @partnerName,
+    Status = 'Linked',
+    UpdatedAt = CURRENT_TIMESTAMP
+WHERE Id = @announcementLinkId
+  AND SecondarySource = 'LinkedIn'
+  AND Status IN ('Pending', 'Linked')
+  AND (ApplicationId IS NULL OR ApplicationId = @applicationId);
+'@
+        [void]$linkCommand.Parameters.AddWithValue('@applicationId', $applicationIdValue)
+        [void]$linkCommand.Parameters.AddWithValue('@primarySource', $finalSource)
+        [void]$linkCommand.Parameters.AddWithValue('@partnerName', $finalCompany)
+        [void]$linkCommand.Parameters.AddWithValue('@announcementLinkId', $announcementLinkIdValue)
+        $linkRows = $linkCommand.ExecuteNonQuery()
+        $linkCommand.Dispose()
+        if ($linkRows -ne 1) {
+            throw "LinkedIn evidence $announcementLinkIdValue could not be linked. It may be missing, invalid, or already assigned to another application."
+        }
+
+        return [PSCustomObject]@{
+            Success = $true
+            ApplicationId = $applicationIdValue
+            AnnouncementLinkId = $announcementLinkIdValue
+            Company = $finalCompany
+            Source = $finalSource
+        }
+    }.GetNewClosure()
+
+    return & $TransactionCommand -DataSource $DataSource -Operations $operations
+}
+
 function Get-JatExternalLinkedInTargetRows {
     param([string]$DataSource,[System.Management.Automation.CommandInfo]$QueryCommand)
     return @(Invoke-JatAssociationQuery -DataSource $DataSource -QueryCommand $QueryCommand -Query "SELECT Id, Source, Company, JobTitle, Location, ApplyUrl, HtmlFilePath FROM Applications WHERE Source <> 'LinkedIn' AND HtmlFilePath IS NOT NULL AND TRIM(HtmlFilePath) <> '' ORDER BY Id DESC;")
@@ -275,6 +412,7 @@ function Link-JatPendingFranceTravailEvidence {
 }
 
 Export-ModuleMember -Function @(
+    'Confirm-JatLinkedInContentAssociation',
     'Get-JatExternalLinkedInTargetRows',
     'Get-JatExternalLinkedInContentCandidateRows',
     'Get-JatLinkedInEvidenceRows',
