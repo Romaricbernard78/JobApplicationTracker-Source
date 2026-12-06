@@ -3988,6 +3988,10 @@ $engineContext = @{
         $script:InvokeSqliteQueryCommand = $QueryCommand
     }.GetNewClosure()
 
+    OnDatabaseStopped = {
+        $script:InvokeSqliteQueryCommand = $null
+    }.GetNewClosure()
+
     StartGui = {
         param($GuiContext)
         & $startApplicationCommand -ReceiveChromeRequest $GuiContext.ReceiveChromeRequest -GetPendingChromeCapturePaths $GuiContext.GetPendingChromeCapturePaths -StopChromeReception $GuiContext.StopChromeReception -SubmitEngineRequest $GuiContext.SubmitEngineRequest -CreateMainWindow $GuiContext.CreateMainWindow -CreateDialog $GuiContext.CreateDialog -CloseDialog $GuiContext.CloseDialog -ConnectMainWindow $GuiContext.ConnectMainWindow -ShowStatusDialog $GuiContext.ShowStatusDialog -ShowManualEntryDialog $GuiContext.ShowManualEntryDialog -ShowEditApplicationDialog $GuiContext.ShowEditApplicationDialog -OpenArchivedHtml $GuiContext.OpenArchivedHtml -ShowLinkedInAssociationConfirmation $GuiContext.ShowLinkedInAssociationConfirmation -ShowImportDialog $GuiContext.ShowImportDialog -ShowModalDialog $GuiContext.ShowModalDialog -ShowMainWindow $GuiContext.ShowMainWindow -ShowMessageBox $GuiContext.ShowMessageBox -StartChromeRequestPump $GuiContext.StartChromeRequestPump -StopChromeRequestPump $GuiContext.StopChromeRequestPump

@@ -15,8 +15,7 @@ function Invoke-SqliteQuery {
     param(
         [string]$DataSource,
         [string]$Query,
-        [hashtable]$SqlParameters = @{},
-        [string]$ErrorAction
+        [hashtable]$SqlParameters = @{}
     )
 
     $script:Calls.Add([PSCustomObject]@{
@@ -100,9 +99,12 @@ try {
         if (-not $thrown) { throw 'The SQLite error was swallowed or changed.' }
     }
 
-    $stopResult = & $stop -Context @{}
-    Assert-JatSqliteServiceTest -Name 'Service shutdown completes cleanly' -Test {
+    $stopResult = & $stop -Context @{
+        OnDatabaseStopped = { $script:RegisteredQueryCommand = $null }.GetNewClosure()
+    }
+    Assert-JatSqliteServiceTest -Name 'Service shutdown unregisters its query command' -Test {
         if ($stopResult.Status -ne 'Stopped') { throw 'The service did not stop cleanly.' }
+        if ($null -ne $script:RegisteredQueryCommand) { throw 'The query command remained registered after shutdown.' }
     }
 }
 finally {

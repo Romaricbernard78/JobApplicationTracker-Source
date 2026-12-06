@@ -62,6 +62,11 @@ function Stop-JatService {
         [hashtable]$Context = @{}
     )
 
+    $unregisterCommand = $Context['OnDatabaseStopped']
+    if ($unregisterCommand -is [scriptblock]) {
+        & $unregisterCommand
+    }
+
     return [PSCustomObject]@{
         ServiceId = 'Persistence.SQLite'
         Status = 'Stopped'
