@@ -14,6 +14,7 @@ function Invoke-JatAssociationQuery {
 function Confirm-JatLinkedInContentAssociation {
     [CmdletBinding()]
     param(
+        [Parameter(Mandatory)][string]$DataSource,
         [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$ApplicationId,
         [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$AnnouncementLinkId,
         [Parameter(Mandatory)][scriptblock]$TransactionCommand,
