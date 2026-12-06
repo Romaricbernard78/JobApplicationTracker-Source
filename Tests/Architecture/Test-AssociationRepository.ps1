@@ -18,7 +18,7 @@ function Invoke-JatSqliteQuery {
     [CmdletBinding()]
     param([string]$DataSource,[string]$Query,[hashtable]$Parameters = @{})
     $script:Calls.Add([PSCustomObject]@{ DataSource=$DataSource; Query=$Query; Parameters=$Parameters })
-    if ($Query -match 'SELECT Id, ApplicationId, Status FROM AnnouncementLinks') { return @($script:ExistingEvidence) }
+    if ($Query -match 'SELECT Id, ApplicationId, Status') { return @($script:ExistingEvidence) }
     if ($Query -match 'SELECT Source, Company FROM Applications') { return @($script:ApplicationInfo) }
     if ($Query -match 'SELECT Id FROM AnnouncementLinks WHERE PartnerUrlKey') { return @($script:PendingIds) }
     if ($Query -match 'SELECT Id FROM AnnouncementLinks') { return @($script:ExistingIds) }
