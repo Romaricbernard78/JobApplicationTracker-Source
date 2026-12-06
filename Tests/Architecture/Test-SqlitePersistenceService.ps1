@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 
 $script:Calls = [System.Collections.Generic.List[object]]::new()
 $script:RegisteredQueryCommand = $null
+$script:RegisteredInitializeCommand = $null
 $script:Passed = 0
 $script:Failed = 0
 $script:Failures = [System.Collections.Generic.List[string]]::new()
@@ -25,6 +26,15 @@ function Invoke-SqliteQuery {
     })
     if ($Query -match 'THROW_TEST_ERROR') {
         throw 'Simulated SQLite failure.'
+    }
+    if ($Query.Contains('PRAGMA table_info(Applications)')) {
+        return @(
+            [PSCustomObject]@{ name = 'ApplicationDate' },
+            [PSCustomObject]@{ name = 'Url' }
+        )
+    }
+    if ($Query.Contains('SELECT Id, Url, Source FROM Applications')) {
+        return @([PSCustomObject]@{ Id = 7; Url = 'https://linkedin.com/jobs/view/123'; Source = '' })
     }
     return [PSCustomObject]@{ Executed = $true }
 }
@@ -52,9 +62,11 @@ try {
     $start = $module.ExportedCommands['Start-JatService']
     $stop = $module.ExportedCommands['Stop-JatService']
     $registeredQueryCommandReference = [ref]$script:RegisteredQueryCommand
+    $registeredInitializeCommandReference = [ref]$script:RegisteredInitializeCommand
     $registeredCallback = {
-        param($QueryCommand)
+        param($QueryCommand, $InitializeCommand)
         $registeredQueryCommandReference.Value = $QueryCommand
+        $registeredInitializeCommandReference.Value = $InitializeCommand
     }.GetNewClosure()
 
     $sqliteExecutor = Get-Command -Name 'Invoke-SqliteQuery' -CommandType Function -ErrorAction Stop
@@ -71,6 +83,58 @@ try {
             throw 'The registered command has an unexpected name.'
         }
     }
+
+    $fixtureRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('jat-init-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
+    $schemaPath = Join-Path $fixtureRoot 'schema.json'
+    $sourcesPath = Join-Path $fixtureRoot 'Sources.json'
+    @{
+        Version = 1
+        Database = @{
+            Pragmas = @('PRAGMA foreign_keys = ON;')
+            Tables = @(@{ Name = 'Applications'; CreateSql = 'CREATE TABLE IF NOT EXISTS Applications (Id INTEGER PRIMARY KEY);' })
+            Indexes = @(@{ Name = 'IX_Test'; CreateSql = 'CREATE INDEX IF NOT EXISTS IX_Test ON Applications(Id);' })
+        }
+    } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $schemaPath -Encoding UTF8
+    @{
+        Version = 1
+        Sources = @(@{ Name = 'LinkedIn'; FolderName = 'linkedin'; Category = 'JobBoard' })
+        Domains = @(@{ Source = 'LinkedIn'; Domain = 'linkedin.com' })
+    } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $sourcesPath -Encoding UTF8
+
+    $resolvedSourceUrls = [System.Collections.Generic.List[string]]::new()
+    $resolveSource = {
+        param([string]$Url)
+        $resolvedSourceUrls.Add($Url)
+        return 'LinkedIn'
+    }.GetNewClosure()
+    $initialization = & $script:RegisteredInitializeCommand -DataSource $databasePath -SchemaPath $schemaPath -SourcesPath $sourcesPath -ResolveSourceFromUrl $resolveSource
+
+    Assert-JatSqliteServiceTest -Name 'Database schema, source registry and legacy migrations are owned by the service' -Test {
+        if (-not $initialization.Success -or -not $initialization.HasLegacyApplicationDate) {
+            throw 'The service did not report the expected legacy schema migration.'
+        }
+        if ($resolvedSourceUrls.Count -ne 1 -or $resolvedSourceUrls[0] -ne 'https://linkedin.com/jobs/view/123') {
+            throw 'The legacy URL source resolver callback was not invoked.'
+        }
+        $queries = @($script:Calls | ForEach-Object { [string]$_.Query })
+        if (-not ($queries | Where-Object { $_ -match 'CREATE TABLE IF NOT EXISTS Applications' })) {
+            throw 'The configured table definition was not applied.'
+        }
+        if (-not ($queries | Where-Object { $_ -match 'INSERT OR IGNORE INTO Sources' })) {
+            throw 'The central source registry was not seeded.'
+        }
+        if (-not ($queries | Where-Object { $_ -match 'ALTER TABLE Applications ADD COLUMN CandidateDate' })) {
+            throw 'The CandidateDate migration was not applied.'
+        }
+        if (-not ($queries | Where-Object { $_ -match 'UPDATE Applications SET Source = @source' })) {
+            throw 'Legacy source migration did not persist its resolved source.'
+        }
+        if (-not ($queries | Where-Object { $_ -match 'INSERT OR IGNORE INTO SiteExtractionRules' })) {
+            throw 'The default Indeed extraction rule was not seeded.'
+        }
+    }
+    Remove-Item -LiteralPath $fixtureRoot -Recurse -Force
 
     $databasePath = Join-Path ([System.IO.Path]::GetTempPath()) ('jat-persistence-' + [Guid]::NewGuid().ToString('N') + '.db')
     $parameters = @{ ApplicationId = 42; Company = "O'Brien" }
@@ -105,11 +169,16 @@ try {
     }
 
     $stopResult = & $stop -Context @{
-        OnDatabaseStopped = { $registeredQueryCommandReference.Value = $null }.GetNewClosure()
+        OnDatabaseStopped = {
+            $registeredQueryCommandReference.Value = $null
+            $registeredInitializeCommandReference.Value = $null
+        }.GetNewClosure()
     }
-    Assert-JatSqliteServiceTest -Name 'Service shutdown unregisters its query command' -Test {
+    Assert-JatSqliteServiceTest -Name 'Service shutdown unregisters its persistence commands' -Test {
         if ($stopResult.Status -ne 'Stopped') { throw 'The service did not stop cleanly.' }
-        if ($null -ne $script:RegisteredQueryCommand) { throw 'The query command remained registered after shutdown.' }
+        if ($null -ne $script:RegisteredQueryCommand -or $null -ne $script:RegisteredInitializeCommand) {
+            throw 'A persistence command remained registered after shutdown.'
+        }
     }
 }
 finally {

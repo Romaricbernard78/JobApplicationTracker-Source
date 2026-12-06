@@ -444,161 +444,25 @@ function Initialize-Database {
     $script:SavedPagesPath = Join-Path $DirDownload 'JobApplicationTracker'
     New-Item -ItemType Directory -Path $script:SavedPagesPath -Force | Out-Null
 
-        # Load and initialize the database schema from Config\schema.json.
-    if (-not (Test-Path -LiteralPath $script:SchemaPath -PathType Leaf)) {
-        throw "Database schema file not found: $script:SchemaPath"
+    if ($null -eq $script:InitializeSqliteDatabaseCommand) {
+        throw 'Persistence.SQLite has not registered its database initialization command.'
     }
 
-    try {
-        $schemaConfig = Get-Content -LiteralPath $script:SchemaPath -Raw -Encoding UTF8 |
-            ConvertFrom-Json -ErrorAction Stop
-    }
-    catch {
-        throw "Unable to load database schema file: $($_.Exception.Message)"
-    }
+    $sourceResolver = {
+        param([string]$Url)
+        Get-SourceFromUrl -Url $Url
+    }.GetNewClosure()
 
-    if ($schemaConfig.Version -ne 1) {
-        throw "Unsupported database schema version: $($schemaConfig.Version)"
-    }
+    $initializationResult = & $script:InitializeSqliteDatabaseCommand `
+        -DataSource $script:DbPath `
+        -SchemaPath $script:SchemaPath `
+        -SourcesPath $script:SourcesPath `
+        -ResolveSourceFromUrl $sourceResolver
 
-    if (-not $schemaConfig.Database -or
-        @($schemaConfig.Database.Tables).Count -eq 0 -or
-        @($schemaConfig.Database.Indexes).Count -eq 0) {
-        throw "Database schema is incomplete: tables or indexes are missing."
+    if ($null -eq $initializationResult -or $initializationResult.Success -ne $true) {
+        throw 'Persistence.SQLite did not confirm successful database initialization.'
     }
-
-    # Apply database pragmas before creating tables.
-    foreach ($pragma in @($schemaConfig.Database.Pragmas)) {
-        if ([string]::IsNullOrWhiteSpace([string]$pragma)) {
-            continue
-        }
-
-        Invoke-DbQuery -Query ([string]$pragma) | Out-Null
-    }
-
-    # Create tables.
-    foreach ($table in @($schemaConfig.Database.Tables)) {
-        if ([string]::IsNullOrWhiteSpace([string]$table.Name) -or
-            [string]::IsNullOrWhiteSpace([string]$table.CreateSql)) {
-            throw "Invalid table definition in schema.json."
-        }
-
-        Invoke-DbQuery -Query ([string]$table.CreateSql) | Out-Null
-    }
-    # Load and initialize the central source registry from Config\Sources.json.
-    if (-not (Test-Path -LiteralPath $script:SourcesPath -PathType Leaf)) {
-        throw "Source registry file not found: $script:SourcesPath"
-    }
-
-    try {
-        $sourceConfig = Get-Content -LiteralPath $script:SourcesPath -Raw -Encoding UTF8 |
-            ConvertFrom-Json -ErrorAction Stop
-    }
-    catch {
-        throw "Unable to load source registry file: $($_.Exception.Message)"
-    }
-
-    if ($sourceConfig.Version -ne 1) {
-        throw "Unsupported source registry version: $($sourceConfig.Version)"
-    }
-
-    if (@($sourceConfig.Sources).Count -eq 0 -or
-        @($sourceConfig.Domains).Count -eq 0) {
-        throw "Source registry is incomplete: sources or domains are missing."
-    }
-
-    # Initialize sources.
-    # INSERT OR IGNORE preserves existing records and user customizations.
-    foreach ($source in @($sourceConfig.Sources)) {
-        Invoke-DbQuery -Query @'
-INSERT OR IGNORE INTO Sources
-(Name, FolderName, Category, IsActive)
-VALUES
-(@Name, @FolderName, @Category, 1);
-'@ -Parameters @{
-            Name = $source.Name
-            FolderName = $source.FolderName
-            Category = $source.Category
-        } | Out-Null
-    }
-
-    # Initialize source/domain associations.
-    foreach ($sourceDomain in @($sourceConfig.Domains)) {
-        Invoke-DbQuery -Query @'
-INSERT OR IGNORE INTO SourceDomains
-(SourceId, Domain, IsActive)
-SELECT Id, @Domain, 1
-FROM Sources
-WHERE Name = @Source COLLATE NOCASE
-LIMIT 1;
-'@ -Parameters @{
-            Source = $sourceDomain.Source
-            Domain = $sourceDomain.Domain
-        } | Out-Null
-    }
-	
-    # Add missing common fields and migrate the application date without deleting data.
-    $existingColumns = @(Invoke-DbQuery -Query 'PRAGMA table_info(Applications);' | ForEach-Object { [string]$_.name })
-    if ($existingColumns -notcontains 'Reference') {
-        Invoke-DbQuery -Query 'ALTER TABLE Applications ADD COLUMN Reference TEXT;' | Out-Null
-    }
-    if ($existingColumns -notcontains 'PublishedDate') {
-        Invoke-DbQuery -Query 'ALTER TABLE Applications ADD COLUMN PublishedDate TEXT;' | Out-Null
-    }
-    if ($existingColumns -notcontains 'CandidateDate') {
-        Invoke-DbQuery -Query 'ALTER TABLE Applications ADD COLUMN CandidateDate TEXT;' | Out-Null
-    }
-    $script:HasLegacyApplicationDate = ($existingColumns -contains 'ApplicationDate')
-    if ($script:HasLegacyApplicationDate) {
-        Invoke-DbQuery -Query "UPDATE Applications SET CandidateDate = ApplicationDate WHERE CandidateDate IS NULL OR TRIM(CandidateDate) = '';" | Out-Null
-    }
-    if ($existingColumns -notcontains 'HtmlFilePath') {
-        Invoke-DbQuery -Query 'ALTER TABLE Applications ADD COLUMN HtmlFilePath TEXT;' | Out-Null
-    }
-    foreach ($column in @(@{Name='ApplyUrl';Type='TEXT'}, @{Name='LinkedInUrl';Type='TEXT'}, @{Name='Republished';Type='INTEGER NOT NULL DEFAULT 0'}, @{Name='Clic_postuler';Type='INTEGER NOT NULL DEFAULT 0'})) {
-        if ($existingColumns -notcontains $column.Name) {
-            Invoke-DbQuery -Query ("ALTER TABLE Applications ADD COLUMN $($column.Name) $($column.Type);") | Out-Null
-        }
-    }
-    # Legacy columns (ApplicationDate, SingleFileCaptureDate, Description, Salary, Url)
-    # are deliberately left untouched in existing databases to avoid data loss.
-        # Create all database indexes after column migrations.
-    foreach ($index in @($schemaConfig.Database.Indexes)) {
-        if ([string]::IsNullOrWhiteSpace([string]$index.Name) -or
-            [string]::IsNullOrWhiteSpace([string]$index.CreateSql)) {
-            throw "Invalid index definition in schema.json."
-        }
-
-        Invoke-DbQuery -Query ([string]$index.CreateSql) | Out-Null
-    }
-
-    # Preserve source values from legacy URL records before URL is no longer used by the app.
-    if ($existingColumns -contains 'Url') {
-        Invoke-DbQuery -Query "CREATE UNIQUE INDEX IF NOT EXISTS UX_Applications_Url ON Applications(Url) WHERE Url IS NOT NULL AND TRIM(Url) <> '';" | Out-Null
-        $legacyRows = @(Invoke-DbQuery -Query "SELECT Id, Url, Source FROM Applications WHERE Url IS NOT NULL AND TRIM(Url) <> '' AND (Source IS NULL OR TRIM(Source) = '' OR Source LIKE '%.%');")
-        foreach ($legacyRow in $legacyRows) {
-            $legacySource = Get-SourceFromUrl ([string]$legacyRow.Url)
-            if ($legacySource) {
-                Invoke-DbQuery -Query 'UPDATE Applications SET Source = @source WHERE Id = @id;' -Parameters @{ source = $legacySource; id = $legacyRow.Id } | Out-Null
-            }
-        }
-    }
-
-    # Initial site-specific rule. The value is the inner HTML of the first link
-    # inside Indeed's company-info-metadata block.
-    $indeedRule = @{
-        domain = 'indeed.com'
-        field = 'Company'
-        selectorType = 'Regex'
-        selector = '(?is)data-testid=["'']company-info-metadata["''][^>]*>.*?<a\b[^>]*>(?<value>.*?)</a>'
-        priority = 10
-        notes = 'Indeed job page: first link inside data-testid=company-info-metadata.'
-    }
-    Invoke-DbQuery -Query @'
-INSERT OR IGNORE INTO SiteExtractionRules
-(Domain, FieldName, SelectorType, Selector, Priority, IsActive, Notes)
-VALUES (@domain, @field, @selectorType, @selector, @priority, 1, @notes);
-'@ -Parameters $indeedRule | Out-Null
+    $script:HasLegacyApplicationDate = [bool]$initializationResult.HasLegacyApplicationDate
 }
 
 function Get-NormalizedAnnouncementUrlKey {
@@ -3980,19 +3844,25 @@ $analysisCommand = $script:InvokeAnalysisJobCommand
 $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Function -ErrorAction Stop
 
 $sqliteQueryCommandReference = [ref]$script:InvokeSqliteQueryCommand
+$sqliteInitializeCommandReference = [ref]$script:InitializeSqliteDatabaseCommand
 
 $engineContext = @{
     SqliteQueryExecutor = Get-Command -Name 'Invoke-SqliteQuery' -CommandType Function -ErrorAction Stop
     OnDatabaseReady = {
-        param($QueryCommand)
+        param($QueryCommand, $InitializeCommand)
         if ($null -eq $QueryCommand -or $QueryCommand.Name -ne 'Invoke-JatSqliteQuery') {
             throw 'Persistence.SQLite registered an invalid query command.'
         }
+        if ($null -eq $InitializeCommand -or $InitializeCommand.Name -ne 'Initialize-JatDatabase') {
+            throw 'Persistence.SQLite registered an invalid initialization command.'
+        }
         $sqliteQueryCommandReference.Value = $QueryCommand
+        $sqliteInitializeCommandReference.Value = $InitializeCommand
     }.GetNewClosure()
 
     OnDatabaseStopped = {
         $sqliteQueryCommandReference.Value = $null
+        $sqliteInitializeCommandReference.Value = $null
     }.GetNewClosure()
 
     StartGui = {
