@@ -401,30 +401,6 @@ try {
 # Set by the Engine-managed Persistence.SQLite service before database initialization.
 $script:InvokeSqliteQueryCommand = $null
 
-function Invoke-DbQuery {
-    param(
-        [Parameter(Mandatory)][string]$Query,
-        [hashtable]$Parameters = @{}
-    )
-
-    # The Engine-managed Persistence.SQLite service is authoritative once it
-    # has registered its query command. The direct PSSQLite path remains a
-    # bootstrap-only compatibility fallback.
-    if ($null -ne $script:InvokeSqliteQueryCommand) {
-        return & $script:InvokeSqliteQueryCommand `
-            -DataSource $script:DbPath `
-            -Query $Query `
-            -Parameters $Parameters
-    }
-
-    $queryWithForeignKeys = "PRAGMA foreign_keys = ON;`n$Query"
-    if ($Parameters.Count -gt 0) {
-        Invoke-SqliteQuery -DataSource $script:DbPath -Query $queryWithForeignKeys -SqlParameters $Parameters -ErrorAction Stop
-    }else {
-        Invoke-SqliteQuery -DataSource $script:DbPath -Query $queryWithForeignKeys -ErrorAction Stop
-    }
-}
-
 function Update-EnvironmentVisuals {
     if ($script:SetGuiEnvironment -isnot [scriptblock]) {
         throw 'Interface.GUI did not provide the environment presentation operation.'

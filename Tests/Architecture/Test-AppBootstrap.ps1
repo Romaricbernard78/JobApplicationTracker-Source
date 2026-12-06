@@ -85,6 +85,13 @@ if (
 ) {
     throw 'LinkedIn partner URL discovery must use the Engine extraction preflight before external-page lookup.'
 }
+if ($appText -match '(?m)^function\s+Invoke-DbQuery\s*\{') {
+    throw 'The host must not retain a direct database-query fallback; Persistence.SQLite owns all query execution.'
+}
+if ($appText -match '(?m)^\s*Invoke-SqliteQuery\s+-DataSource') {
+    throw 'The host must not execute PSSQLite queries directly.'
+}
+
 if (
     $appText -notmatch 'function Load-AppConfig' -or
     $appText -notmatch '\$environment -notin @\(''PRODUCTION'',''TEST''\)' -or
