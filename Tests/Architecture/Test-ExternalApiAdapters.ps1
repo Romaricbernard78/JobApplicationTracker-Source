@@ -5,7 +5,6 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:Calls = [System.Collections.Generic.List[object]]::new()
 $script:ApiResponse = $null
-$script:FailApi = $false
 $script:Passed = 0
 $script:Failed = 0
 $script:Failures = [System.Collections.Generic.List[string]]::new()
@@ -14,7 +13,7 @@ function Invoke-RestMethod {
     [CmdletBinding()]
     param([string]$Uri,[string]$Method,[int]$TimeoutSec,[hashtable]$Headers)
     $script:Calls.Add([PSCustomObject]@{Uri=$Uri;Method=$Method;TimeoutSec=$TimeoutSec;Headers=$Headers})
-    if ($script:FailApi) { throw 'Simulated API outage.' }
+    if ($Uri -match '223e4567') { throw 'Simulated API outage.' }
     return $script:ApiResponse
 }
 function Assert-JatExternalApiTest {
@@ -60,7 +59,6 @@ try {
         }
     }
 
-    $script:FailApi=$true
     $failureUrl="https://jenesuispasuncv.fr/recruitment/223e4567-e89b-12d3-a456-426614174000"
     $before=$script:Calls.Count
     $firstFailure=& $command -Url $failureUrl -RestMethodCommand $restCommand
