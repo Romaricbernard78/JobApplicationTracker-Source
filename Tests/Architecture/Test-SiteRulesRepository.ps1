@@ -37,8 +37,8 @@ try {
     }
 
     $before=$script:Calls.Count
-    $empty=& $command -DataSource $dbPath -QueryCommand $queryCommand -Url '' -FieldName 'Company'
-    $invalid=& $command -DataSource $dbPath -QueryCommand $queryCommand -Url 'not a valid absolute URL'
+    $empty=@(& $command -DataSource $dbPath -QueryCommand $queryCommand -Url '' -FieldName 'Company')
+    $invalid=@(& $command -DataSource $dbPath -QueryCommand $queryCommand -Url 'not a valid absolute URL')
     Assert-JatSiteRulesRepositoryTest -Name 'Empty and invalid URLs do not issue site-rule database queries' -Test {
         if ($empty.Count -ne 0 -or $invalid.Count -ne 0 -or $script:Calls.Count -ne $before) {
             throw 'Invalid site-rule URL handling changed.'
