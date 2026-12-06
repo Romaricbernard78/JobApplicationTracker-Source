@@ -11,6 +11,20 @@ function Invoke-JatAssociationQuery {
     return & $QueryCommand -DataSource $DataSource -Query $Query -Parameters $Parameters
 }
 
+function Get-JatPendingLinkedInEvidence {
+    param([string]$DataSource,[System.Management.Automation.CommandInfo]$QueryCommand,[string]$PartnerUrlKey)
+    if ([string]::IsNullOrWhiteSpace($PartnerUrlKey)) { return @() }
+    return @(Invoke-JatAssociationQuery -DataSource $DataSource -QueryCommand $QueryCommand -Query "SELECT Id, SecondaryUrl, EvidenceHtmlPath, PartnerUrl FROM AnnouncementLinks WHERE PartnerUrlKey=@key AND SecondarySource='LinkedIn' AND Status='Pending' ORDER BY Id DESC;" -Parameters @{ key=$PartnerUrlKey })
+}
+
+function Get-JatLinkedInEvidenceIdByPartnerKey {
+    param([string]$DataSource,[System.Management.Automation.CommandInfo]$QueryCommand,[string]$PartnerUrlKey)
+    if ([string]::IsNullOrWhiteSpace($PartnerUrlKey)) { return 0 }
+    $rows = @(Invoke-JatAssociationQuery -DataSource $DataSource -QueryCommand $QueryCommand -Query "SELECT Id FROM AnnouncementLinks WHERE PartnerUrlKey=@key AND SecondarySource='LinkedIn' ORDER BY Id DESC LIMIT 1;" -Parameters @{ key=$PartnerUrlKey })
+    if ($rows.Count -eq 0) { return 0 }
+    return [int]$rows[0].Id
+}
+
 function Confirm-JatLinkedInContentAssociation {
     [CmdletBinding()]
     param(
@@ -413,6 +427,8 @@ function Link-JatPendingFranceTravailEvidence {
 }
 
 Export-ModuleMember -Function @(
+    'Get-JatPendingLinkedInEvidence',
+    'Get-JatLinkedInEvidenceIdByPartnerKey',
     'Confirm-JatLinkedInContentAssociation',
     'Get-JatExternalLinkedInTargetRows',
     'Get-JatExternalLinkedInContentCandidateRows',

@@ -99,6 +99,10 @@ jobs:
         shell: pwsh
         run: ./Tests/Architecture/Test-AssociationRepository.ps1
 
+      - name: Test site rules repository
+        shell: pwsh
+        run: ./Tests/Architecture/Test-SiteRulesRepository.ps1
+
       - name: Test Chrome extension Native Messaging integration contract
         shell: pwsh
         run: ./Tests/Architecture/Test-ChromeExtensionIntegration.ps1

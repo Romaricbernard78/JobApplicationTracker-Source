@@ -54,6 +54,34 @@ function Remove-JatApplication {
     return & $TransactionExecutor -DataSource $DataSource -Operations $operations
 }
 
+function Get-JatApplicationForEdit {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$DataSource,
+        [Parameter(Mandatory)][System.Management.Automation.CommandInfo]$QueryCommand,
+        [Parameter(Mandatory)][int]$Id
+    )
+    $rows = @(Invoke-JatApplicationQuery -DataSource $DataSource -QueryCommand $QueryCommand -Query @'
+SELECT Id, Company, JobTitle, Location, Reference, PublishedDate, CandidateDate, Source, HtmlFilePath
+FROM Applications
+WHERE Id = @id;
+'@ -Parameters @{ id = $Id })
+    if ($rows.Count -eq 0) { return $null }
+    return $rows[0]
+}
+
+function Get-JatApplicationArchiveDetails {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$DataSource,
+        [Parameter(Mandatory)][System.Management.Automation.CommandInfo]$QueryCommand,
+        [Parameter(Mandatory)][int]$Id
+    )
+    $rows = @(Invoke-JatApplicationQuery -DataSource $DataSource -QueryCommand $QueryCommand -Query 'SELECT HtmlFilePath, JobTitle FROM Applications WHERE Id = @id;' -Parameters @{ id = $Id })
+    if ($rows.Count -eq 0) { return $null }
+    return $rows[0]
+}
+
 function Get-JatApplicationRows {
     [CmdletBinding()]
     param(
@@ -335,6 +363,8 @@ WHERE Id = @id;
 
 Export-ModuleMember -Function @(
     'Remove-JatApplication',
+    'Get-JatApplicationForEdit',
+    'Get-JatApplicationArchiveDetails',
     'Get-JatApplicationRows',
     'Find-JatApplicationDuplicate',
     'Find-JatPotentialApplicationDuplicate',

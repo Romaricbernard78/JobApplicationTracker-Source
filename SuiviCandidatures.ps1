@@ -85,15 +85,19 @@ $script:InvokeRecordMergeCommand = $script:RecordMergerModule.ExportedCommands['
 if ($null -eq $script:InvokeRecordMergeCommand) {
     throw 'RecordMerger entry point is not available.'
 }
+$script:SiteRulesRepositoryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/SiteRulesRepository.psm1') -Force -PassThru -ErrorAction Stop
+$script:GetSiteExtractionRulesCommand = $script:SiteRulesRepositoryModule.ExportedCommands['Get-JatSiteExtractionRulesForUrl']
+if ($null -eq $script:GetSiteExtractionRulesCommand) { throw 'SiteRulesRepository entry point is not available.' }
 $script:AssociationRepositoryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AssociationRepository.psm1') -Force -PassThru -ErrorAction Stop
 $script:AssociationRepositoryCommands = $script:AssociationRepositoryModule.ExportedCommands
-if ($script:AssociationRepositoryCommands.Count -ne 12) {
+if ($script:AssociationRepositoryCommands.Count -ne 14) {
     throw 'AssociationRepository entry points are incomplete.'
 }
 $script:SourceRegistryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/SourceRegistry.psm1') -Force -PassThru -ErrorAction Stop
 $script:GetSourceFromUrlCommand = $script:SourceRegistryModule.ExportedCommands['Get-JatSourceFromUrl']
 $script:GetArchiveSourceFolderNameCommand = $script:SourceRegistryModule.ExportedCommands['Get-JatArchiveSourceFolderName']
-if ($null -eq $script:GetSourceFromUrlCommand -or $null -eq $script:GetArchiveSourceFolderNameCommand) {
+$script:GetSourceDomainRowsCommand = $script:SourceRegistryModule.ExportedCommands['Get-JatSourceDomainRows']
+if ($null -eq $script:GetSourceFromUrlCommand -or $null -eq $script:GetArchiveSourceFolderNameCommand -or $null -eq $script:GetSourceDomainRowsCommand) {
     throw 'SourceRegistry entry points are not available.'
 }
 $script:ApplicationRepositoryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/ApplicationRepository.psm1') -Force -PassThru -ErrorAction Stop
@@ -105,6 +109,8 @@ $script:UpdateExistingApplicationCommand = $script:ApplicationRepositoryModule.E
 $script:UpdateApplicationStatusCommand = $script:ApplicationRepositoryModule.ExportedCommands['Update-JatApplicationStatus']
 $script:UpdateApplicationFieldsCommand = $script:ApplicationRepositoryModule.ExportedCommands['Update-JatApplicationFields']
 $script:RemoveApplicationCommand = $script:ApplicationRepositoryModule.ExportedCommands['Remove-JatApplication']
+$script:GetApplicationForEditCommand = $script:ApplicationRepositoryModule.ExportedCommands['Get-JatApplicationForEdit']
+$script:GetApplicationArchiveDetailsCommand = $script:ApplicationRepositoryModule.ExportedCommands['Get-JatApplicationArchiveDetails']
 if (
     $null -eq $script:GetApplicationRowsCommand -or
     $null -eq $script:FindApplicationDuplicateCommand -or
@@ -113,7 +119,9 @@ if (
     $null -eq $script:UpdateExistingApplicationCommand -or
     $null -eq $script:UpdateApplicationStatusCommand -or
     $null -eq $script:UpdateApplicationFieldsCommand -or
-    $null -eq $script:RemoveApplicationCommand
+    $null -eq $script:RemoveApplicationCommand -or
+    $null -eq $script:GetApplicationForEditCommand -or
+    $null -eq $script:GetApplicationArchiveDetailsCommand
 ) {
     throw 'ApplicationRepository entry points are not available.'
 }
@@ -1114,18 +1122,7 @@ function Get-SourceFromHtml {
     # Retrieve active source/domain associations from the central SQLite registry.
     try {
         $domainRows = @(
-            Invoke-DbQuery -Query @"
-SELECT
-    sd.Domain,
-    s.Name
-FROM SourceDomains sd
-INNER JOIN Sources s
-    ON s.Id = sd.SourceId
-WHERE
-    sd.IsActive = 1
-    AND s.IsActive = 1
-ORDER BY LENGTH(sd.Domain) DESC;
-"@
+            & $script:GetSourceDomainRowsCommand -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand
         )
 
         # Search registered domains in the saved HTML.
@@ -1200,40 +1197,9 @@ function Get-SiteSpecificFieldsFromHtml {
 
 function Get-SiteExtractionRulesForUrl {
     [CmdletBinding()]
-    param(
-        [string]$Url,
-        [string]$FieldName = ''
-    )
-
-    if ([string]::IsNullOrWhiteSpace($Url)) { return @() }
-
-    try {
-        $hostName = ([uri]$Url).Host.ToLowerInvariant()
-        if ($hostName.StartsWith('www.')) { $hostName = $hostName.Substring(4) }
-    }
-    catch {
-        return @()
-    }
-
-    $parameters = @{ host = $hostName }
-    $fieldFilter = ''
-    if (-not [string]::IsNullOrWhiteSpace($FieldName)) {
-        $fieldFilter = 'AND FieldName = @field'
-        $parameters.field = $FieldName
-    }
-
-    $query = @"
-SELECT Domain, FieldName, SelectorType, Selector, Priority
-FROM SiteExtractionRules
-WHERE IsActive = 1
-  AND (@host = Domain OR @host LIKE '%.' || Domain)
-  $fieldFilter
-ORDER BY length(Domain) DESC, Priority ASC;
-"@
-
-    return @(Invoke-DbQuery -Query $query -Parameters $parameters)
+    param([string]$Url,[string]$FieldName = '')
+    return @(& $script:GetSiteExtractionRulesCommand -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -Url $Url -FieldName $FieldName)
 }
-
 function Get-FieldFromSiteRules {
     param(
         [string]$Html,
@@ -2539,7 +2505,7 @@ function Show-ImportDialog {
                 }.GetNewClosure()
                 FindPendingLinkedInEvidence = {
                     param($PartnerUrlKey)
-                    Invoke-DbQuery -Query "SELECT Id, SecondaryUrl, EvidenceHtmlPath, PartnerUrl FROM AnnouncementLinks WHERE PartnerUrlKey=@key AND SecondarySource='LinkedIn' AND Status='Pending' ORDER BY Id DESC;" -Parameters @{ key = $PartnerUrlKey }
+                    & $script:AssociationRepositoryCommands['Get-JatPendingLinkedInEvidence'] -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -PartnerUrlKey $PartnerUrlKey
                 }.GetNewClosure()
                 GetSingleFileMetadata = {
                     param($Html)
@@ -2607,11 +2573,7 @@ function Show-ImportDialog {
                 }.GetNewClosure()
                 FindSavedLinkedInEvidenceId = {
                     param($PartnerUrlKey)
-                    $savedEvidence = @(
-                        Invoke-DbQuery -Query "SELECT Id FROM AnnouncementLinks WHERE PartnerUrlKey=@key AND SecondarySource='LinkedIn' ORDER BY Id DESC LIMIT 1;" -Parameters @{ key = $PartnerUrlKey }
-                    )
-                    if ($savedEvidence.Count -eq 0) { return 0 }
-                    return [int]$savedEvidence[0].Id
+                    & $script:AssociationRepositoryCommands['Get-JatLinkedInEvidenceIdByPartnerKey'] -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -PartnerUrlKey $PartnerUrlKey
                 }.GetNewClosure()
                 ConfirmLinkedInContentAssociation = {
                     param($ApplicationId, $AnnouncementLinkId, $LinkedInData, $LinkedInUrlFallback)
@@ -2817,10 +2779,7 @@ function Show-EditApplicationDialog {
         return
     }
 
-    $current = Invoke-DbQuery -Query @'
-SELECT Id, Company, JobTitle, Location, Reference, PublishedDate, CandidateDate, Source, HtmlFilePath
-FROM Applications WHERE Id = @id;
-'@ -Parameters @{ id = [int]$selected.Id } | Select-Object -First 1
+    $current = & $script:GetApplicationForEditCommand -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -Id ([int]$selected.Id)
     if (-not $current) { return }
 
     if ($script:ShowGuiEditApplicationDialog -isnot [scriptblock]) {
@@ -2881,7 +2840,7 @@ function Show-ApplicationDetails {
     $selected = $script:Grid.SelectedItem
     if (-not $selected) { return }
 
-    $row = Invoke-DbQuery -Query 'SELECT HtmlFilePath, JobTitle FROM Applications WHERE Id = @id;' -Parameters @{ id = [int]$selected.Id } | Select-Object -First 1
+    $row = & $script:GetApplicationArchiveDetailsCommand -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -Id ([int]$selected.Id)
     if (-not $row) { return }
 
     $pagePath = [string]$row.HtmlFilePath

@@ -11,6 +11,21 @@ function Invoke-JatSourceRegistryQuery {
     return & $QueryCommand -DataSource $DataSource -Query $Query -Parameters $Parameters
 }
 
+function Get-JatSourceDomainRows {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$DataSource,
+        [Parameter(Mandatory)][System.Management.Automation.CommandInfo]$QueryCommand
+    )
+    return @(Invoke-JatSourceRegistryQuery -DataSource $DataSource -QueryCommand $QueryCommand -Query @'
+SELECT sd.Domain, s.Name
+FROM SourceDomains sd
+INNER JOIN Sources s ON s.Id = sd.SourceId
+WHERE sd.IsActive = 1 AND s.IsActive = 1
+ORDER BY LENGTH(sd.Domain) DESC;
+'@)
+}
+
 function Get-JatSourceFromUrl {
     [CmdletBinding()]
     param(
@@ -109,5 +124,6 @@ LIMIT 1;
 
 Export-ModuleMember -Function @(
     'Get-JatSourceFromUrl',
-    'Get-JatArchiveSourceFolderName'
+    'Get-JatArchiveSourceFolderName',
+    'Get-JatSourceDomainRows'
 )
