@@ -51,9 +51,10 @@ try {
     $module = Import-Module -Name $modulePath -Force -PassThru -ErrorAction Stop
     $start = $module.ExportedCommands['Start-JatService']
     $stop = $module.ExportedCommands['Stop-JatService']
+    $registeredQueryCommandReference = [ref]$script:RegisteredQueryCommand
     $registeredCallback = {
         param($QueryCommand)
-        $script:RegisteredQueryCommand = $QueryCommand
+        $registeredQueryCommandReference.Value = $QueryCommand
     }.GetNewClosure()
 
     $sqliteExecutor = Get-Command -Name 'Invoke-SqliteQuery' -CommandType Function -ErrorAction Stop
@@ -104,7 +105,7 @@ try {
     }
 
     $stopResult = & $stop -Context @{
-        OnDatabaseStopped = { $script:RegisteredQueryCommand = $null }.GetNewClosure()
+        OnDatabaseStopped = { $registeredQueryCommandReference.Value = $null }.GetNewClosure()
     }
     Assert-JatSqliteServiceTest -Name 'Service shutdown unregisters its query command' -Test {
         if ($stopResult.Status -ne 'Stopped') { throw 'The service did not stop cleanly.' }

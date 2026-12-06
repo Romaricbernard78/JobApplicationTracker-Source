@@ -3979,6 +3979,8 @@ function Start-Application {
 $analysisCommand = $script:InvokeAnalysisJobCommand
 $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Function -ErrorAction Stop
 
+$sqliteQueryCommandReference = [ref]$script:InvokeSqliteQueryCommand
+
 $engineContext = @{
     SqliteQueryExecutor = Get-Command -Name 'Invoke-SqliteQuery' -CommandType Function -ErrorAction Stop
     OnDatabaseReady = {
@@ -3986,11 +3988,11 @@ $engineContext = @{
         if ($null -eq $QueryCommand -or $QueryCommand.Name -ne 'Invoke-JatSqliteQuery') {
             throw 'Persistence.SQLite registered an invalid query command.'
         }
-        $script:InvokeSqliteQueryCommand = $QueryCommand
+        $sqliteQueryCommandReference.Value = $QueryCommand
     }.GetNewClosure()
 
     OnDatabaseStopped = {
-        $script:InvokeSqliteQueryCommand = $null
+        $sqliteQueryCommandReference.Value = $null
     }.GetNewClosure()
 
     StartGui = {
