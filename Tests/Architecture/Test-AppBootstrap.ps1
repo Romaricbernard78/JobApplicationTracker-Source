@@ -9,6 +9,10 @@ $files = @(
     (Join-Path $projectRoot 'Core/AnalysisJob.psm1'),
     (Join-Path $projectRoot 'Core/ImportWorkflow.psm1'),
     (Join-Path $projectRoot 'Core/Engine.psm1'),
+    (Join-Path $projectRoot 'Core/ApplicationRepository.psm1'),
+    (Join-Path $projectRoot 'Core/SourceRegistry.psm1'),
+    (Join-Path $projectRoot 'Core/AssociationRepository.psm1'),
+    (Join-Path $projectRoot 'Modules/Persistence/SQLite/SQLite.psm1'),
     (Join-Path $projectRoot 'Modules/Interface/GUI/GUI.psm1'),
     (Join-Path $projectRoot 'SuiviCandidatures.ps1')
 )
@@ -140,12 +144,14 @@ if ($externalCandidateLoaderStart -lt 0 -or $externalCandidateLoaderEnd -le $ext
     throw 'External LinkedIn archive input loader could not be located.'
 }
 $externalCandidateLoaderText = $appText.Substring($externalCandidateLoaderStart, $externalCandidateLoaderEnd - $externalCandidateLoaderStart)
+$associationRepositoryText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/AssociationRepository.psm1') -Raw -Encoding UTF8
 if (
     $externalCandidateLoaderText.Contains('Compare-JatExternalHtmlCaptures') -or
-    -not $externalCandidateLoaderText.Contains('LIMIT 100;') -or
+    -not $externalCandidateLoaderText.Contains('Get-JatExternalLinkedInContentCandidateRows') -or
+    -not $associationRepositoryText.Contains('LIMIT 100') -or
     -not $externalCandidateLoaderText.Contains('50 MB')
 ) {
-    throw 'The host must load a bounded set of external archives (100 rows, 50 MB) and leave description comparison to Association.ExternalSource.'
+    throw 'The application must load a bounded set of external archives (100 rows, 50 MB) and leave description comparison to Association.ExternalSource.'
 }
 if (
     $importWorkflowText -notmatch 'function Resolve-JatImportPartnerEvidence' -or
