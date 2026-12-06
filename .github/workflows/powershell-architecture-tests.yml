@@ -119,6 +119,10 @@ jobs:
         shell: pwsh
         run: ./Tests/Architecture/Test-ArchivePaths.ps1
 
+      - name: Test temporary capture cleanup
+        shell: pwsh
+        run: ./Tests/Architecture/Test-TemporaryCaptureCleanup.ps1
+
       - name: Test Chrome extension Native Messaging integration contract
         shell: pwsh
         run: ./Tests/Architecture/Test-ChromeExtensionIntegration.ps1

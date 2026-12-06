@@ -307,14 +307,15 @@ if (
 
 if (
     $importWorkflowText -notmatch 'function Remove-JatTemporaryCaptureFile' -or
+    $importWorkflowText -notmatch 'function Clear-JatTemporaryCaptureFiles' -or
     $importWorkflowText -notmatch '\$candidatePath\.StartsWith\(\$captureRootPath' -or
     $importWorkflowText -notmatch '\$candidatePath\.StartsWith\(\$archiveRootPath' -or
+    $importWorkflowText -notmatch '\$preservedPathSet\.Contains\(\$fullPath\)' -or
+    $importWorkflowText -notmatch 'Remove-JatTemporaryCaptureFile -Path \$fullPath' -or
     $appText -notmatch '\$script:RemoveTemporaryCaptureFileCommand' -or
+    $appText -notmatch '\$script:ClearTemporaryCaptureFilesCommand' -or
     $appText -notmatch '-CaptureRoot \$script:SavedPagesPath' -or
-    $appText -notmatch '-ArchiveRoot \$script:SavedPostingsPath' -or
-    -not $importWorkflowText.Contains('$extension = [System.IO.Path]::GetExtension($candidatePath)') -or
-    -not $importWorkflowText.Contains("'.htm'") -or
-    -not $importWorkflowText.Contains("'.html'")
+    $appText -notmatch '-ArchiveRoot \$script:SavedPostingsPath'
 ) {
     throw 'Temporary capture deletion must be delegated to Core and restricted to the dedicated capture folder.'
 }

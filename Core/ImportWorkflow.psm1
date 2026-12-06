@@ -693,6 +693,67 @@ function Remove-JatTemporaryCaptureFile {
     return $true
 }
 
+function Clear-JatTemporaryCaptureFiles {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$CaptureRoot,
+        [Parameter()][AllowEmptyString()][string]$ArchiveRoot = '',
+        [Parameter()][AllowEmptyCollection()][string[]]$PendingCapturePaths = @()
+    )
+
+    $deletedPaths = [System.Collections.Generic.List[string]]::new()
+    $preservedPaths = [System.Collections.Generic.List[string]]::new()
+    $errors = [System.Collections.Generic.List[string]]::new()
+
+    if (-not (Test-Path -LiteralPath $CaptureRoot -PathType Container)) {
+        return [PSCustomObject]@{ DeletedPaths=@(); PreservedPaths=@(); Errors=@() }
+    }
+
+    $preservedPathSet = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($pendingPath in $PendingCapturePaths) {
+        if ([string]::IsNullOrWhiteSpace($pendingPath)) { continue }
+        try {
+            $fullPath = [System.IO.Path]::GetFullPath($pendingPath)
+            [void]$preservedPathSet.Add($fullPath)
+        } catch {
+            $errors.Add("Invalid pending capture path '$pendingPath': $($_.Exception.Message)")
+        }
+    }
+
+    try {
+        $captureFiles = @(Get-ChildItem -LiteralPath $CaptureRoot -File -ErrorAction Stop)
+    } catch {
+        $errors.Add("Capture folder could not be enumerated: $($_.Exception.Message)")
+        return [PSCustomObject]@{
+            DeletedPaths = @($deletedPaths)
+            PreservedPaths = @($preservedPaths)
+            Errors = @($errors)
+        }
+    }
+
+    foreach ($captureFile in $captureFiles) {
+        $fullPath = [System.IO.Path]::GetFullPath($captureFile.FullName)
+        if ($preservedPathSet.Contains($fullPath)) {
+            $preservedPaths.Add($fullPath)
+            continue
+        }
+
+        try {
+            if (Remove-JatTemporaryCaptureFile -Path $fullPath -CaptureRoot $CaptureRoot -ArchiveRoot $ArchiveRoot) {
+                $deletedPaths.Add($fullPath)
+            }
+        } catch {
+            $errors.Add("$fullPath : $($_.Exception.Message)")
+        }
+    }
+
+    return [PSCustomObject]@{
+        DeletedPaths = @($deletedPaths)
+        PreservedPaths = @($preservedPaths)
+        Errors = @($errors)
+    }
+}
+
 function Invoke-JatImportAssociationWorkflow {
     [CmdletBinding()]
     param(
@@ -1885,6 +1946,7 @@ Export-ModuleMember -Function @(
     'Invoke-JatImportAnalysis',
     'Invoke-JatImportAssociationWorkflow',
     'Remove-JatTemporaryCaptureFile',
+    'Clear-JatTemporaryCaptureFiles',
     'Resolve-JatImportArchiveDestinationPath',
     'Save-JatImportCaptureArchive',
     'Add-JatImportCaptureMetadata',

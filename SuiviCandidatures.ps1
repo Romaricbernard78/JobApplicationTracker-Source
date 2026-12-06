@@ -67,6 +67,7 @@ $script:PrepareImportCommand = $script:ImportWorkflowModule.ExportedCommands['In
 $script:CreateImportRecordCommand = $script:ImportWorkflowModule.ExportedCommands['New-JatImportApplicationRecord']
 $script:SaveImportWorkflowCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportSaveWorkflow']
 $script:RemoveTemporaryCaptureFileCommand = $script:ImportWorkflowModule.ExportedCommands['Remove-JatTemporaryCaptureFile']
+$script:ClearTemporaryCaptureFilesCommand = $script:ImportWorkflowModule.ExportedCommands['Clear-JatTemporaryCaptureFiles']
 $script:ResolveImportArchiveDestinationCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportArchiveDestinationPath']
 if (
     $null -eq $script:BuildImportTextPreviewCommand -or
@@ -76,6 +77,7 @@ if (
     $null -eq $script:CreateImportRecordCommand -or
     $null -eq $script:SaveImportWorkflowCommand -or
     $null -eq $script:RemoveTemporaryCaptureFileCommand -or
+    $null -eq $script:ClearTemporaryCaptureFilesCommand -or
     $null -eq $script:ResolveImportArchiveDestinationCommand
 ) {
     throw 'ImportWorkflow entry points are not available.'
@@ -2619,6 +2621,32 @@ function Get-JatAnalysisModuleResult {
         Data = $childData
         NeedsLegacyFallback = [bool](Get-JatAnalysisObjectValue -Object $masterResult[0] -Name 'NeedsLegacyFallback')
         Diagnostics = @(Get-JatAnalysisObjectValue -Object $masterResult[0] -Name 'Diagnostics')
+    }
+}
+
+function Clear-TemporaryCaptureFiles {
+    if ($script:GetPendingChromeCapturePaths -isnot [scriptblock]) {
+        [System.Diagnostics.Debug]::WriteLine('JobApplicationTracker skipped temporary capture cleanup because the pending-capture provider is unavailable.')
+        return
+    }
+
+    try {
+        $pendingPaths = @(& $script:GetPendingChromeCapturePaths)
+    } catch {
+        [System.Diagnostics.Debug]::WriteLine("JobApplicationTracker skipped temporary capture cleanup because pending captures could not be enumerated: $($_.Exception.Message)")
+        return
+    }
+
+    try {
+        $cleanupResult = & $script:ClearTemporaryCaptureFilesCommand -CaptureRoot $script:SavedPagesPath -ArchiveRoot $script:SavedPostingsPath -PendingCapturePaths $pendingPaths
+        if ($cleanupResult.Errors.Count -gt 0) {
+            foreach ($cleanupError in $cleanupResult.Errors) {
+                [System.Diagnostics.Debug]::WriteLine("JobApplicationTracker temporary capture cleanup warning: $cleanupError")
+            }
+        }
+        [System.Diagnostics.Debug]::WriteLine("JobApplicationTracker temporary capture cleanup removed $($cleanupResult.DeletedPaths.Count) file(s) and preserved $($cleanupResult.PreservedPaths.Count) queued capture(s).")
+    } catch {
+        [System.Diagnostics.Debug]::WriteLine("JobApplicationTracker temporary capture cleanup failed: $($_.Exception.Message)")
     }
 }
 
