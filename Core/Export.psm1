@@ -3,7 +3,7 @@ Set-StrictMode -Version Latest
 function New-JatApplicationExportRows {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][object[]]$Rows,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][object[]]$Rows,
         [Parameter(Mandatory)][scriptblock]$FormatDate
     )
 
