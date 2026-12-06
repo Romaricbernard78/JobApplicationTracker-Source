@@ -95,7 +95,7 @@ if ($appText -match '(?m)^\s*Invoke-SqliteQuery\s+-DataSource') {
 }
 
 if (
-    $appText -notmatch 'function Load-AppConfig' -or
+    $configurationText -notmatch 'function Load-AppConfig' -or
     $appText -notmatch '\$environment -notin @\(''PRODUCTION'',''TEST''\)' -or
     $appText -notmatch 'ProductionDatabase = ''Database/candidatures\.db''' -or
     $appText -notmatch 'TestDatabase = ''Database/candidatures_test\.db''' -or

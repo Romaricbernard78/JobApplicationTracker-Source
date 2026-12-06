@@ -254,7 +254,7 @@ $script:ImportedHtml = ''
 
 function Save-AppConfig {
     param([Parameter(Mandatory)][ValidateSet('PRODUCTION','TEST')][string]$Environment)
-    return & $script:SaveAppConfigCommand -ConfigPath $script:ConfigPath -Environment $Environment
+    & $script:SaveAppConfigCommand -ConfigPath $script:ConfigPath -Environment $Environment | Out-Null
 }
 
 function Load-AppConfig {
