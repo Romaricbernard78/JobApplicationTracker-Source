@@ -73,7 +73,7 @@ function Invoke-JatSqliteTransaction {
     [CmdletBinding()]
     param([string]$DataSource,[scriptblock]$Operations)
     $connection = [JatFakeAssociationConnection]::new()
-    $connection.FailLink = $script:FailAssociationLink
+    $connection.FailLink = $DataSource.EndsWith('.fail', [System.StringComparison]::OrdinalIgnoreCase)
     $script:LastTransactionConnection = $connection
     $transaction = $connection.BeginTransaction()
     try {
