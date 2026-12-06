@@ -57,7 +57,7 @@ function Invoke-JatSqliteTransaction {
     [CmdletBinding()]
     param([string]$DataSource,[scriptblock]$Operations)
     $connection = [JatFakeRepositoryConnection]::new()
-    $connection.FailApplicationDelete = $script:FailRepositoryDelete
+    $connection.FailApplicationDelete = $DataSource.EndsWith('.fail', [System.StringComparison]::OrdinalIgnoreCase)
     $script:LastRepositoryConnection = $connection
     $transaction = $connection.BeginTransaction()
     try {
@@ -233,7 +233,7 @@ try {
     $script:FailRepositoryDelete = $true
     $deleteFailureCaught = $false
     try {
-        $null = & $commands['Remove-JatApplication'] -DataSource $dbPath -TransactionExecutor $transactionCommand -ApplicationId 88
+        $null = & $commands['Remove-JatApplication'] -DataSource ($dbPath + '.fail') -TransactionExecutor $transactionCommand -ApplicationId 88
     } catch {
         $deleteFailureCaught = $_.Exception.Message -match 'was not deleted'
     }
