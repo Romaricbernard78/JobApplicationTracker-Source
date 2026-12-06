@@ -115,10 +115,13 @@ if (
 ) {
     throw 'Environment selection must validate fixed TEST/PROD database and archive paths before database initialization.'
 }
+$archivePathsText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/ArchivePaths.psm1') -Raw -Encoding UTF8
 if (
-    $importWorkflowText -notmatch 'function Resolve-JatImportArchiveDestinationPath' -or
+    $archivePathsText -notmatch 'function Get-JatArchivedPostingPath' -or
+    $archivePathsText -notmatch '\$DestinationResolverCommand -ArchiveRoot \$ArchiveRoot' -or
     $appText -notmatch '\$script:ResolveImportArchiveDestinationCommand' -or
-    $appText -notmatch 'ResolveImportArchiveDestinationCommand -ArchiveRoot \$script:SavedPostingsPath' -or
+    $appText -notmatch '-DestinationResolverCommand \$script:ResolveImportArchiveDestinationCommand' -or
+    $appText -notmatch '-ArchiveRoot \$script:SavedPostingsPath' -or
     $importWorkflowText -notmatch 'Resolved archive directory would escape the selected environment archive root'
 ) {
     throw 'Archive destinations must be validated against the selected environment archive root before directory creation.'
