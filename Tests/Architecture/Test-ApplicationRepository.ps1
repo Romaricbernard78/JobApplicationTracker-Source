@@ -1,6 +1,47 @@
 [CmdletBinding()]
 param()
 
+class JatFakeRepositoryTransaction {
+    [bool]$Committed = $false
+    [bool]$RolledBack = $false
+    [void] Commit() { $this.Committed = $true }
+    [void] Rollback() { $this.RolledBack = $true }
+}
+
+class JatFakeRepositoryParameters {
+    [hashtable]$Values
+    JatFakeRepositoryParameters() { $this.Values = @{} }
+    [void] AddWithValue([string]$Name,[object]$Value) { $this.Values[$Name] = $Value }
+}
+
+class JatFakeRepositoryCommand {
+    [string]$CommandText = ''
+    [object]$Transaction
+    [JatFakeRepositoryParameters]$Parameters
+    [int]$RowsAffected = 1
+    JatFakeRepositoryCommand() { $this.Parameters = [JatFakeRepositoryParameters]::new() }
+    [int] ExecuteNonQuery() { return $this.RowsAffected }
+    [void] Dispose() {}
+}
+
+class JatFakeRepositoryConnection {
+    [JatFakeRepositoryTransaction]$Transaction
+    [System.Collections.Generic.List[object]]$Commands
+    [bool]$FailApplicationDelete = $false
+    JatFakeRepositoryConnection() {
+        $this.Transaction = [JatFakeRepositoryTransaction]::new()
+        $this.Commands = [System.Collections.Generic.List[object]]::new()
+    }
+    [JatFakeRepositoryTransaction] BeginTransaction() { return $this.Transaction }
+    [JatFakeRepositoryCommand] CreateCommand() {
+        $command = [JatFakeRepositoryCommand]::new()
+        $command.Transaction = $this.Transaction
+        $this.Commands.Add($command)
+        if ($this.FailApplicationDelete -and $this.Commands.Count -eq 2) { $command.RowsAffected = 0 }
+        return $command
+    }
+}
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -9,6 +50,25 @@ $script:Calls = [System.Collections.Generic.List[object]]::new()
 $script:Passed = 0
 $script:Failed = 0
 $script:Failures = [System.Collections.Generic.List[string]]::new()
+$script:FailRepositoryDelete = $false
+$script:LastRepositoryConnection = $null
+
+function Invoke-JatSqliteTransaction {
+    [CmdletBinding()]
+    param([string]$DataSource,[scriptblock]$Operations)
+    $connection = [JatFakeRepositoryConnection]::new()
+    $connection.FailApplicationDelete = $script:FailRepositoryDelete
+    $script:LastRepositoryConnection = $connection
+    $transaction = $connection.BeginTransaction()
+    try {
+        $result = & $Operations -Connection $connection -Transaction $transaction
+        $transaction.Commit()
+        return $result
+    } catch {
+        $transaction.Rollback()
+        throw
+    }
+}
 
 function Invoke-JatSqliteQuery {
     [CmdletBinding()]
@@ -153,6 +213,36 @@ try {
             throw 'The legacy date column was not synchronized.'
         }
     }
+
+    $transactionCommand = (Get-Command -Name 'Invoke-JatSqliteTransaction' -CommandType Function -ErrorAction Stop).ScriptBlock
+    $deletion = & $commands['Remove-JatApplication'] -DataSource $dbPath -TransactionExecutor $transactionCommand -ApplicationId 88
+    Assert-JatRepositoryTest -Name 'Application deletion removes linked evidence atomically and preserves archives' -Test {
+        if (-not $deletion.Success -or -not $deletion.ArchivesPreserved -or $deletion.ApplicationId -ne 88) {
+            throw 'The deletion result did not preserve the archive contract.'
+        }
+        if (-not $script:LastRepositoryConnection.Transaction.Committed -or $script:LastRepositoryConnection.Transaction.RolledBack) {
+            throw 'The deletion transaction was not committed.'
+        }
+        if ($script:LastRepositoryConnection.Commands.Count -ne 2) { throw 'Expected two database deletes.' }
+        if ($script:LastRepositoryConnection.Commands[0].CommandText -notmatch 'DELETE FROM AnnouncementLinks' -or
+            $script:LastRepositoryConnection.Commands[1].CommandText -notmatch 'DELETE FROM Applications') {
+            throw 'The deletion order or targets changed.'
+        }
+    }
+
+    $script:FailRepositoryDelete = $true
+    $deleteFailureCaught = $false
+    try {
+        $null = & $commands['Remove-JatApplication'] -DataSource $dbPath -TransactionExecutor $transactionCommand -ApplicationId 88
+    } catch {
+        $deleteFailureCaught = $_.Exception.Message -match 'was not deleted'
+    }
+    Assert-JatRepositoryTest -Name 'Application deletion rolls back when the application row is not deleted' -Test {
+        if (-not $deleteFailureCaught -or -not $script:LastRepositoryConnection.Transaction.RolledBack -or $script:LastRepositoryConnection.Transaction.Committed) {
+            throw 'The failed deletion was not rolled back.'
+        }
+    }
+    $script:FailRepositoryDelete = $false
 
     $rows = & $commands['Get-JatApplicationRows'] -DataSource $dbPath -QueryCommand $queryCommand
     Assert-JatRepositoryTest -Name 'Application list query retains linked secondary-source evidence and date ordering' -Test {

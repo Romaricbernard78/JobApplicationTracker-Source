@@ -104,6 +104,7 @@ $script:AddApplicationCommand = $script:ApplicationRepositoryModule.ExportedComm
 $script:UpdateExistingApplicationCommand = $script:ApplicationRepositoryModule.ExportedCommands['Update-JatExistingApplication']
 $script:UpdateApplicationStatusCommand = $script:ApplicationRepositoryModule.ExportedCommands['Update-JatApplicationStatus']
 $script:UpdateApplicationFieldsCommand = $script:ApplicationRepositoryModule.ExportedCommands['Update-JatApplicationFields']
+$script:RemoveApplicationCommand = $script:ApplicationRepositoryModule.ExportedCommands['Remove-JatApplication']
 if (
     $null -eq $script:GetApplicationRowsCommand -or
     $null -eq $script:FindApplicationDuplicateCommand -or
@@ -111,7 +112,8 @@ if (
     $null -eq $script:AddApplicationCommand -or
     $null -eq $script:UpdateExistingApplicationCommand -or
     $null -eq $script:UpdateApplicationStatusCommand -or
-    $null -eq $script:UpdateApplicationFieldsCommand
+    $null -eq $script:UpdateApplicationFieldsCommand -or
+    $null -eq $script:RemoveApplicationCommand
 ) {
     throw 'ApplicationRepository entry points are not available.'
 }
@@ -2354,14 +2356,16 @@ function Remove-SelectedTestApplication {
     if ($confirmation -ne [System.Windows.MessageBoxResult]::Yes) { return }
 
     try {
-        # Delete only the selected record and its attached secondary-source links.
-        # Do not delete archived HTML files or touch the production database.
-        Invoke-DbQuery -Query @'
-BEGIN IMMEDIATE;
-DELETE FROM AnnouncementLinks WHERE ApplicationId = @id;
-DELETE FROM Applications WHERE Id = @id;
-COMMIT;
-'@ -Parameters @{ id = $id } | Out-Null
+        # The TEST-only UI guard above remains the authorization boundary.
+        # Persistence deletes the row and its secondary-source links atomically;
+        # archived HTML files are intentionally never deleted.
+        if ($null -eq $script:InvokeSqliteTransactionCommand) {
+            throw 'Persistence.SQLite transaction command is not available.'
+        }
+        & $script:RemoveApplicationCommand `
+            -DataSource $script:DbPath `
+            -TransactionExecutor $script:InvokeSqliteTransactionCommand.ScriptBlock `
+            -ApplicationId $id | Out-Null
         Refresh-Grid
         Show-AppMessage -Arguments @(
             'The selected row has been deleted from the TEST database. Archived HTML files were preserved.',

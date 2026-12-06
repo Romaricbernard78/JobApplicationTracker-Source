@@ -12,6 +12,48 @@ function Invoke-JatApplicationQuery {
     return & $QueryCommand -DataSource $DataSource -Query $Query -Parameters $Parameters
 }
 
+function Remove-JatApplication {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$DataSource,
+        [Parameter(Mandatory)][scriptblock]$TransactionExecutor,
+        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$ApplicationId
+    )
+
+    $applicationIdValue = $ApplicationId
+    $operations = {
+        param($Connection, $Transaction)
+
+        $linksCommand = $Connection.CreateCommand()
+        $linksCommand.Transaction = $Transaction
+        $linksCommand.CommandText = 'DELETE FROM AnnouncementLinks WHERE ApplicationId = @id;'
+        [void]$linksCommand.Parameters.AddWithValue('@id', $applicationIdValue)
+        $linksDeleted = $linksCommand.ExecuteNonQuery()
+        $linksCommand.Dispose()
+
+        $applicationCommand = $Connection.CreateCommand()
+        $applicationCommand.Transaction = $Transaction
+        $applicationCommand.CommandText = 'DELETE FROM Applications WHERE Id = @id;'
+        [void]$applicationCommand.Parameters.AddWithValue('@id', $applicationIdValue)
+        $applicationDeleted = $applicationCommand.ExecuteNonQuery()
+        $applicationCommand.Dispose()
+
+        if ($applicationDeleted -ne 1) {
+            throw "Application $applicationIdValue was not deleted from the database."
+        }
+
+        return [PSCustomObject]@{
+            Success = $true
+            ApplicationId = $applicationIdValue
+            AnnouncementLinksDeleted = $linksDeleted
+            ApplicationRowsDeleted = $applicationDeleted
+            ArchivesPreserved = $true
+        }
+    }.GetNewClosure()
+
+    return & $TransactionExecutor -DataSource $DataSource -Operations $operations
+}
+
 function Get-JatApplicationRows {
     [CmdletBinding()]
     param(
@@ -292,6 +334,7 @@ WHERE Id = @id;
 }
 
 Export-ModuleMember -Function @(
+    'Remove-JatApplication',
     'Get-JatApplicationRows',
     'Find-JatApplicationDuplicate',
     'Find-JatPotentialApplicationDuplicate',
