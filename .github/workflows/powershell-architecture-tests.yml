@@ -87,6 +87,10 @@ jobs:
         shell: pwsh
         run: ./Tests/Architecture/Test-SqlitePersistenceService.ps1
 
+      - name: Test application repository business operations
+        shell: pwsh
+        run: ./Tests/Architecture/Test-ApplicationRepository.ps1
+
       - name: Test Chrome extension Native Messaging integration contract
         shell: pwsh
         run: ./Tests/Architecture/Test-ChromeExtensionIntegration.ps1

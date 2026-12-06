@@ -85,6 +85,25 @@ $script:InvokeRecordMergeCommand = $script:RecordMergerModule.ExportedCommands['
 if ($null -eq $script:InvokeRecordMergeCommand) {
     throw 'RecordMerger entry point is not available.'
 }
+$script:ApplicationRepositoryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/ApplicationRepository.psm1') -Force -PassThru -ErrorAction Stop
+$script:GetApplicationRowsCommand = $script:ApplicationRepositoryModule.ExportedCommands['Get-JatApplicationRows']
+$script:FindApplicationDuplicateCommand = $script:ApplicationRepositoryModule.ExportedCommands['Find-JatApplicationDuplicate']
+$script:FindPotentialApplicationDuplicateCommand = $script:ApplicationRepositoryModule.ExportedCommands['Find-JatPotentialApplicationDuplicate']
+$script:AddApplicationCommand = $script:ApplicationRepositoryModule.ExportedCommands['Add-JatApplication']
+$script:UpdateExistingApplicationCommand = $script:ApplicationRepositoryModule.ExportedCommands['Update-JatExistingApplication']
+$script:UpdateApplicationStatusCommand = $script:ApplicationRepositoryModule.ExportedCommands['Update-JatApplicationStatus']
+$script:UpdateApplicationFieldsCommand = $script:ApplicationRepositoryModule.ExportedCommands['Update-JatApplicationFields']
+if (
+    $null -eq $script:GetApplicationRowsCommand -or
+    $null -eq $script:FindApplicationDuplicateCommand -or
+    $null -eq $script:FindPotentialApplicationDuplicateCommand -or
+    $null -eq $script:AddApplicationCommand -or
+    $null -eq $script:UpdateExistingApplicationCommand -or
+    $null -eq $script:UpdateApplicationStatusCommand -or
+    $null -eq $script:UpdateApplicationFieldsCommand
+) {
+    throw 'ApplicationRepository entry points are not available.'
+}
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
 $script:InvokeAnalysisJobCommand = $script:AnalysisJobModule.ExportedCommands['Invoke-JatAnalysisJob']
 if ($null -eq $script:InvokeAnalysisJobCommand) {
@@ -2826,32 +2845,10 @@ function Get-JobTitleFromText {
 }
 
 function Get-ApplicationRows {
-    $query = @'
-SELECT a.Id, a.Company, a.JobTitle, a.Location, a.Reference, a.PublishedDate,
-       a.CandidateDate, a.Source, a.Status, a.RefusalBy, a.ImportMethod,
-       a.HtmlFilePath,
-       COALESCE((
-           SELECT al.SecondarySource
-           FROM AnnouncementLinks al
-           WHERE al.ApplicationId = a.Id
-             AND al.Status = 'Linked'
-             AND al.EvidenceHtmlPath IS NOT NULL
-             AND TRIM(al.EvidenceHtmlPath) <> ''
-           ORDER BY al.Id DESC LIMIT 1
-       ), '') AS SourceSecondary,
-       COALESCE((
-           SELECT al.EvidenceHtmlPath
-           FROM AnnouncementLinks al
-           WHERE al.ApplicationId = a.Id
-             AND al.Status = 'Linked'
-             AND al.EvidenceHtmlPath IS NOT NULL
-             AND TRIM(al.EvidenceHtmlPath) <> ''
-           ORDER BY al.Id DESC LIMIT 1
-       ), '') AS SecondaryHtmlFilePath
-FROM Applications a
-ORDER BY date(a.CandidateDate) DESC, a.Id DESC;
-'@
-    $rows = @(Invoke-DbQuery -Query $query)
+    if ($null -eq $script:InvokeSqliteQueryCommand) {
+        throw 'Persistence.SQLite query command is not available.'
+    }
+    $rows = @(& $script:GetApplicationRowsCommand -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand)
     foreach ($row in $rows) {
         $row | Add-Member -NotePropertyName PublishedDateDisplay -NotePropertyValue (ConvertTo-FrenchDisplayDate ([string]$row.PublishedDate)) -Force
         $row | Add-Member -NotePropertyName CandidateDateDisplay -NotePropertyValue (ConvertTo-FrenchDisplayDate ([string]$row.CandidateDate)) -Force
@@ -2861,8 +2858,6 @@ ORDER BY date(a.CandidateDate) DESC, a.Id DESC;
     }
     return $rows
 }
-
-
 function Remove-SelectedTestApplication {
     # Hard safety boundary: this action is available only against the dedicated TEST database.
     if ($script:DatabaseEnvironment -ne 'TEST' -or
@@ -2921,234 +2916,29 @@ function Refresh-Grid {
 }
 
 function Find-ApplicationDuplicate {
-    param(
-        [pscustomobject]$Data,
-        [int]$ExcludeId = 0
-    )
-
-    # A duplicate is defined by an exact match on the six shared job fields.
-    # Trim surrounding whitespace and ignore letter casing, but do not use the HTML filename.
-    $existingRows = Invoke-DbQuery -Query @'
-SELECT Id, Company, JobTitle, Location, Reference, PublishedDate, Source, HtmlFilePath
-FROM Applications;
-'@
-
-    $fields = @('Company', 'JobTitle', 'Location', 'Reference', 'PublishedDate', 'Source')
-    foreach ($row in @($existingRows)) {
-        if ($ExcludeId -gt 0 -and [int]$row.Id -eq $ExcludeId) { continue }
-
-        $matches = $true
-        foreach ($field in $fields) {
-            $newValue = ([string]$Data.$field).Trim()
-            $oldValue = ([string]$row.$field).Trim()
-            if (-not [string]::Equals($newValue, $oldValue, [StringComparison]::OrdinalIgnoreCase)) {
-                $matches = $false
-                break
-            }
-        }
-
-        if ($matches) { return $row }
-    }
-
-    return $null
+    param([pscustomobject]$Data,[int]$ExcludeId = 0)
+    return & $script:FindApplicationDuplicateCommand -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -Data $Data -ExcludeId $ExcludeId
 }
-
 function Find-PotentialApplicationDuplicate {
-    param(
-        [pscustomobject]$Data,
-        [int]$ExcludeId = 0
-    )
-
-    # Same title + source is only a warning when either record has incomplete
-    # identifying details. Fully populated, differing records are not blocked.
-    $existingRows = Invoke-DbQuery -Query @'
-SELECT Id, Company, JobTitle, Location, Reference, PublishedDate, Source, HtmlFilePath
-FROM Applications;
-'@
-    $identityFields = @('Company', 'Location', 'Reference', 'PublishedDate')
-    foreach ($row in @($existingRows)) {
-        if ($ExcludeId -gt 0 -and [int]$row.Id -eq $ExcludeId) { continue }
-        $newTitle = ([string]$Data.JobTitle).Trim()
-        $oldTitle = ([string]$row.JobTitle).Trim()
-        $newSource = ([string]$Data.Source).Trim()
-        $oldSource = ([string]$row.Source).Trim()
-        if (-not $newTitle -or -not $newSource) { continue }
-        if (-not [string]::Equals($newTitle, $oldTitle, [StringComparison]::OrdinalIgnoreCase)) { continue }
-        if (-not [string]::Equals($newSource, $oldSource, [StringComparison]::OrdinalIgnoreCase)) { continue }
-
-        $hasIncompleteDetails = $false
-        foreach ($field in $identityFields) {
-            if ([string]::IsNullOrWhiteSpace([string]$Data.$field) -or [string]::IsNullOrWhiteSpace([string]$row.$field)) {
-                $hasIncompleteDetails = $true
-                break
-            }
-        }
-        if ($hasIncompleteDetails) { return $row }
-    }
-    return $null
+    param([pscustomobject]$Data,[int]$ExcludeId = 0)
+    return & $script:FindPotentialApplicationDuplicateCommand -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -Data $Data -ExcludeId $ExcludeId
 }
-
 function Add-Application {
     param([pscustomobject]$Data)
-    $params = @{
-        company = [string]$Data.Company
-        title = [string]$Data.JobTitle
-        location = [string]$Data.Location
-        reference = [string]$Data.Reference
-        publishedDate = [string]$Data.PublishedDate
-        candidateDate = [string]$Data.CandidateDate
-        source = [string]$Data.Source
-        status = [string]$Data.Status
-        refusalBy = [string]$Data.RefusalBy
-        method = [string]$Data.ImportMethod
-        htmlFilePath = [string]$Data.HtmlFilePath
-        applyUrl = [string]$Data.ApplyUrl
-        linkedInUrl = [string]$Data.LinkedInUrl
-        republished = [int][bool]$Data.Republished
-        clicPostuler = [int][bool]$Data.Clic_postuler
-    }
-
-    if ($script:HasLegacyApplicationDate) {
-        $params.appDate = [string]$Data.CandidateDate
-        $insert = @'
-INSERT INTO Applications
-(Company, JobTitle, Location, Reference, PublishedDate, CandidateDate, ApplicationDate, Source, Status, RefusalBy, ImportMethod, HtmlFilePath, ApplyUrl, LinkedInUrl, Republished, Clic_postuler)
-VALUES
-(@company, @title, @location, @reference, @publishedDate, @candidateDate, @appDate, @source, @status, @refusalBy, @method, @htmlFilePath, @applyUrl, @linkedInUrl, @republished, @clicPostuler);
-'@
-    } else {
-        $insert = @'
-INSERT INTO Applications
-(Company, JobTitle, Location, Reference, PublishedDate, CandidateDate, Source, Status, RefusalBy, ImportMethod, HtmlFilePath, ApplyUrl, LinkedInUrl, Republished, Clic_postuler)
-VALUES
-(@company, @title, @location, @reference, @publishedDate, @candidateDate, @source, @status, @refusalBy, @method, @htmlFilePath, @applyUrl, @linkedInUrl, @republished, @clicPostuler);
-'@
-    }
-    Invoke-DbQuery -Query $insert -Parameters $params | Out-Null
-    $lookupParams = @{ company=$params.company; title=$params.title; location=$params.location; reference=$params.reference; publishedDate=$params.publishedDate; source=$params.source; candidateDate=$params.candidateDate; htmlFilePath=$params.htmlFilePath }
-    $created = Invoke-DbQuery -Query @'
-SELECT Id FROM Applications
-WHERE Company = @company AND JobTitle = @title AND Location = @location
-  AND Reference = @reference AND PublishedDate = @publishedDate AND Source = @source
-  AND CandidateDate = @candidateDate AND HtmlFilePath = @htmlFilePath
-ORDER BY Id DESC LIMIT 1;
-'@ -Parameters $lookupParams
-    if ($created) { return [int](@($created)[0].Id) }
-    return 0
+    return & $script:AddApplicationCommand -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -Data $Data -HasLegacyApplicationDate $script:HasLegacyApplicationDate
 }
-
 function Update-ExistingApplication {
-    param(
-        [Parameter(Mandatory)]
-        [int]$ApplicationId,
-
-        [Parameter(Mandatory)]
-        [pscustomobject]$Data
-    )
-
-    $parameters = @{
-        id            = $ApplicationId
-        company       = ([string]$Data.Company).Trim()
-        location      = ([string]$Data.Location).Trim()
-        reference     = ([string]$Data.Reference).Trim()
-        publishedDate = ([string]$Data.PublishedDate).Trim()
-        applyUrl      = ([string]$Data.ApplyUrl).Trim()
-        linkedInUrl   = ([string]$Data.LinkedInUrl).Trim()
-    }
-
-    Invoke-DbQuery -Query @'
-UPDATE Applications
-SET
-    Company = CASE
-        WHEN Company IS NULL OR TRIM(Company) = ''
-        THEN NULLIF(@company, '')
-        ELSE Company
-    END,
-    Location = CASE
-        WHEN Location IS NULL OR TRIM(Location) = ''
-        THEN NULLIF(@location, '')
-        ELSE Location
-    END,
-    Reference = CASE
-        WHEN Reference IS NULL OR TRIM(Reference) = ''
-        THEN NULLIF(@reference, '')
-        ELSE Reference
-    END,
-    PublishedDate = CASE
-        WHEN PublishedDate IS NULL OR TRIM(PublishedDate) = ''
-        THEN NULLIF(@publishedDate, '')
-        ELSE PublishedDate
-    END,
-    ApplyUrl = CASE
-        WHEN ApplyUrl IS NULL OR TRIM(ApplyUrl) = ''
-        THEN NULLIF(@applyUrl, '')
-        ELSE ApplyUrl
-    END,
-    LinkedInUrl = CASE
-        WHEN LinkedInUrl IS NULL OR TRIM(LinkedInUrl) = ''
-        THEN NULLIF(@linkedInUrl, '')
-        ELSE LinkedInUrl
-    END,
-    UpdatedAt = CURRENT_TIMESTAMP
-WHERE Id = @id;
-'@ -Parameters $parameters | Out-Null
+    param([Parameter(Mandatory)][int]$ApplicationId,[Parameter(Mandatory)][pscustomobject]$Data)
+    & $script:UpdateExistingApplicationCommand -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -ApplicationId $ApplicationId -Data $Data
 }
-
 function Update-ApplicationStatus {
-    param([int]$Id, [string]$Status, [string]$RefusalBy)
-    Invoke-DbQuery -Query @'
-UPDATE Applications
-SET Status = @status, RefusalBy = @refusalBy, UpdatedAt = CURRENT_TIMESTAMP
-WHERE Id = @id;
-'@ -Parameters @{ status = $Status; refusalBy = $RefusalBy; id = $Id } | Out-Null
+    param([int]$Id,[string]$Status,[string]$RefusalBy)
+    & $script:UpdateApplicationStatusCommand -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -Id $Id -Status $Status -RefusalBy $RefusalBy
 }
-
 function Update-ApplicationFields {
-    param([int]$Id, [pscustomobject]$Data)
-
-    $parameters = @{
-        id = $Id
-        company = [string]$Data.Company
-        title = [string]$Data.JobTitle
-        location = [string]$Data.Location
-        reference = [string]$Data.Reference
-        publishedDate = [string]$Data.PublishedDate
-        candidateDate = [string]$Data.CandidateDate
-        source = [string]$Data.Source
-    }
-
-    if ($script:HasLegacyApplicationDate) {
-        $query = @'
-UPDATE Applications
-SET Company = @company,
-    JobTitle = @title,
-    Location = @location,
-    Reference = @reference,
-    PublishedDate = @publishedDate,
-    CandidateDate = @candidateDate,
-    ApplicationDate = @candidateDate,
-    Source = @source,
-    UpdatedAt = CURRENT_TIMESTAMP
-WHERE Id = @id;
-'@
-    } else {
-        $query = @'
-UPDATE Applications
-SET Company = @company,
-    JobTitle = @title,
-    Location = @location,
-    Reference = @reference,
-    PublishedDate = @publishedDate,
-    CandidateDate = @candidateDate,
-    Source = @source,
-    UpdatedAt = CURRENT_TIMESTAMP
-WHERE Id = @id;
-'@
-    }
-
-    Invoke-DbQuery -Query $query -Parameters $parameters | Out-Null
+    param([int]$Id,[pscustomobject]$Data)
+    & $script:UpdateApplicationFieldsCommand -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -Id $Id -Data $Data -HasLegacyApplicationDate $script:HasLegacyApplicationDate
 }
-
 function Show-ImportDialog {
     param(
         [switch]$SavedPageMode,
