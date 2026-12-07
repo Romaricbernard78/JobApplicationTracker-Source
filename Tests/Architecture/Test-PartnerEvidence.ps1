@@ -59,7 +59,7 @@ $encodedDavidson=[uri]::EscapeDataString($davidsonUrl)
 $davidsonHtml="<a href='https://www.linkedin.com/safety/go?url=$encodedDavidson'>Postuler</a>"
 $davidson=& $commands['Get-JatLinkedInDavidsonPartnerEvidence'] -Html $davidsonHtml -LinkedInUrl 'https://www.linkedin.com/jobs/view/1234567890/'
 Assert-JatPartnerEvidenceTest -Name 'LinkedIn Davidson destination is decoded and restricted to the official job path' -Test {
-    if ($davidson.PartnerUrl -ne $davidsonUrl -or $davidson.PartnerUrlKey -ne 'www.davidson.fr/nos-offres/technicien-support-123' -or $davidson.LinkedInUrl -ne 'https://www.linkedin.com/jobs/view/1234567890/') {
+    if ($davidson.PartnerUrl -ne $davidsonUrl -or $davidson.PartnerUrlKey -ne 'davidson.fr/nos-offres/technicien-support-123' -or $davidson.LinkedInUrl -ne 'https://www.linkedin.com/jobs/view/1234567890/') {
         throw 'Davidson partner evidence did not match the expected stable URL.'
     }
 }
