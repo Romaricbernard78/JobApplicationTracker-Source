@@ -109,7 +109,7 @@ Active `SiteExtractionRules` are now supplied to the extraction pipeline without
 
 Field-clearing order is explicit: Hellowork clears internal JSON-LD references before database rules so a configured or page-published reference can replace them. Davidson and REEL clear their unconfirmed fields after database rules, preserving the legacy final normalization.
 
-The legacy `Get-FieldFromSiteRules` path uses the same query helper for fallback. The database is read-only during analysis; this migration does not write or modify stored rules.
+The legacy fallback calls Core/SiteRulesRepository.psm1 for its database lookup and regex matching. The database is read-only during analysis; this migration does not write or modify stored rules.
 
 ## Public ATS API enrichment
 
