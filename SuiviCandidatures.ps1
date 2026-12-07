@@ -66,6 +66,8 @@ $script:AnalyzeImportUrlPreviewCommand = $script:ImportWorkflowModule.ExportedCo
 $script:PrepareImportCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportPreparation']
 $script:CreateImportRecordCommand = $script:ImportWorkflowModule.ExportedCommands['New-JatImportApplicationRecord']
 $script:SaveImportWorkflowCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatImportSaveWorkflow']
+$script:SaveManualApplicationCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatManualApplicationSave']
+$script:SaveEditedApplicationCommand = $script:ImportWorkflowModule.ExportedCommands['Invoke-JatEditedApplicationSave']
 $script:RemoveTemporaryCaptureFileCommand = $script:ImportWorkflowModule.ExportedCommands['Remove-JatTemporaryCaptureFile']
 $script:ClearTemporaryCaptureFilesCommand = $script:ImportWorkflowModule.ExportedCommands['Clear-JatTemporaryCaptureFiles']
 $script:ResolveImportArchiveDestinationCommand = $script:ImportWorkflowModule.ExportedCommands['Resolve-JatImportArchiveDestinationPath']
@@ -76,6 +78,8 @@ if (
     $null -eq $script:PrepareImportCommand -or
     $null -eq $script:CreateImportRecordCommand -or
     $null -eq $script:SaveImportWorkflowCommand -or
+    $null -eq $script:SaveManualApplicationCommand -or
+    $null -eq $script:SaveEditedApplicationCommand -or
     $null -eq $script:RemoveTemporaryCaptureFileCommand -or
     $null -eq $script:ClearTemporaryCaptureFilesCommand -or
     $null -eq $script:ResolveImportArchiveDestinationCommand
@@ -2372,71 +2376,15 @@ function Save-ManualApplication {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$FormData)
 
-    $title = [string]$FormData.JobTitle
-    $source = [string]$FormData.Source
-    if ([string]::IsNullOrWhiteSpace($title)) { throw 'Job title is required.' }
-    if ([string]::IsNullOrWhiteSpace([string]$FormData.CandidateDate)) { throw 'Candidate date is required.' }
-    if ([string]::IsNullOrWhiteSpace($source)) { throw 'Source is required.' }
-
-    $sourcePath = [string]$FormData.HtmlFilePath
-    if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) { throw 'Select the HTML file for this job posting.' }
-    $extension = [System.IO.Path]::GetExtension($sourcePath).ToLowerInvariant()
-    if ($extension -notin @('.htm', '.html')) { throw 'The selected file must have an .htm or .html extension.' }
-
-    $record = [PSCustomObject]@{
-        Company = [string]$FormData.Company
-        JobTitle = $title
-        Location = [string]$FormData.Location
-        Reference = [string]$FormData.Reference
-        PublishedDate = ConvertTo-StorageDate -DateText ([string]$FormData.PublishedDate) -AllowEmpty -FieldLabel 'Published date'
-        CandidateDate = [string]$FormData.CandidateDate
-        Source = $source
-        Status = 'To review'
-        RefusalBy = ''
-        ImportMethod = 'Manual'
-        HtmlFilePath = ''
+    $operations = @{
+        NormalizePublishedDate = { param($DateText) ConvertTo-StorageDate -DateText $DateText -AllowEmpty -FieldLabel 'Published date' }.GetNewClosure()
+        FindApplicationDuplicate = { param($Data) Find-ApplicationDuplicate -Data $Data }.GetNewClosure()
+        FindPotentialApplicationDuplicate = { param($Data) Find-PotentialApplicationDuplicate -Data $Data }.GetNewClosure()
+        GetArchivePath = { param($Source,$Company,$FileName) Get-ArchivedPostingPath -Source $Source -Company $Company -FileName $FileName }.GetNewClosure()
+        AddApplication = { param($Data) Add-Application -Data $Data }.GetNewClosure()
     }
-
-    $duplicate = Find-ApplicationDuplicate -Data $record
-    if ($duplicate) {
-        & $script:RemoveTemporaryCaptureFileCommand -Path $sourcePath -CaptureRoot $script:SavedPagesPath -ArchiveRoot $script:SavedPostingsPath | Out-Null
-        return [PSCustomObject]@{
-            Status = 'Duplicate'
-            Message = 'This application already exists. Manual entry cancelled. A temporary capture from the dedicated download folder was removed when applicable.'
-        }
-    }
-
-    $potentialDuplicate = Find-PotentialApplicationDuplicate -Data $record
-    if ($potentialDuplicate -and -not [bool]$FormData.AllowPotentialDuplicate) {
-        return [PSCustomObject]@{
-            Status = 'RequiresConfirmation'
-            Message = "A record with the same job title and source already exists (ID $($potentialDuplicate.Id)), but some identifying fields are incomplete. Save this entry anyway?"
-        }
-    }
-
-    # Move the original capture unchanged into the application's archive.
-    $sourcePath = [System.IO.Path]::GetFullPath($sourcePath)
-    $archivePath = Get-ArchivedPostingPath -Source $source -Company $record.Company -FileName ([System.IO.Path]::GetFileName($sourcePath))
-    if ([string]::Equals($sourcePath, [System.IO.Path]::GetFullPath($archivePath), [StringComparison]::OrdinalIgnoreCase)) {
-        $htmlFilePath = $archivePath
-    } elseif (Test-Path -LiteralPath $archivePath -PathType Leaf) {
-        $sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash
-        $archiveHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
-        if ($sourceHash -ne $archiveHash) {
-            throw "An archive file with the same name already exists but has different content: $archivePath. The source file was not moved. Rename or archive the existing file manually, then retry."
-        }
-        Remove-Item -LiteralPath $sourcePath -Force
-        $htmlFilePath = $archivePath
-    } else {
-        [System.IO.File]::Move($sourcePath, $archivePath)
-        $htmlFilePath = $archivePath
-    }
-
-    $record.HtmlFilePath = $htmlFilePath
-    Add-Application -Data $record
-    return [PSCustomObject]@{ Status = 'Saved'; Message = '' }
+    return & $script:SaveManualApplicationCommand -FormData $FormData -CaptureRoot $script:SavedPagesPath -ArchiveRoot $script:SavedPostingsPath -Operations $operations
 }
-
 function Show-ManualEntryDialog {
     if ($script:ShowGuiManualEntryDialog -isnot [scriptblock]) {
         throw 'Interface.GUI did not provide the manual-entry dialog presenter.'
@@ -2455,42 +2403,14 @@ function Save-EditedApplication {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$FormData)
 
-    $title = [string]$FormData.JobTitle
-    $source = [string]$FormData.Source
-    if ([string]::IsNullOrWhiteSpace($title)) { throw 'Job title is required.' }
-    if ([string]::IsNullOrWhiteSpace([string]$FormData.CandidateDate)) { throw 'Candidate date is required.' }
-    if ([string]::IsNullOrWhiteSpace($source)) { throw 'Source is required.' }
-
-    $record = [PSCustomObject]@{
-        Company = [string]$FormData.Company
-        JobTitle = $title
-        Location = [string]$FormData.Location
-        Reference = [string]$FormData.Reference
-        PublishedDate = ConvertTo-StorageDate -DateText ([string]$FormData.PublishedDate) -AllowEmpty -FieldLabel 'Published date'
-        CandidateDate = [string]$FormData.CandidateDate
-        Source = $source
+    $operations = @{
+        NormalizePublishedDate = { param($DateText) ConvertTo-StorageDate -DateText $DateText -AllowEmpty -FieldLabel 'Published date' }.GetNewClosure()
+        FindApplicationDuplicate = { param($Data,$ExcludeId) Find-ApplicationDuplicate -Data $Data -ExcludeId $ExcludeId }.GetNewClosure()
+        FindPotentialApplicationDuplicate = { param($Data,$ExcludeId) Find-PotentialApplicationDuplicate -Data $Data -ExcludeId $ExcludeId }.GetNewClosure()
+        UpdateApplicationFields = { param($Id,$Data) Update-ApplicationFields -Id $Id -Data $Data }.GetNewClosure()
     }
-
-    $duplicate = Find-ApplicationDuplicate -Data $record -ExcludeId ([int]$FormData.Id)
-    if ($duplicate) {
-        return [PSCustomObject]@{
-            Status = 'Duplicate'
-            Message = 'These details match another existing application. Changes were not saved.'
-        }
-    }
-
-    $potentialDuplicate = Find-PotentialApplicationDuplicate -Data $record -ExcludeId ([int]$FormData.Id)
-    if ($potentialDuplicate -and -not [bool]$FormData.AllowPotentialDuplicate) {
-        return [PSCustomObject]@{
-            Status = 'RequiresConfirmation'
-            Message = "Another record has the same job title and source (ID $($potentialDuplicate.Id)) with incomplete identifying details. Save these changes anyway?"
-        }
-    }
-
-    Update-ApplicationFields -Id ([int]$FormData.Id) -Data $record
-    return [PSCustomObject]@{ Status = 'Saved'; Message = '' }
+    return & $script:SaveEditedApplicationCommand -FormData $FormData -Operations $operations
 }
-
 function Show-EditApplicationDialog {
     $selected = $script:Grid.SelectedItem
     if (-not $selected) {

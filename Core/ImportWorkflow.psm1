@@ -754,6 +754,118 @@ function Clear-JatTemporaryCaptureFiles {
     }
 }
 
+function Invoke-JatManualApplicationSave {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$FormData,
+        [Parameter(Mandatory)][string]$CaptureRoot,
+        [Parameter(Mandatory)][string]$ArchiveRoot,
+        [Parameter(Mandatory)][hashtable]$Operations
+    )
+
+    $title = [string]$FormData.JobTitle
+    $source = [string]$FormData.Source
+    $candidateDate = [string]$FormData.CandidateDate
+    if ([string]::IsNullOrWhiteSpace($title)) { throw 'Job title is required.' }
+    if ([string]::IsNullOrWhiteSpace($candidateDate)) { throw 'Candidate date is required.' }
+    if ([string]::IsNullOrWhiteSpace($source)) { throw 'Source is required.' }
+
+    $sourcePath = [string]$FormData.HtmlFilePath
+    if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) { throw 'Select the HTML file for this job posting.' }
+    $extension = [System.IO.Path]::GetExtension($sourcePath).ToLowerInvariant()
+    if ($extension -notin @('.htm', '.html')) { throw 'The selected file must have an .htm or .html extension.' }
+
+    foreach ($operationName in @('NormalizePublishedDate','FindApplicationDuplicate','FindPotentialApplicationDuplicate','AddApplication','GetArchivePath')) {
+        if ($Operations[$operationName] -isnot [scriptblock]) { throw "Manual application operation '$operationName' is not available." }
+    }
+
+    $record = [PSCustomObject]@{
+        Company = [string]$FormData.Company
+        JobTitle = $title
+        Location = [string]$FormData.Location
+        Reference = [string]$FormData.Reference
+        PublishedDate = [string](& $Operations.NormalizePublishedDate -DateText ([string]$FormData.PublishedDate))
+        CandidateDate = $candidateDate
+        Source = $source
+        Status = 'To review'
+        RefusalBy = ''
+        ImportMethod = 'Manual'
+        HtmlFilePath = ''
+    }
+
+    $duplicate = & $Operations.FindApplicationDuplicate -Data $record
+    if ($duplicate) {
+        Remove-JatTemporaryCaptureFile -Path $sourcePath -CaptureRoot $CaptureRoot -ArchiveRoot $ArchiveRoot | Out-Null
+        return [PSCustomObject]@{
+            Status = 'Duplicate'
+            Message = 'This application already exists. Manual entry cancelled. A temporary capture from the dedicated download folder was removed when applicable.'
+        }
+    }
+
+    $potentialDuplicate = & $Operations.FindPotentialApplicationDuplicate -Data $record
+    if ($potentialDuplicate -and -not [bool]$FormData.AllowPotentialDuplicate) {
+        return [PSCustomObject]@{
+            Status = 'RequiresConfirmation'
+            Message = "A record with the same job title and source already exists (ID $($potentialDuplicate.Id)), but some identifying fields are incomplete. Save this entry anyway?"
+        }
+    }
+
+    $archivePath = Save-JatImportCaptureArchive -SelectedTabIndex 2 -Source $source -Company $record.Company -HtmlFilePath $sourcePath -GetArchivePath $Operations.GetArchivePath
+    if ([string]::IsNullOrWhiteSpace($archivePath)) { throw 'The selected HTML file could not be archived.' }
+    $record.HtmlFilePath = $archivePath
+    & $Operations.AddApplication -Data $record
+    return [PSCustomObject]@{ Status = 'Saved'; Message = ''; HtmlFilePath = $archivePath }
+}
+
+function Invoke-JatEditedApplicationSave {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$FormData,
+        [Parameter(Mandatory)][hashtable]$Operations
+    )
+
+    $title = [string]$FormData.JobTitle
+    $source = [string]$FormData.Source
+    $candidateDate = [string]$FormData.CandidateDate
+    if ([string]::IsNullOrWhiteSpace($title)) { throw 'Job title is required.' }
+    if ([string]::IsNullOrWhiteSpace($candidateDate)) { throw 'Candidate date is required.' }
+    if ([string]::IsNullOrWhiteSpace($source)) { throw 'Source is required.' }
+
+    foreach ($operationName in @('NormalizePublishedDate','FindApplicationDuplicate','FindPotentialApplicationDuplicate','UpdateApplicationFields')) {
+        if ($Operations[$operationName] -isnot [scriptblock]) { throw "Edited application operation '$operationName' is not available." }
+    }
+
+    $record = [PSCustomObject]@{
+        Company = [string]$FormData.Company
+        JobTitle = $title
+        Location = [string]$FormData.Location
+        Reference = [string]$FormData.Reference
+        PublishedDate = [string](& $Operations.NormalizePublishedDate -DateText ([string]$FormData.PublishedDate))
+        CandidateDate = $candidateDate
+        Source = $source
+    }
+
+    $applicationId = [int]$FormData.Id
+    $duplicate = & $Operations.FindApplicationDuplicate -Data $record -ExcludeId $applicationId
+    if ($duplicate) {
+        return [PSCustomObject]@{
+            Status = 'Duplicate'
+            Message = 'These details match another existing application. Changes were not saved.'
+        }
+    }
+
+    $potentialDuplicate = & $Operations.FindPotentialApplicationDuplicate -Data $record -ExcludeId $applicationId
+    if ($potentialDuplicate -and -not [bool]$FormData.AllowPotentialDuplicate) {
+        return [PSCustomObject]@{
+            Status = 'RequiresConfirmation'
+            Message = "Another record has the same job title and source (ID $($potentialDuplicate.Id)) with incomplete identifying details. Save these changes anyway?"
+        }
+    }
+
+    & $Operations.UpdateApplicationFields -Id $applicationId -Data $record
+    return [PSCustomObject]@{ Status = 'Saved'; Message = '' }
+}
+
 function Invoke-JatImportAssociationWorkflow {
     [CmdletBinding()]
     param(
@@ -1947,6 +2059,8 @@ Export-ModuleMember -Function @(
     'Invoke-JatImportAssociationWorkflow',
     'Remove-JatTemporaryCaptureFile',
     'Clear-JatTemporaryCaptureFiles',
+    'Invoke-JatManualApplicationSave',
+    'Invoke-JatEditedApplicationSave',
     'Resolve-JatImportArchiveDestinationPath',
     'Save-JatImportCaptureArchive',
     'Add-JatImportCaptureMetadata',

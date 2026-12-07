@@ -47,6 +47,18 @@ if ($engineText -match 'Extraction\.LinkedIn|LinkedInSource') {
 }
 
 $appText = Get-Content -LiteralPath (Join-Path $projectRoot 'SuiviCandidatures.ps1') -Raw -Encoding UTF8
+if (
+    $importWorkflowText -notmatch 'function Invoke-JatManualApplicationSave' -or
+    $importWorkflowText -notmatch 'function Invoke-JatEditedApplicationSave' -or
+    $importWorkflowText -notmatch 'Save-JatImportCaptureArchive -SelectedTabIndex 2' -or
+    $appText -notmatch '\$script:SaveManualApplicationCommand' -or
+    $appText -notmatch '\$script:SaveEditedApplicationCommand' -or
+    $appText -notmatch 'SaveManualApplicationCommand -FormData \$FormData' -or
+    $appText -notmatch 'SaveEditedApplicationCommand -FormData \$FormData'
+) {
+    throw 'Manual add/edit validation, duplicate handling, and archive persistence must be orchestrated by Core/ImportWorkflow.psm1.'
+}
+
 $importWorkflowText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/ImportWorkflow.psm1') -Raw -Encoding UTF8
 $importDialogStart = $appText.IndexOf('function Show-ImportDialog', [StringComparison]::Ordinal)
 $manualSaveStart = $appText.IndexOf('function Save-ManualApplication', $importDialogStart, [StringComparison]::Ordinal)

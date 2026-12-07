@@ -131,6 +131,10 @@ jobs:
         run: ./Tests/Architecture/Test-NativeMessagingHostRuntime.ps1
 
 
+      - name: Test manual application add and edit workflows
+        shell: pwsh
+        run: ./Tests/Architecture/Test-ManualApplicationWorkflow.ps1
+
       - name: Test import preparation workflow
         shell: pwsh
         run: ./Tests/Architecture/Test-ImportWorkflow.ps1
