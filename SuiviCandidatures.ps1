@@ -118,6 +118,10 @@ if ($null -eq $script:ExportApplicationsCommand) { throw 'Export module entry po
 $script:ConfigurationModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/Configuration.psm1') -Force -PassThru -ErrorAction Stop
 $script:SaveAppConfigCommand = $script:ConfigurationModule.ExportedCommands['Save-JatAppConfig']
 $script:ReadAppConfigCommand = $script:ConfigurationModule.ExportedCommands['Read-JatAppConfig']
+$script:GetEnvironmentPathsCommand = $script:ConfigurationModule.ExportedCommands['Get-JatEnvironmentPaths']
+if ($null -eq $script:SaveAppConfigCommand -or $null -eq $script:ReadAppConfigCommand -or $null -eq $script:GetEnvironmentPathsCommand) {
+    throw 'Configuration module entry points are not available.'
+}
 if ($null -eq $script:SaveAppConfigCommand -or $null -eq $script:ReadAppConfigCommand) {
     throw 'Configuration module entry points are not available.'
 }
@@ -283,21 +287,11 @@ function Load-AppConfig {
     }
 
     $config = & $script:ReadAppConfigCommand -ConfigPath $script:ConfigPath
-    $environment = [string]$config.Environment
-
-    if ($environment -eq 'PRODUCTION') {
-        if (-not (Test-Path -LiteralPath $script:ProductionDbPath -PathType Leaf)) {
-            throw "Base de production introuvable. Démarrage bloqué : $($script:ProductionDbPath)"
-        }
-        $script:DbPath = $script:ProductionDbPath
-        $script:SavedPostingsPath = $script:ProductionSavedPostingsPath
-        $script:ExportPath = $script:ProductionExportPath
-    } else {
-        $script:DbPath = $script:TestDbPath
-        $script:SavedPostingsPath = $script:TestSavedPostingsPath
-        $script:ExportPath = $script:TestExportPath
-    }
-    $script:DatabaseEnvironment = $environment
+    $environmentPaths = & $script:GetEnvironmentPathsCommand -AppRoot $script:AppRoot -Environment ([string]$config.Environment)
+    $script:DatabaseEnvironment = $environmentPaths.Environment
+    $script:DbPath = $environmentPaths.DatabasePath
+    $script:SavedPostingsPath = $environmentPaths.ArchivePath
+    $script:ExportPath = $environmentPaths.ExportPath
 }
 function Update-EnvironmentVisuals {
     if ($script:SetGuiEnvironment -isnot [scriptblock]) {
@@ -308,22 +302,22 @@ function Update-EnvironmentVisuals {
 
 function Switch-DatabaseEnvironment {
     $previousEnvironment = $script:DatabaseEnvironment
-    if ($previousEnvironment -eq 'PRODUCTION') {
-        $targetEnvironment = 'TEST'
-        $targetPath = $script:TestDbPath
+    $targetEnvironment = if ($previousEnvironment -eq 'PRODUCTION') { 'TEST' } else { 'PRODUCTION' }
+
+    if ($targetEnvironment -eq 'TEST') {
         $confirmation = Show-AppMessage -Arguments @(
-            "Basculer vers la base de TEST ?`n`nLes ajouts, modifications et suppressions concerneront uniquement la base de test.",
+            "Basculer vers la base de TEST ?" + [Environment]::NewLine + [Environment]::NewLine + "Les ajouts, modifications et suppressions concerneront uniquement la base de test.",
             'Confirmation - mode TEST', 'YesNo', 'Warning'
         )
     } else {
-        $targetEnvironment = 'PRODUCTION'
-        $targetPath = $script:ProductionDbPath
-        if (-not (Test-Path -LiteralPath $targetPath -PathType Leaf)) {
-            Show-AppMessage -Arguments @("La base de production est introuvable :`n$targetPath`n`nBasculement annulé.", 'Production indisponible', 'OK', 'Error') | Out-Null
+        try {
+            $null = & $script:GetEnvironmentPathsCommand -AppRoot $script:AppRoot -Environment 'PRODUCTION'
+        } catch {
+            Show-AppMessage -Arguments @("La base de production est introuvable :" + [Environment]::NewLine + $script:ProductionDbPath + [Environment]::NewLine + [Environment]::NewLine + "Basculement annulé.", 'Production indisponible', 'OK', 'Error') | Out-Null
             return
         }
         $confirmation = Show-AppMessage -Arguments @(
-            "Revenir à la base de PRODUCTION ?`n`nToutes les prochaines opérations modifieront les candidatures réelles.",
+            "Revenir à la base de PRODUCTION ?" + [Environment]::NewLine + [Environment]::NewLine + "Toutes les prochaines opérations modifieront les candidatures réelles.",
             'Confirmation - mode PRODUCTION', 'YesNo', 'Warning'
         )
     }
@@ -331,13 +325,13 @@ function Switch-DatabaseEnvironment {
 
     $previousDbPath = $script:DbPath
     $previousArchivePath = $script:SavedPostingsPath
+    $previousExportPath = $script:ExportPath
     try {
-        if ($targetEnvironment -eq 'PRODUCTION' -and -not (Test-Path -LiteralPath $targetPath -PathType Leaf)) {
-            throw "Base cible introuvable : $targetPath"
-        }
-        $script:DbPath = $targetPath
-        $script:DatabaseEnvironment = $targetEnvironment
-        $script:SavedPostingsPath = if ($targetEnvironment -eq 'TEST') { $script:TestSavedPostingsPath } else { $script:ProductionSavedPostingsPath }
+        $targetPaths = & $script:GetEnvironmentPathsCommand -AppRoot $script:AppRoot -Environment $targetEnvironment
+        $script:DbPath = $targetPaths.DatabasePath
+        $script:DatabaseEnvironment = $targetPaths.Environment
+        $script:SavedPostingsPath = $targetPaths.ArchivePath
+        $script:ExportPath = $targetPaths.ExportPath
         Initialize-Database
         Save-AppConfig -Environment $targetEnvironment
         Update-EnvironmentVisuals
@@ -346,11 +340,11 @@ function Switch-DatabaseEnvironment {
         $script:DbPath = $previousDbPath
         $script:DatabaseEnvironment = $previousEnvironment
         $script:SavedPostingsPath = $previousArchivePath
+        $script:ExportPath = $previousExportPath
         Update-EnvironmentVisuals
-        Show-AppMessage -Arguments @("Impossible de basculer de base. L'environnement précédent est conservé et config.json n'a pas été modifié :`n$($_.Exception.Message)", 'Database switch failed', 'OK', 'Error') | Out-Null
+        Show-AppMessage -Arguments @("Impossible de basculer de base. L'environnement précédent est conservé et config.json n'a pas été modifié :" + [Environment]::NewLine + $_.Exception.Message, 'Database switch failed', 'OK', 'Error') | Out-Null
     }
 }
-
 function Initialize-Database {
     New-Item -ItemType Directory -Path (Split-Path $script:DbPath) -Force | Out-Null
     New-Item -ItemType Directory -Path $script:ExportPath -Force | Out-Null
