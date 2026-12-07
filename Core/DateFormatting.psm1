@@ -13,6 +13,7 @@ function ConvertTo-JatStorageDate {
     }
     $normalizedDate = $DateText.Normalize([Text.NormalizationForm]::FormKC).Trim()
     $normalizedDate = $normalizedDate -replace '[\u00A0\u202F]', ' '
+    $normalizedDate = $normalizedDate -replace '\s*/\s*', '/' -replace '\s*-\s*', '-'
     $formats = [string[]]@('dd/MM/yyyy', 'd/M/yyyy', 'dd-MM-yyyy', 'd-M-yyyy', 'yyyy-MM-dd')
     $parsed = [datetime]::MinValue
     $valid = $false
