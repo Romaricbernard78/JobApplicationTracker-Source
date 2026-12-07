@@ -115,6 +115,7 @@ if (
     $partnerEvidenceText -notmatch 'function Get-JatNormalizedAnnouncementUrlKey' -or
     $partnerEvidenceText -notmatch 'function Get-JatFranceTravailPartnerEvidence' -or
     $partnerEvidenceText -notmatch 'function Get-JatLinkedInExternalPartnerEvidence' -or
+    $partnerEvidenceText -notmatch 'function Get-JatLinkedInDavidsonPartnerEvidence' -or
     $appText -notmatch '\$script:PartnerEvidenceCommands' -or
     $appText -notmatch 'Get-JatLinkedInExternalPartnerEvidence'
 ) {

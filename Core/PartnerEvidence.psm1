@@ -113,4 +113,52 @@ function Get-JatLinkedInExternalPartnerEvidence {
     return $result
 }
 
-Export-ModuleMember -Function @('Get-JatNormalizedAnnouncementUrlKey','Get-JatFranceTravailPartnerEvidence','Get-JatLinkedInExternalPartnerEvidence')
+function Get-JatLinkedInDavidsonPartnerEvidence {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Html,[AllowEmptyString()][string]$LinkedInUrl = '')
+
+    $result = [pscustomobject]@{ PartnerUrl=''; PartnerUrlKey=''; LinkedInUrl=$LinkedInUrl }
+    $hrefMatches = [regex]::Matches($Html, '(?is)\bhref\s*=\s*["''](?<href>[^"'']+)["'']')
+    foreach ($hrefMatch in $hrefMatches) {
+        $candidate = [System.Net.WebUtility]::HtmlDecode($hrefMatch.Groups['href'].Value)
+        for ($decodePass = 0; $decodePass -lt 3; $decodePass++) {
+            $targetMatch = [regex]::Match($candidate, '(?i)https?://(?:www\.)?davidson\.fr/nos-offres/[A-Za-z0-9._~%/-]+')
+            if ($targetMatch.Success) {
+                try {
+                    $target = [uri]$targetMatch.Value
+                    $cleanUrl = 'https://www.davidson.fr' + $target.AbsolutePath.TrimEnd('/')
+                    if ($target.AbsolutePath -match '(?i)^/nos-offres/.+') {
+                        $result.PartnerUrl = $cleanUrl
+                        $result.PartnerUrlKey = Get-JatNormalizedAnnouncementUrlKey -Url $cleanUrl
+                        return $result
+                    }
+                } catch { }
+            }
+            try {
+                $decodedCandidate = [uri]::UnescapeDataString($candidate)
+                if ($decodedCandidate -eq $candidate) { break }
+                $candidate = $decodedCandidate
+            } catch { break }
+        }
+    }
+
+    $decodedHtml = $Html
+    for ($decodePass = 0; $decodePass -lt 2; $decodePass++) {
+        $targetMatch = [regex]::Match($decodedHtml, '(?i)https?://(?:www\.)?davidson\.fr/nos-offres/[A-Za-z0-9._~%/-]+')
+        if ($targetMatch.Success) {
+            try {
+                $target = [uri]$targetMatch.Value
+                $cleanUrl = 'https://www.davidson.fr' + $target.AbsolutePath.TrimEnd('/')
+                $result.PartnerUrl = $cleanUrl
+                $result.PartnerUrlKey = Get-JatNormalizedAnnouncementUrlKey -Url $cleanUrl
+                return $result
+            } catch { }
+        }
+        try {
+            $decodedHtml = [uri]::UnescapeDataString($decodedHtml)
+        } catch { break }
+    }
+    return $result
+}
+
+Export-ModuleMember -Function @('Get-JatNormalizedAnnouncementUrlKey','Get-JatFranceTravailPartnerEvidence','Get-JatLinkedInExternalPartnerEvidence','Get-JatLinkedInDavidsonPartnerEvidence')

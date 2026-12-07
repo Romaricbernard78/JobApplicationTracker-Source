@@ -54,6 +54,21 @@ Assert-JatPartnerEvidenceTest -Name 'LinkedIn Apply safety/go link resolves to o
     if ($evidence.LinkedInUrl -ne 'https://www.linkedin.com/jobs/view/1234567890/') { throw 'LinkedIn listing URL was not preserved.' }
 }
 
+$davidsonUrl='https://www.davidson.fr/nos-offres/technicien-support-123'
+$encodedDavidson=[uri]::EscapeDataString($davidsonUrl)
+$davidsonHtml="<a href='https://www.linkedin.com/safety/go?url=$encodedDavidson'>Postuler</a>"
+$davidson=& $commands['Get-JatLinkedInDavidsonPartnerEvidence'] -Html $davidsonHtml -LinkedInUrl 'https://www.linkedin.com/jobs/view/1234567890/'
+Assert-JatPartnerEvidenceTest -Name 'LinkedIn Davidson destination is decoded and restricted to the official job path' -Test {
+    if ($davidson.PartnerUrl -ne $davidsonUrl -or $davidson.PartnerUrlKey -ne 'www.davidson.fr/nos-offres/technicien-support-123' -or $davidson.LinkedInUrl -ne 'https://www.linkedin.com/jobs/view/1234567890/') {
+        throw 'Davidson partner evidence did not match the expected stable URL.'
+    }
+}
+
+$wrongDavidson=& $commands['Get-JatLinkedInDavidsonPartnerEvidence'] -Html "<a href='https://attacker.example/nos-offres/123'>Postuler</a>"
+Assert-JatPartnerEvidenceTest -Name 'Non-Davidson destinations are not accepted as Davidson partner evidence' -Test {
+    if ($wrongDavidson.PartnerUrl -or $wrongDavidson.PartnerUrlKey) { throw 'A non-Davidson destination was accepted.' }
+}
+
 $unsafeHtml="<a aria-label='Postuler sur le site de l’entreprise' href='https://www.linkedin.com/safety/go?url=$([uri]::EscapeDataString('https://static.licdn.com/image.png'))'>Postuler</a>"
 $unsafe=& $commands['Get-JatLinkedInExternalPartnerEvidence'] -Html $unsafeHtml
 Assert-JatPartnerEvidenceTest -Name 'LinkedIn CDN resources are rejected as partner destinations' -Test {

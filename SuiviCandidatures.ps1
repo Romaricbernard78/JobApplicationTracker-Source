@@ -96,7 +96,7 @@ $script:GetSiteExtractionRulesCommand = $script:SiteRulesRepositoryModule.Export
 if ($null -eq $script:GetSiteExtractionRulesCommand) { throw 'SiteRulesRepository entry point is not available.' }
 $script:PartnerEvidenceModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/PartnerEvidence.psm1') -Force -PassThru -ErrorAction Stop
 $script:PartnerEvidenceCommands = $script:PartnerEvidenceModule.ExportedCommands
-if ($script:PartnerEvidenceCommands.Count -ne 3) { throw 'PartnerEvidence entry points are incomplete.' }
+if ($script:PartnerEvidenceCommands.Count -ne 4) { throw 'PartnerEvidence entry points are incomplete.' }
 $script:AssociationRepositoryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AssociationRepository.psm1') -Force -PassThru -ErrorAction Stop
 $script:AssociationRepositoryCommands = $script:AssociationRepositoryModule.ExportedCommands
 if ($script:AssociationRepositoryCommands.Count -ne 14) {
@@ -514,54 +514,9 @@ function Link-PendingLinkedInExternalEvidence {
     return & $script:AssociationRepositoryCommands['Link-JatPendingLinkedInExternalEvidence'] -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -ApplicationId $ApplicationId -PartnerUrlKey $key
 }
 function Get-LinkedInDavidsonPartnerEvidence {
-    param([Parameter(Mandatory)][string]$Html, [AllowEmptyString()][string]$LinkedInUrl = '')
-
-    $result = [pscustomobject]@{ PartnerUrl=''; PartnerUrlKey=''; LinkedInUrl=$LinkedInUrl }
-    # The LinkedIn apply button may wrap the employer URL in one or more redirect/encoding layers.
-    # Only accept Davidson's official job-detail path; never infer an association from title/company.
-    $hrefMatches = [regex]::Matches($Html, '(?is)\bhref\s*=\s*["''](?<href>[^"'']+)["'']')
-    foreach ($hrefMatch in $hrefMatches) {
-        $candidate = [System.Net.WebUtility]::HtmlDecode($hrefMatch.Groups['href'].Value)
-        for ($decodePass = 0; $decodePass -lt 3; $decodePass++) {
-            $targetMatch = [regex]::Match($candidate, '(?i)https?://(?:www\.)?davidson\.fr/nos-offres/[A-Za-z0-9._~%/-]+')
-            if ($targetMatch.Success) {
-                try {
-                    $target = [uri]$targetMatch.Value
-                    $cleanUrl = 'https://www.davidson.fr' + $target.AbsolutePath.TrimEnd('/')
-                    if ($target.AbsolutePath -match '(?i)^/nos-offres/.+') {
-                        $result.PartnerUrl = $cleanUrl
-                        $result.PartnerUrlKey = Get-NormalizedAnnouncementUrlKey $cleanUrl
-                        return $result
-                    }
-                } catch { }
-            }
-            try {
-                $decodedCandidate = [uri]::UnescapeDataString($candidate)
-                if ($decodedCandidate -eq $candidate) { break }
-                $candidate = $decodedCandidate
-            } catch { break }
-        }
-    }
-    # Some capture variants preserve the encoded destination in data attributes rather than href.
-    $decodedHtml = $Html
-    for ($decodePass = 0; $decodePass -lt 2; $decodePass++) {
-        $targetMatch = [regex]::Match($decodedHtml, '(?i)https?://(?:www\.)?davidson\.fr/nos-offres/[A-Za-z0-9._~%/-]+')
-        if ($targetMatch.Success) {
-            try {
-                $target = [uri]$targetMatch.Value
-                $cleanUrl = 'https://www.davidson.fr' + $target.AbsolutePath.TrimEnd('/')
-                $result.PartnerUrl = $cleanUrl
-                $result.PartnerUrlKey = Get-NormalizedAnnouncementUrlKey $cleanUrl
-                return $result
-            } catch { }
-        }
-        try {
-            $decodedHtml = [uri]::UnescapeDataString($decodedHtml)
-        } catch { break }
-    }
-    return $result
+    param([Parameter(Mandatory)][string]$Html,[AllowEmptyString()][string]$LinkedInUrl = '')
+    return & $script:PartnerEvidenceCommands['Get-JatLinkedInDavidsonPartnerEvidence'] -Html $Html -LinkedInUrl $LinkedInUrl
 }
-
 function Find-DavidsonApplicationByPartnerUrl {
     param([Parameter(Mandatory)][string]$PartnerUrl)
     $targetKey = Get-NormalizedAnnouncementUrlKey $PartnerUrl
