@@ -106,9 +106,9 @@ Assert-JatTest -Name 'Le registre actif de l application utilise le schema hiera
     $masters = @($activeRegistry.Modules | Where-Object { [string]$_.Role -eq 'Master' })
     $services = @($activeRegistry.Modules | Where-Object { [string]$_.Role -eq 'Service' })
     if ($masters.Count -ne 2) { throw 'Expected two master modules in the active registry.' }
-    if ($services.Count -ne 3) { throw 'Expected three service modules in the active registry.' }
+    if ($services.Count -ne 4) { throw 'Expected four service modules in the active registry.' }
     $serviceIds = @($services | ForEach-Object { [string]$_.Id })
-    foreach ($requiredServiceId in @('Communication.Chrome', 'Persistence.SQLite', 'Interface.GUI')) {
+    foreach ($requiredServiceId in @('Communication.Http', 'Communication.Chrome', 'Persistence.SQLite', 'Interface.GUI')) {
         if ($serviceIds -notcontains $requiredServiceId) {
             throw "Required service '$requiredServiceId' is missing from the active registry."
         }

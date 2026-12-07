@@ -92,6 +92,16 @@
       ]
     },
     {
+      "Id": "Communication.Http",
+      "Name": "HTTP communication",
+      "Type": "Communication",
+      "Role": "Service",
+      "Path": "Modules/Communication/Http/Http.psm1",
+      "Enabled": true,
+      "Priority": 5,
+      "Dependencies": []
+    },
+    {
       "Id": "Communication.Chrome",
       "Name": "Chrome communication",
       "Type": "Communication",
@@ -110,6 +120,7 @@
       "Enabled": true,
       "Priority": 100,
       "Dependencies": [
+        "Communication.Http",
         "Communication.Chrome",
         "Persistence.SQLite"
       ]

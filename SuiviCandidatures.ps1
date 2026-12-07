@@ -117,7 +117,6 @@ if ($null -eq $script:GetArchiveCompanyFolderNameCommand -or $null -eq $script:G
 }
 $script:ExternalApiAdaptersModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/ExternalApiAdapters.psm1') -Force -PassThru -ErrorAction Stop
 $script:GetJenesuispasuncvApiFieldsCommand = $script:ExternalApiAdaptersModule.ExportedCommands['Get-JatJenesuispasuncvApiFields']
-$script:InvokeRestMethodCommand = Get-Command -Name 'Invoke-RestMethod' -CommandType Cmdlet -ErrorAction Stop
 if ($null -eq $script:GetJenesuispasuncvApiFieldsCommand) { throw 'External API adapter entry point is not available.' }
 $script:ExportModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/Export.psm1') -Force -PassThru -ErrorAction Stop
 $script:ExportApplicationsCommand = $script:ExportModule.ExportedCommands['Export-JatApplicationsToExcel']
@@ -1266,7 +1265,7 @@ function Get-CommonAdFieldsFromHtml {
 function Get-JenesuispasuncvApiFields {
     [CmdletBinding()]
     param([string]$Url)
-    return & $script:GetJenesuispasuncvApiFieldsCommand -Url $Url -RestMethodCommand $script:InvokeRestMethodCommand
+    return & $script:GetJenesuispasuncvApiFieldsCommand -Url $Url -HttpRequestCommand $script:InvokeHttpRequestCommand
 }
 function Get-LinkedInSupplementalFields {
     param([string]$Html, [string]$Url = '')
@@ -2421,6 +2420,8 @@ $startApplicationCommand = Get-Command -Name 'Start-Application' -CommandType Fu
 $sqliteQueryCommandReference = [ref]$script:InvokeSqliteQueryCommand
 $sqliteInitializeCommandReference = [ref]$script:InitializeSqliteDatabaseCommand
 $sqliteTransactionCommandReference = [ref]$script:InvokeSqliteTransactionCommand
+$script:InvokeHttpRequestCommand = $null
+$httpRequestCommandReference = [ref]$script:InvokeHttpRequestCommand
 
 $engineContext = @{
     SqliteQueryExecutor = Get-Command -Name 'Invoke-SqliteQuery' -CommandType Function -ErrorAction Stop
@@ -2445,6 +2446,20 @@ $engineContext = @{
         $sqliteQueryCommandReference.Value = $null
         $sqliteInitializeCommandReference.Value = $null
         $sqliteTransactionCommandReference.Value = $null
+    }.GetNewClosure()
+
+    AllowedHosts = @('api.jenesuispasuncv.fr')
+
+    OnHttpReady = {
+        param($RequestCommand)
+        if ($null -eq $RequestCommand -or $RequestCommand.Name -ne 'Invoke-JatHttpRequest') {
+            throw 'Communication.Http registered an invalid request command.'
+        }
+        $httpRequestCommandReference.Value = $RequestCommand
+    }.GetNewClosure()
+
+    OnHttpStopped = {
+        $httpRequestCommandReference.Value = $null
     }.GetNewClosure()
 
     StartGui = {

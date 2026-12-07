@@ -5,7 +5,7 @@ function Get-JatJenesuispasuncvApiFields {
     [CmdletBinding()]
     param(
         [AllowEmptyString()][string]$Url,
-        [Parameter(Mandatory)][System.Management.Automation.CommandInfo]$RestMethodCommand
+        [Parameter(Mandatory)][System.Management.Automation.CommandInfo]$HttpRequestCommand
     )
 
     if ([string]::IsNullOrWhiteSpace($Url)) { return $null }
@@ -25,7 +25,7 @@ function Get-JatJenesuispasuncvApiFields {
         if (-not $uuidMatch.Success) { return $null }
 
         $apiUrl = 'https://api.jenesuispasuncv.fr/api/odas/public/recruitment/' + $uuidMatch.Value
-        $apiResponse = & $RestMethodCommand -Uri $apiUrl -Method Get -TimeoutSec 15 -Headers @{
+        $apiResponse = & $HttpRequestCommand -Uri $apiUrl -Method Get -TimeoutSec 15 -Headers @{
             'Accept' = 'application/json'
             'User-Agent' = 'JobApplicationTracker/0.4.32'
         }

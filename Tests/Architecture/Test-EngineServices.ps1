@@ -15,6 +15,10 @@ $script:ChromeWasRunningInGui = $false
 $script:ReceivedChromeRequest = $null
 $script:EngineRequestReceived = $null
 $script:EngineSendAcknowledgement = $null
+$script:RegisteredHttpCommand = $null
+$script:RegisteredHttpCommandName = $null
+$script:HttpRequestResult = $null
+$script:HttpCommandWasUnregistered = $false
 $engine = $null
 
 function Assert-JatServiceTest {
@@ -35,20 +39,32 @@ function Assert-JatServiceTest {
 try {
     $corePath = Join-Path $tempRoot "Core"
     $chromePath = Join-Path $tempRoot "Modules/Communication/Chrome"
+    $httpPath = Join-Path $tempRoot "Modules/Communication/Http"
     $guiPath = Join-Path $tempRoot "Modules/Interface/GUI"
     New-Item -ItemType Directory -Path $corePath -Force | Out-Null
     New-Item -ItemType Directory -Path $chromePath -Force | Out-Null
+    New-Item -ItemType Directory -Path $httpPath -Force | Out-Null
     New-Item -ItemType Directory -Path $guiPath -Force | Out-Null
 
     foreach ($fileName in @("Engine.psm1", "HierarchicalExecutor.psm1", "ModuleManager.psm1", "Contracts.psm1")) {
         Copy-Item -LiteralPath (Join-Path $sourceRoot ("Core/" + $fileName)) -Destination (Join-Path $corePath $fileName) -Force
     }
     Copy-Item -LiteralPath (Join-Path $sourceRoot "Modules/Communication/Chrome/Chrome.psm1") -Destination (Join-Path $chromePath "Chrome.psm1") -Force
+    Copy-Item -LiteralPath (Join-Path $sourceRoot "Modules/Communication/Http/Http.psm1") -Destination (Join-Path $httpPath "Http.psm1") -Force
     Copy-Item -LiteralPath (Join-Path $sourceRoot "Modules/Interface/GUI/GUI.psm1") -Destination (Join-Path $guiPath "GUI.psm1") -Force
 
     $registry = @{
         SchemaVersion = 2
         Modules = @(
+            @{
+                Id = "Communication.Http"
+                Type = "Communication"
+                Role = "Service"
+                Path = "Modules/Communication/Http/Http.psm1"
+                Enabled = $true
+                Priority = 5
+                Dependencies = @()
+            },
             @{
                 Id = "Communication.Chrome"
                 Type = "Communication"
@@ -65,7 +81,7 @@ try {
                 Path = "Modules/Interface/GUI/GUI.psm1"
                 Enabled = $true
                 Priority = 100
-                Dependencies = @("Communication.Chrome")
+                Dependencies = @("Communication.Http", "Communication.Chrome")
             }
         )
     }
@@ -78,6 +94,8 @@ try {
         StartGui = {
             param($GuiContext)
             $script:GuiStartCalled = $true
+            if ($null -eq $script:RegisteredHttpCommand) { throw "HTTP command was not registered before GUI startup." }
+            $script:HttpRequestResult = & $script:RegisteredHttpCommand -Uri "https://api.jenesuispasuncv.fr/test" -Headers @{ Accept = "application/json" }
             $script:ChromeWasRunningInGui = [JatChromePipeTransport]::IsRunning
             $script:GuiWindowFactoryAvailable = ($GuiContext.CreateMainWindow -is [scriptblock])
 
@@ -93,6 +111,20 @@ try {
                 Acknowledgement = $script:EngineSendAcknowledgement
             }
         }
+        AllowedHosts = @("api.jenesuispasuncv.fr")
+        HttpRequestExecutor = {
+            param($Uri, $Method, $TimeoutSec, $Headers)
+            return [PSCustomObject]@{ Uri = $Uri; Method = $Method }
+        }
+        OnHttpReady = {
+            param($RequestCommand)
+            $script:RegisteredHttpCommand = $RequestCommand
+            $script:RegisteredHttpCommandName = $RequestCommand.Name
+        }
+        OnHttpStopped = {
+            $script:RegisteredHttpCommand = $null
+            $script:HttpCommandWasUnregistered = $true
+        }
         RequestHandler = {
             param($Request)
             return [PSCustomObject]@{
@@ -105,12 +137,18 @@ try {
 
     $engineResult = & $startEngineCommand -ProjectRoot $tempRoot -Context $context
 
-    Assert-JatServiceTest -Name "Engine starts both registered services successfully" -Test {
+    Assert-JatServiceTest -Name "Engine starts all registered services successfully" -Test {
         if (-not $engineResult.Success) {
             throw ("Engine service startup failed: " + $engineResult.Error)
         }
-        if (@($engineResult.Services).Count -ne 2) {
-            throw "Expected Communication.Chrome and Interface.GUI services."
+        if (@($engineResult.Services).Count -ne 3) {
+            throw "Expected Communication.Http, Communication.Chrome and Interface.GUI services."
+        }
+    }
+
+    Assert-JatServiceTest -Name "HTTP communication is available before the GUI and routes allowlisted requests" -Test {
+        if ($null -eq $script:HttpRequestResult -or $script:HttpRequestResult.Method -ne "Get") {
+            throw "The GUI could not use the Engine-managed HTTP service."
         }
     }
 
@@ -118,8 +156,11 @@ try {
         if (-not $script:GuiStartCalled -or -not $script:ChromeWasRunningInGui) {
             throw "Chrome communication was not active when the GUI started."
         }
-        if ($engineResult.Services[0].ServiceId -ne "Communication.Chrome" -or $engineResult.Services[1].ServiceId -ne "Interface.GUI") {
+        if ($engineResult.Services[0].ServiceId -ne "Communication.Http" -or $engineResult.Services[1].ServiceId -ne "Communication.Chrome" -or $engineResult.Services[2].ServiceId -ne "Interface.GUI") {
             throw "Service startup order is incorrect."
+        }
+        if ($script:RegisteredHttpCommandName -ne "Invoke-JatHttpRequest") {
+            throw "Communication.Http did not register its request command before GUI startup."
         }
     }
 
@@ -150,6 +191,12 @@ try {
         }
         if ($script:EngineRequestReceived.Data.CapturePath -ne "C:\JAT\capture.htm") {
             throw "Engine request payload was not preserved."
+        }
+    }
+
+    Assert-JatServiceTest -Name "HTTP service unregisters its command during Engine shutdown" -Test {
+        if (-not $script:HttpCommandWasUnregistered -or $null -ne $script:RegisteredHttpCommand) {
+            throw "HTTP service command was not unregistered during Engine shutdown."
         }
     }
 
