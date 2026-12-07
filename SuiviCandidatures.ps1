@@ -93,7 +93,8 @@ if ($null -eq $script:InvokeRecordMergeCommand) {
 }
 $script:SiteRulesRepositoryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/SiteRulesRepository.psm1') -Force -PassThru -ErrorAction Stop
 $script:GetSiteExtractionRulesCommand = $script:SiteRulesRepositoryModule.ExportedCommands['Get-JatSiteExtractionRulesForUrl']
-if ($null -eq $script:GetSiteExtractionRulesCommand) { throw 'SiteRulesRepository entry point is not available.' }
+$script:GetFieldFromSiteRulesCommand = $script:SiteRulesRepositoryModule.ExportedCommands['Get-JatFieldFromSiteRules']
+if ($null -eq $script:GetSiteExtractionRulesCommand -or $null -eq $script:GetFieldFromSiteRulesCommand) { throw 'SiteRulesRepository entry points are not available.' }
 $script:PartnerEvidenceModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/PartnerEvidence.psm1') -Force -PassThru -ErrorAction Stop
 $script:PartnerEvidenceCommands = $script:PartnerEvidenceModule.ExportedCommands
 if ($script:PartnerEvidenceCommands.Count -ne 4) { throw 'PartnerEvidence entry points are incomplete.' }
@@ -645,36 +646,10 @@ function Get-SiteExtractionRulesForUrl {
     return @(& $script:GetSiteExtractionRulesCommand -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand -Url $Url -FieldName $FieldName)
 }
 function Get-FieldFromSiteRules {
-    param(
-        [string]$Html,
-        [string]$Url,
-        [string]$FieldName
-    )
-
-    if ([string]::IsNullOrWhiteSpace($Html) -or [string]::IsNullOrWhiteSpace($Url)) { return '' }
-
-    $rules = @(Get-SiteExtractionRulesForUrl -Url $Url -FieldName $FieldName)
-
-    foreach ($rule in $rules) {
-        if ($rule.SelectorType -ne 'Regex') { continue }
-        try {
-            $match = [regex]::Match($Html, [string]$rule.Selector)
-            if (-not $match.Success) { continue }
-            $value = if ($match.Groups['value'].Success) { $match.Groups['value'].Value } else { $match.Groups[1].Value }
-            $value = [regex]::Replace($value, '(?is)<(script|style)\b.*?</\1>', ' ')
-            $value = [regex]::Replace($value, '(?is)<[^>]+>', ' ')
-            $value = [System.Net.WebUtility]::HtmlDecode($value)
-            $value = [regex]::Replace($value, '\s+', ' ').Trim()
-            if ($value) { return $value }
-        }
-        catch {
-            # A malformed site rule is ignored so that the generic fallback can run.
-        }
-    }
-
-    return ''
+    [CmdletBinding()]
+    param([string]$Html,[string]$Url,[string]$FieldName)
+    return & $script:GetFieldFromSiteRulesCommand -Html $Html -Url $Url -FieldName $FieldName -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand
 }
-
 function Get-MetaByName {
     param([string]$Html, [Parameter(Mandatory)][string]$Name)
 
