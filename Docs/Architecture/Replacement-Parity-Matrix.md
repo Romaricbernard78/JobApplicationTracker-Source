@@ -20,6 +20,7 @@ A row marked **migrated / CI-tested** means the responsibility has a modular own
 | Partner URL evidence parsing | Core/PartnerEvidence.psm1 | Migrated / CI-tested | Compare representative archived LinkedIn, Davidson and France Travail pages |
 | Database-configured site-rule lookup and legacy regex matching | Core/SiteRulesRepository.psm1 | Migrated / CI-tested | Compare configured rules with the installed TEST database and saved HTML pages |
 | Source/domain registry, HTML source detection and archive folder mapping | Core/SourceRegistry.psm1 | Migrated / CI-tested | Validate against the installed Sources.json and representative saved HTML pages |
+| Shared HTML metadata parsing, canonical URL parsing and mojibake normalization | Core/HtmlParsing.psm1 | Migrated / CI-tested | Compare helpers against archived captures containing malformed metadata and encoding artifacts |
 | Archive destination resolution and temporary cleanup | Core/ArchivePaths.psm1 + Core/ImportWorkflow.psm1 | Migrated / CI-tested | Verify existing TEST archive paths, open archived pages and cleanup behavior on the local machine |
 | Import orchestration and manual add/edit workflows | Core/ImportWorkflow.psm1 | Migrated / CI-tested | Run the complete URL, paste-text and saved HTML/TXT workflows using real captures |
 | Excel export | Core/Export.psm1 | Migrated / CI-tested | Verify with the locally installed ImportExcel module and real TEST records |

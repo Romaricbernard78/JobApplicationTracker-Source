@@ -92,6 +92,10 @@ Primary tests:
 - `Tests/Architecture/Test-RealMasterModules.ps1`
 - `Tests/Architecture/Test-ImportWorkflow.ps1` (rule context propagation)
 
+## Shared HTML parsing helpers
+
+Shared meta-by-name and regex-based metadata extraction, canonical URL resolution, and the legacy mojibake repair mapping now live in `Core/HtmlParsing.psm1`. The application host retains thin compatibility wrappers so existing extraction paths keep their current call signatures. Dedicated tests cover attribute ordering, entity decoding, canonical URL precedence and scheme validation, and French mojibake repair.
+
 ## Source classification and database-configured extraction rules
 
 HTML source classification now lives in Core/SourceRegistry.psm1. It preserves REEL and Agrial exceptions, Open Graph publisher precedence, longest registered-domain matching, the restrictive Saône-et-Loire employment subdomain rule, Indeed detection and fallback URL resolution. The host now calls this module through a thin adapter; the source classification tests cover each branch.

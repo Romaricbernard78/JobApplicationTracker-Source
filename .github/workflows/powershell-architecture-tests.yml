@@ -101,6 +101,10 @@ jobs:
         shell: pwsh
         run: ./Tests/Architecture/Test-SourceRegistry.ps1
 
+      - name: Test shared HTML parsing helpers
+        shell: pwsh
+        run: ./Tests/Architecture/Test-HtmlParsing.ps1
+
       - name: Test association repository persistence operations
         shell: pwsh
         run: ./Tests/Architecture/Test-AssociationRepository.ps1

@@ -92,6 +92,10 @@ if ($null -eq $script:InvokeRecordMergeCommand) {
     throw 'RecordMerger entry point is not available.'
 }
 $script:SiteRulesRepositoryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/SiteRulesRepository.psm1') -Force -PassThru -ErrorAction Stop
+$script:HtmlParsingModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/HtmlParsing.psm1') -Force -PassThru -ErrorAction Stop
+$script:HtmlParsingCommands = $script:HtmlParsingModule.ExportedCommands
+if ($script:HtmlParsingCommands.Count -ne 4) { throw 'HtmlParsing entry points are incomplete.' }
+
 $script:GetSiteExtractionRulesCommand = $script:SiteRulesRepositoryModule.ExportedCommands['Get-JatSiteExtractionRulesForUrl']
 $script:GetFieldFromSiteRulesCommand = $script:SiteRulesRepositoryModule.ExportedCommands['Get-JatFieldFromSiteRules']
 if ($null -eq $script:GetSiteExtractionRulesCommand -or $null -eq $script:GetFieldFromSiteRulesCommand) { throw 'SiteRulesRepository entry points are not available.' }
@@ -651,22 +655,9 @@ function Get-FieldFromSiteRules {
     return & $script:GetFieldFromSiteRulesCommand -Html $Html -Url $Url -FieldName $FieldName -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand
 }
 function Get-MetaByName {
-    param([string]$Html, [Parameter(Mandatory)][string]$Name)
-
-    $escapedName = [regex]::Escape($Name)
-    $metaTags = [regex]::Matches($Html, '<meta\b[^>]*>', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
-    foreach ($metaTag in $metaTags) {
-        $tag = $metaTag.Value
-        $nameMatch = [regex]::Match($tag, '(?i)\bname\s*=\s*["''](?<value>[^"'']+)["'']')
-        if (-not $nameMatch.Success -or $nameMatch.Groups['value'].Value -ine $Name) { continue }
-        $contentMatch = [regex]::Match($tag, '(?i)\bcontent\s*=\s*["''](?<value>[^"'']*)["'']')
-        if ($contentMatch.Success) {
-            return [System.Net.WebUtility]::HtmlDecode($contentMatch.Groups['value'].Value.Trim())
-        }
-    }
-    return ''
+    param([string]$Html,[string]$Name)
+    return & $script:HtmlParsingCommands['Get-JatMetaByName'] -Html $Html -Name $Name
 }
-
 function Get-DataCyText {
     param([string]$Html, [Parameter(Mandatory)][string]$Name)
 
@@ -729,66 +720,17 @@ function Get-FranceTravailRelativePublicationDate {
 }
 
 function Get-MetaContent {
-    param([string]$Html, [string]$Pattern)
-    $m = [regex]::Match($Html, $Pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [System.Text.RegularExpressions.RegexOptions]::Singleline)
-    if ($m.Success) { return [System.Net.WebUtility]::HtmlDecode($m.Groups[1].Value.Trim()) }
-    return ''
+    param([string]$Html,[string]$Pattern)
+    return & $script:HtmlParsingCommands['Get-JatMetaContent'] -Html $Html -Pattern $Pattern
 }
-
 function Get-CanonicalUrlFromHtml {
     param([string]$Html)
-
-    $url = Get-MetaContent $Html '<meta\b[^>]*(?:property|name)=["'']og:url["''][^>]*content=["''](.*?)["'']'
-    if (-not $url) {
-        $url = Get-MetaContent $Html '<meta\b[^>]*content=["''](.*?)["''][^>]*(?:property|name)=["'']og:url["'']'
-    }
-    if (-not $url) {
-        $url = Get-MetaContent $Html '<link\b[^>]*rel=["'']canonical["''][^>]*href=["''](.*?)["'']'
-    }
-    if (-not $url) {
-        $url = Get-MetaContent $Html '<link\b[^>]*href=["''](.*?)["''][^>]*rel=["'']canonical["'']'
-    }
-    if ($url) {
-        try {
-            $parsed = [uri]$url
-            if ($parsed.IsAbsoluteUri -and $parsed.Scheme -in @('http','https')) { return $parsed.AbsoluteUri }
-        } catch { }
-    }
-    return ''
+    return & $script:HtmlParsingCommands['Get-JatCanonicalUrlFromHtml'] -Html $Html
 }
-
 function Repair-Mojibake {
     param([AllowNull()][string]$Text)
-    if ([string]::IsNullOrEmpty($Text)) { return $Text }
-
-    # Use Unicode code points so the script source itself stays ASCII-safe.
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00A9), [string][char]0x00E9)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00A8), [string][char]0x00E8)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00AA), [string][char]0x00EA)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00AB), [string][char]0x00EB)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00A0), [string][char]0x00E0)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00A2), [string][char]0x00E2)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00AE), [string][char]0x00EE)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00AF), [string][char]0x00EF)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00B4), [string][char]0x00F4)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00B6), [string][char]0x00F6)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00B9), [string][char]0x00F9)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00BB), [string][char]0x00FB)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00BC), [string][char]0x00FC)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00A7), [string][char]0x00E7)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x2030), [string][char]0x00C9)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x20AC), [string][char]0x00C0)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x2021), [string][char]0x00C7)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x201A), [string][char]0x00C2)
-    $Text = $Text.Replace(([string][char]0x00C3 + [char]0x201D), [string][char]0x00D4)
-    $Text = $Text.Replace(([string][char]0x00E2 + [char]0x20AC + [char]0x2122), [string][char]0x2019)
-    $Text = $Text.Replace(([string][char]0x00E2 + [char]0x20AC + [char]0x0153), [string][char]0x201C)
-    $Text = $Text.Replace(([string][char]0x00E2 + [char]0x20AC + [char]0x009D), [string][char]0x201D)
-    $Text = $Text.Replace(([string][char]0x00E2 + [char]0x20AC + [char]0x201C), [string][char]0x2013)
-    $Text = $Text.Replace(([string][char]0x00E2 + [char]0x20AC + [char]0x201D), [string][char]0x2014)
-    return $Text
+    return & $script:HtmlParsingCommands['Repair-JatMojibake'] -Text $Text
 }
-
 function Get-CommonAdFieldsFromHtml {
     param(
         [string]$Html,
