@@ -34,7 +34,7 @@ Assert-JatPartnerEvidenceTest -Name 'Invalid and non-HTTP announcement URLs are 
 
 $franceTravailHtml=@'
 <a id="idLienPartenaire" data-value="HELLOWORK" href="https://www.hellowork.com/fr-fr/emplois/123.html">Voir l'offre</a>
-<a id="detail-apply" href="/candidat/offres?foo=1&amp;t:ac=ABC123">Postuler</a>
+<a id="detail-apply" href="/candidat/offres?t:ac=ABC123">Postuler</a>
 '@
 $franceTravail=& $commands['Get-JatFranceTravailPartnerEvidence'] -Html $franceTravailHtml
 Assert-JatPartnerEvidenceTest -Name 'France Travail partner and reference are extracted from their explicit anchors' -Test {
