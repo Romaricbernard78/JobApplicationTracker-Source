@@ -326,11 +326,12 @@ if (
 if (
     $appText -notmatch '\$script:GetPendingChromeCapturePaths\s*=\s*\$GetPendingChromeCapturePaths' -or
     $appText -notmatch '-GetPendingChromeCapturePaths \$GuiContext\.GetPendingChromeCapturePaths' -or
-    $appText -notmatch '\$script:GetPendingChromeCapturePaths -is \[scriptblock\]' -or
-    $appText -notmatch '\$preservedPaths\.Contains\(\$fullPath\)' -or
-    $appText -notmatch '\$script:RemoveTemporaryCaptureFileCommand -Path \$fullPath'
+    $appText -notmatch '\$script:GetPendingChromeCapturePaths -isnot \[scriptblock\]' -or
+    $appText -notmatch 'ClearTemporaryCaptureFilesCommand -CaptureRoot \$script:SavedPagesPath -ArchiveRoot \$script:SavedPostingsPath -PendingCapturePaths \$pendingPaths' -or
+    $importWorkflowText -notmatch '\$preservedPathSet\.Contains\(\$fullPath\)' -or
+    $importWorkflowText -notmatch 'Remove-JatTemporaryCaptureFile -Path \$fullPath'
 ) {
-    throw 'Shutdown cleanup must preserve HTML capture files that are still queued by Chrome.'
+    throw 'Shutdown cleanup must freeze Chrome ingress and delegate pending-capture preservation to Core.'
 }
 
 if ($guiText -notmatch 'function Show-JatMessageBox' -or $guiText -notmatch 'ShowMessageBox = \$showMessageBox' -or $appText -notmatch '\$script:ShowGuiMessageBox') {
