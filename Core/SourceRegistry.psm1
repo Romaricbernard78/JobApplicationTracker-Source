@@ -122,8 +122,84 @@ LIMIT 1;
     return $folder
 }
 
+
+function Get-JatSourceHtmlMetaContent {
+    [CmdletBinding()]
+    param(
+        [AllowEmptyString()][string]$Html,
+        [Parameter(Mandatory)][string]$Pattern
+    )
+    if ([string]::IsNullOrWhiteSpace($Html)) { return '' }
+    $match = [regex]::Match(
+        $Html,
+        $Pattern,
+        [System.Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [System.Text.RegularExpressions.RegexOptions]::Singleline
+    )
+    if ($match.Success) {
+        return [System.Net.WebUtility]::HtmlDecode($match.Groups[1].Value.Trim())
+    }
+    return ''
+}
+
+function Get-JatSourceFromHtml {
+    [CmdletBinding()]
+    param(
+        [AllowEmptyString()][string]$Html,
+        [AllowEmptyString()][string]$FallbackUrl = '',
+        [Parameter(Mandatory)][string]$DataSource,
+        [Parameter(Mandatory)][System.Management.Automation.CommandInfo]$QueryCommand
+    )
+
+    if ($FallbackUrl -match '(?i)^https?://inrecruitingfr\.intervieweb\.it/reel/jobs/') {
+        return 'Company website'
+    }
+    if ($FallbackUrl -match '(?i)^https?://(?:[a-z0-9-]+\.)?agrial\.csod\.com(?:/|$)') {
+        return 'Agrial'
+    }
+
+    $siteName = Get-JatSourceHtmlMetaContent -Html $Html -Pattern '<meta\b[^>]*(?:property|name)=["'']og:site_name["''][^>]*content=["''](.*?)["'']'
+    if (-not $siteName) {
+        $siteName = Get-JatSourceHtmlMetaContent -Html $Html -Pattern '<meta\b[^>]*content=["''](.*?)["''][^>]*(?:property|name)=["'']og:site_name["'']'
+    }
+    if ($siteName) {
+        $siteName = $siteName.Trim()
+        if ($siteName -match '(?i)^Michael\s*Page(?:\s+France)?$') {
+            return 'Michael Page'
+        }
+        return $siteName
+    }
+
+    try {
+        $domainRows = @(Get-JatSourceDomainRows -DataSource $DataSource -QueryCommand $QueryCommand)
+        foreach ($domainRow in $domainRows) {
+            $domain = ([string]$domainRow.Domain).Trim().TrimEnd('.').ToLowerInvariant()
+            if ([string]::IsNullOrWhiteSpace($domain)) { continue }
+            if ($domain -eq 'saoneetloire.fr') {
+                $pattern = '(?i)(?<![a-z0-9.-])emploi\.saoneetloire\.fr(?![a-z0-9.-])'
+            } else {
+                $escapedDomain = [regex]::Escape($domain)
+                $pattern = '(?i)(?<![a-z0-9.-])(?:[a-z0-9-]+\.)*' + $escapedDomain + '(?![a-z0-9.-])'
+            }
+            if ([regex]::IsMatch($Html, $pattern)) {
+                return [string]$domainRow.Name
+            }
+        }
+    } catch {
+        # Source detection continues with stable HTML markers and URL fallback.
+    }
+
+    if ($Html -match '(?i)data-testid=["'']company-info-metadata["'']') {
+        return 'Indeed'
+    }
+    if (-not [string]::IsNullOrWhiteSpace($FallbackUrl)) {
+        return Get-JatSourceFromUrl -Url $FallbackUrl -DataSource $DataSource -QueryCommand $QueryCommand
+    }
+    return ''
+}
+
 Export-ModuleMember -Function @(
     'Get-JatSourceFromUrl',
+    'Get-JatSourceFromHtml',
     'Get-JatArchiveSourceFolderName',
     'Get-JatSourceDomainRows'
 )

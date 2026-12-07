@@ -104,9 +104,10 @@ if ($script:AssociationRepositoryCommands.Count -ne 14) {
 }
 $script:SourceRegistryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/SourceRegistry.psm1') -Force -PassThru -ErrorAction Stop
 $script:GetSourceFromUrlCommand = $script:SourceRegistryModule.ExportedCommands['Get-JatSourceFromUrl']
+$script:GetSourceFromHtmlCommand = $script:SourceRegistryModule.ExportedCommands['Get-JatSourceFromHtml']
 $script:GetArchiveSourceFolderNameCommand = $script:SourceRegistryModule.ExportedCommands['Get-JatArchiveSourceFolderName']
 $script:GetSourceDomainRowsCommand = $script:SourceRegistryModule.ExportedCommands['Get-JatSourceDomainRows']
-if ($null -eq $script:GetSourceFromUrlCommand -or $null -eq $script:GetArchiveSourceFolderNameCommand -or $null -eq $script:GetSourceDomainRowsCommand) {
+if ($null -eq $script:GetSourceFromUrlCommand -or $null -eq $script:GetSourceFromHtmlCommand -or $null -eq $script:GetArchiveSourceFolderNameCommand -or $null -eq $script:GetSourceDomainRowsCommand) {
     throw 'SourceRegistry entry points are not available.'
 }
 $script:ArchivePathsModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/ArchivePaths.psm1') -Force -PassThru -ErrorAction Stop
@@ -603,81 +604,10 @@ function Get-ArchiveCompanyFolderName {
     return & $script:GetArchiveCompanyFolderNameCommand -Company $Company
 }
 function Get-SourceFromHtml {
+    [CmdletBinding()]
     param([string]$Html, [string]$FallbackUrl = '')
-
-    # REEL publishes its own career pages through a company-specific Intervieweb path.
-    if ($FallbackUrl -match '(?i)^https?://inrecruitingfr\.intervieweb\.it/reel/jobs/') {
-        return 'Company website'
-    }
-
-    # CSOD is the ATS platform; the actual career-site publisher is Agrial.
-    if ($FallbackUrl -match '(?i)^https?://(?:[a-z0-9-]+\.)?agrial\.csod\.com(?:/|$)') {
-        return 'Agrial'
-    }
-
-    # First trust the page's declared publisher name.
-    # The canonical URL can point to the employer's own site and must not override the job-board source.
-    $siteName = Get-MetaContent $Html '<meta\b[^>]*(?:property|name)=["'']og:site_name["''][^>]*content=["''](.*?)["'']'
-
-    if (-not $siteName) {
-        $siteName = Get-MetaContent $Html '<meta\b[^>]*content=["''](.*?)["''][^>]*(?:property|name)=["'']og:site_name["'']'
-    }
-
-    if ($siteName) {
-        $siteName = $siteName.Trim()
-
-        if ($siteName -match '(?i)^Michael\s*Page(?:\s+France)?$') {
-            return 'Michael Page'
-        }
-
-        return $siteName
-    }
-
-    # Retrieve active source/domain associations from the central SQLite registry.
-    try {
-        $domainRows = @(
-            & $script:GetSourceDomainRowsCommand -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand
-        )
-
-        # Search registered domains in the saved HTML.
-        # Longest domains are checked first to avoid ambiguous matches.
-        foreach ($domainRow in $domainRows) {
-            $domain = ([string]$domainRow.Domain).Trim().TrimEnd('.').ToLowerInvariant()
-
-            if ([string]::IsNullOrWhiteSpace($domain)) {
-                continue
-            }
-
-            # Preserve the former, more restrictive Département de Saône-et-Loire rule.
-            if ($domain -eq 'saoneetloire.fr') {
-                $pattern = '(?i)(?<![a-z0-9.-])emploi\.saoneetloire\.fr(?![a-z0-9.-])'
-            } else {
-                $escapedDomain = [regex]::Escape($domain)
-                $pattern = '(?i)(?<![a-z0-9.-])(?:[a-z0-9-]+\.)*' + $escapedDomain + '(?![a-z0-9.-])'
-            }
-
-            if ([regex]::IsMatch($Html, $pattern)) {
-                return [string]$domainRow.Name
-            }
-        }
-
-    } catch {
-        # If the registry cannot be queried, continue with the existing fallbacks.
-    }
-
-    # Preserve the Indeed-specific marker.
-    if ($Html -match '(?i)data-testid=["'']company-info-metadata["'']') {
-        return 'Indeed'
-    }
-
-    # Use the fallback URL when no source was identified in the HTML.
-    if (-not [string]::IsNullOrWhiteSpace($FallbackUrl)) {
-        return Get-SourceFromUrl $FallbackUrl
-    }
-
-    return ''
+    return & $script:GetSourceFromHtmlCommand -Html $Html -FallbackUrl $FallbackUrl -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand
 }
-
 function Get-SiteSpecificFieldsFromHtml {
     param([string]$Html, [string]$Source)
     $fields = [ordered]@{ Company=''; Location='' }

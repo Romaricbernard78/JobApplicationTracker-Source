@@ -18,13 +18,13 @@ A row marked **migrated / CI-tested** means the responsibility has a modular own
 | Application reads, CRUD, duplicate rules | Core/ApplicationRepository.psm1 | Migrated / CI-tested | Complete real add/edit/status/duplicate scenarios in TEST |
 | Association persistence | Core/AssociationRepository.psm1 | Migrated / CI-tested | Complete real association workflows against TEST data |
 | Partner URL evidence parsing | Core/PartnerEvidence.psm1 | Migrated / CI-tested | Compare representative archived LinkedIn, Davidson and France Travail pages |
-| Source/domain registry and archive folder mapping | Core/SourceRegistry.psm1 | Migrated / CI-tested | Validate against the installed Sources.json and existing archive directory names |
+| Source/domain registry, HTML source detection and archive folder mapping | Core/SourceRegistry.psm1 | Migrated / CI-tested | Validate against the installed Sources.json and representative saved HTML pages |
 | Archive destination resolution and temporary cleanup | Core/ArchivePaths.psm1 + Core/ImportWorkflow.psm1 | Migrated / CI-tested | Verify existing TEST archive paths, open archived pages and cleanup behavior on the local machine |
 | Import orchestration and manual add/edit workflows | Core/ImportWorkflow.psm1 | Migrated / CI-tested | Run the complete URL, paste-text and saved HTML/TXT workflows using real captures |
 | Excel export | Core/Export.psm1 | Migrated / CI-tested | Verify with the locally installed ImportExcel module and real TEST records |
 | Date storage/display formatting | Core/DateFormatting.psm1 | Migrated / CI-tested | Confirm French display and stored values in the local WPF/SQLite workflow |
 | LinkedIn, generic HTML and site-specific extraction | Master.Extraction + Extraction.LinkedIn / GenericHtml / SiteRules | Partially migrated; legacy fallback remains authoritative | Field-by-field comparison against representative archived real captures; prove safe persistence without fallback |
-| Legacy source detection and remaining HTML parsing helpers | SuiviCandidatures.ps1 | Legacy-only / host-side | Move behind Core/module boundaries with parity tests before retiring legacy extraction |
+| Remaining HTML parsing and extraction helpers | SuiviCandidatures.ps1 | Legacy-only / host-side | Move behind Core/module boundaries with parity tests before retiring legacy extraction |
 | Source-specific import and association orchestration | SuiviCandidatures.ps1 + Core/ImportWorkflow.psm1 | Partially migrated | Reduce host callbacks to infrastructure/presentation adapters and verify every branch of the workflow |
 | Release packaging and replacement of the old entry point | Not yet migrated | Not started | Define deployment/update strategy, preserve rollback, verify existing data and archive compatibility, then switch only after end-to-end parity |
 

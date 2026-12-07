@@ -92,6 +92,10 @@ Primary tests:
 - `Tests/Architecture/Test-RealMasterModules.ps1`
 - `Tests/Architecture/Test-ImportWorkflow.ps1` (rule context propagation)
 
+## Source classification and database-configured extraction rules
+
+HTML source classification now lives in Core/SourceRegistry.psm1. It preserves REEL and Agrial exceptions, Open Graph publisher precedence, longest registered-domain matching, the restrictive Saône-et-Loire employment subdomain rule, Indeed detection and fallback URL resolution. The host now calls this module through a thin adapter; the source classification tests cover each branch.
+
 ## Database-configured extraction rules
 
 Active `SiteExtractionRules` are now supplied to the extraction pipeline without giving child modules direct database access:
