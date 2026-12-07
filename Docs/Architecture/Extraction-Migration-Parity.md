@@ -117,7 +117,7 @@ The `jenesuispasuncv` response is now passed through the same host-context bound
 4. `Extraction.SiteRules` maps the API fields as authoritative values over HTML/JSON-LD guesses.
 5. The host helper caches successful responses briefly and caches failures for a shorter period, avoiding a duplicate request when the legacy fallback runs immediately afterward.
 
-The child module does not perform network requests. The HTTP transport itself still lives in the host-side legacy helper and should move to an Engine-managed HTTP service before the old helper is retired.
+The child module does not perform network requests. The adapter now receives its request command from the Engine-managed Communication.Http service. That service permits HTTPS GET requests only to its explicit host allowlist, requires port 443, bounds timeouts to 1–30 seconds and disables automatic redirects. CI exercises the service through an injected executor; the live public API remains optional and is not called by CI.
 
 ## Remaining legacy-only work
 
@@ -133,5 +133,6 @@ The generic diagnostic string lists the remaining blockers. Do not interpret the
 1. Add archived fixtures for each remaining source rule before moving its implementation.
 2. Compare child output against the legacy result field-by-field on archived captures, including the optional public API response.
 3. Verify the public API against a current `jenesuispasuncv.fr` capture without making CI depend on the live service.
-4. Move the host-side HTTP transport behind an Engine-managed HTTP service before retiring the legacy API helper.
-5. Keep fallback active until all required fields and safety behaviors are covered by tests.
+4. Complete archived-capture field-by-field comparisons for representative real sources, including malformed HTML and source-specific changes.
+5. Verify the optional public API against a current archived capture without making CI depend on the live service.
+6. Keep fallback active until all required fields and safety behaviors are covered by tests.
