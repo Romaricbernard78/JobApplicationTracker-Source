@@ -607,7 +607,7 @@ function Stop-JatEngine {
         $service = $services[$index]
         try {
             if ($null -ne $service.StopCommand) {
-                & $service.StopCommand -Context $service.Context
+                $null = & $service.StopCommand -Context $service.Context
             }
         }
         catch {

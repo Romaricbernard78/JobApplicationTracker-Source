@@ -72,7 +72,7 @@ function Start-JatService {
     $script:JatHttpAllowedHosts = @($allowedHosts.ToArray())
     $script:JatHttpRequestExecutor = $executor
     $requestCommand = Get-Command -Name 'Invoke-JatHttpRequest' -CommandType Function -ErrorAction Stop
-    & $registerCommand -RequestCommand $requestCommand
+    $null = & $registerCommand -RequestCommand $requestCommand
 
     return [PSCustomObject]@{
         ServiceId = 'Communication.Http'
@@ -89,7 +89,7 @@ function Stop-JatService {
     $script:JatHttpAllowedHosts = @()
     $unregisterCommand = $Context['OnHttpStopped']
     if ($unregisterCommand -is [scriptblock]) {
-        & $unregisterCommand
+        $null = & $unregisterCommand
     }
 
     return [PSCustomObject]@{
