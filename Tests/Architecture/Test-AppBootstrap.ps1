@@ -14,6 +14,7 @@ $files = @(
     (Join-Path $projectRoot 'Core/SiteRulesRepository.psm1'),
     (Join-Path $projectRoot 'Core/Configuration.psm1'),
     (Join-Path $projectRoot 'Core/DateFormatting.psm1'),
+    (Join-Path $projectRoot 'Core/PartnerEvidence.psm1'),
     (Join-Path $projectRoot 'Core/Export.psm1'),
     (Join-Path $projectRoot 'Core/ExternalApiAdapters.psm1'),
     (Join-Path $projectRoot 'Core/ArchivePaths.psm1'),
@@ -107,6 +108,17 @@ if ($appText -match '(?m)^function\s+Invoke-DbQuery\s*\{') {
 }
 if ($appText -match '(?m)^\s*Invoke-SqliteQuery\s+-DataSource') {
     throw 'The host must not execute PSSQLite queries directly.'
+}
+
+$partnerEvidenceText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/PartnerEvidence.psm1') -Raw -Encoding UTF8
+if (
+    $partnerEvidenceText -notmatch 'function Get-JatNormalizedAnnouncementUrlKey' -or
+    $partnerEvidenceText -notmatch 'function Get-JatFranceTravailPartnerEvidence' -or
+    $partnerEvidenceText -notmatch 'function Get-JatLinkedInExternalPartnerEvidence' -or
+    $appText -notmatch '\$script:PartnerEvidenceCommands' -or
+    $appText -notmatch 'Get-JatLinkedInExternalPartnerEvidence'
+) {
+    throw 'Partner URL normalization and HTML evidence extraction must be provided by Core/PartnerEvidence.psm1.'
 }
 
 $dateFormattingText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/DateFormatting.psm1') -Raw -Encoding UTF8

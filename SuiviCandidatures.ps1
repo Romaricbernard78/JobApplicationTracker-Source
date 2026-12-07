@@ -94,6 +94,9 @@ if ($null -eq $script:InvokeRecordMergeCommand) {
 $script:SiteRulesRepositoryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/SiteRulesRepository.psm1') -Force -PassThru -ErrorAction Stop
 $script:GetSiteExtractionRulesCommand = $script:SiteRulesRepositoryModule.ExportedCommands['Get-JatSiteExtractionRulesForUrl']
 if ($null -eq $script:GetSiteExtractionRulesCommand) { throw 'SiteRulesRepository entry point is not available.' }
+$script:PartnerEvidenceModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/PartnerEvidence.psm1') -Force -PassThru -ErrorAction Stop
+$script:PartnerEvidenceCommands = $script:PartnerEvidenceModule.ExportedCommands
+if ($script:PartnerEvidenceCommands.Count -ne 3) { throw 'PartnerEvidence entry points are incomplete.' }
 $script:AssociationRepositoryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AssociationRepository.psm1') -Force -PassThru -ErrorAction Stop
 $script:AssociationRepositoryCommands = $script:AssociationRepositoryModule.ExportedCommands
 if ($script:AssociationRepositoryCommands.Count -ne 14) {
@@ -322,229 +325,16 @@ function Initialize-Database {
 
 function Get-NormalizedAnnouncementUrlKey {
     param([AllowNull()][string]$Url)
-    if ([string]::IsNullOrWhiteSpace($Url)) { return '' }
-    try {
-        # Decode HTML entities and URL-encoded host/path characters before comparison.
-        $decoded = [System.Net.WebUtility]::HtmlDecode($Url.Trim())
-        $uri = [uri]$decoded
-        if (-not $uri.IsAbsoluteUri -or $uri.Scheme -notin @('http','https')) { return '' }
-
-        $hostName = $uri.Host.ToLowerInvariant() -replace '^www\.', ''
-        $path = [uri]::UnescapeDataString($uri.AbsolutePath).TrimEnd('/')
-        if (-not $path) { $path = '/' }
-
-        # Intervieweb exposes the same job under language-specific URLs (/fr/ and /en/).
-        # The language suffix is presentation-only; the company/job path remains the stable key.
-        # Do not remove other path segments or query-based job identifiers on other ATS platforms.
-        if ($hostName -match '(?i)(^|\.)intervieweb\.it$') {
-            $path = $path -replace '(?i)/(fr|en|it|de|es|nl|pt)$', ''
-            if (-not $path) { $path = '/' }
-        }
-
-        return ($hostName + $path).ToLowerInvariant()
-    } catch { return '' }
+    return & $script:PartnerEvidenceCommands['Get-JatNormalizedAnnouncementUrlKey'] -Url $Url
 }
-
 function Get-FranceTravailPartnerEvidence {
     param([Parameter(Mandatory)][string]$Html)
-    $result = [pscustomobject]@{ PartnerName=''; PartnerUrl=''; FranceTravailReference='' }
-    # The partner link is embedded in the captured HTML even when its menu is closed.
-    $anchorPattern = '(?is)<a\b(?=[^>]*\bid=["'']idLienPartenaire["''])(?=[^>]*\bdata-value=["'']HELLOWORK["''])[^>]*\bhref=["''](?<url>[^"'']+)["''][^>]*>'
-    $match = [regex]::Match($Html, $anchorPattern)
-    if ($match.Success) {
-        $result.PartnerName = 'HELLOWORK'
-        $result.PartnerUrl = [System.Net.WebUtility]::HtmlDecode($match.Groups['url'].Value)
-    }
-    $referenceMatch = [regex]::Match($Html, '(?is)id=["'']detail-apply["''][^>]*href=["''][^"'']*?[?&]t:ac=(?<ref>[A-Za-z0-9]+)')
-    if (-not $referenceMatch.Success) {
-        $referenceMatch = [regex]::Match($Html, '(?is)href=["''][^"'']*?[?&]t:ac=(?<ref>[A-Za-z0-9]+)[^"'']*["''][^>]*id=["'']detail-apply["'']')
-    }
-    if ($referenceMatch.Success) { $result.FranceTravailReference = $referenceMatch.Groups['ref'].Value }
-    return $result
+    return & $script:PartnerEvidenceCommands['Get-JatFranceTravailPartnerEvidence'] -Html $Html
 }
-
 function Get-LinkedInExternalPartnerEvidence {
-    param(
-        [Parameter(Mandatory)][string]$Html,
-        [AllowEmptyString()][string]$LinkedInUrl = ''
-    )
-
-    $result = [pscustomobject]@{
-        PartnerUrl    = ''
-        PartnerUrlKey = ''
-        LinkedInUrl   = $LinkedInUrl
-        PartnerHost   = ''
-    }
-
-    # 1. Identify only the actual LinkedIn "Apply" button.
-    $hrefMatches = [regex]::Matches(
-        $Html,
-        '(?is)<a\b[^>]*>.*?</a>'
-    )
-
-    $applyDestinations = @{}
-
-    foreach ($hm in $hrefMatches) {
-        $tag = $hm.Value
-
-        # Extract visible link text.
-        $linkText = [regex]::Replace($tag, '<[^>]+>', ' ')
-        $linkText = [System.Net.WebUtility]::HtmlDecode($linkText).Trim()
-
-        # Extract aria-label.
-        $ariaMatch = [regex]::Match(
-            $tag,
-            '(?is)\baria-label\s*=\s*["''](?<value>[^"'']*)["'']'
-        )
-
-        $ariaLabel = ''
-        if ($ariaMatch.Success) {
-            $ariaLabel = [System.Net.WebUtility]::HtmlDecode(
-                $ariaMatch.Groups['value'].Value
-            ).Trim()
-        }
-
-        # Accept only the actual application button.
-        $isApplyButton = (
-            $linkText -eq 'Postuler' -or
-            $ariaLabel -match '(?i)^Postuler sur\b'
-        )
-
-        if (-not $isApplyButton) {
-            continue
-        }
-
-        # Extract href.
-        $hrefMatch = [regex]::Match(
-            $tag,
-            '(?is)\bhref\s*=\s*["''](?<href>[^"'']+)["'']'
-        )
-
-        if (-not $hrefMatch.Success) {
-            continue
-        }
-
-        $href = [System.Net.WebUtility]::HtmlDecode(
-            $hrefMatch.Groups['href'].Value
-        ).Trim()
-
-        if (-not $href) {
-            continue
-        }
-
-        try {
-            $outerUri = [uri]$href
-
-            # LinkedIn application links must use the safety/go wrapper.
-            if ($outerUri.Host -notmatch '(?i)(^|\.)linkedin\.com$') {
-                continue
-            }
-
-            if ($outerUri.AbsolutePath -notmatch '(?i)^/safety/go/?$') {
-                continue
-            }
-
-            # Extract the still-encoded destination before decoding it.
-            $destinationMatch = [regex]::Match(
-                $href,
-                '(?i)(?:\?|&)url=(?<dest>[^&]*)'
-            )
-
-            if (
-                -not $destinationMatch.Success -or
-                -not $destinationMatch.Groups['dest'].Value
-            ) {
-                continue
-            }
-
-            $encodedDestination = $destinationMatch.Groups['dest'].Value
-            $candidateUrl = [uri]::UnescapeDataString($encodedDestination)
-
-            $u = [uri]$candidateUrl
-
-            if ($u.Scheme -notin @('http', 'https')) {
-                continue
-            }
-
-            if ($u.Host -match '(?i)(^|\.)linkedin\.com$') {
-                continue
-            }
-
-            # Reject LinkedIn/CDN assets and non-announcement resources.
-            if ($u.Host -match '(?i)(^|\.)(licdn\.com|licdn\.net|linkedinusercontent\.com|akamaihd\.net)$') {
-                continue
-            }
-
-            if ($u.Host -match '(?i)^(static|media|image|images|px)\.') {
-                continue
-            }
-
-            if ($u.AbsolutePath -match '(?i)\.(css|js|png|jpe?g|gif|svg|webp|woff2?|ttf|ico)(?:$|\?)') {
-                continue
-            }
-
-            if ($u.Query -match '(?i)(CSRFToken|CSRFHash|session|token)=') {
-                continue
-            }
-
-            if ($u.AbsolutePath -match '(?i)(candidateuser|applyform|application-form|/apply(?:/|$)|/login|/register)') {
-                continue
-            }
-
-            # Keep the stable announcement URL.
-            $path = $u.AbsolutePath.TrimEnd('/')
-
-            if (-not $path) {
-                $path = '/'
-            }
-
-            $stable = $u.GetLeftPart([UriPartial]::Authority) + $path
-
-            # Preserve Intervieweb language variants in PartnerUrl.
-            if ($u.Host -match '(?i)intervieweb\.it') {
-                $lParam = [regex]::Match(
-                    $u.Query,
-                    '(?i)(?:\?|&)l=(?<v>[A-Za-z-]+)'
-                )
-
-                if ($lParam.Success) {
-                    $stable += '?l=' + $lParam.Groups['v'].Value
-                }
-            }
-
-            $key = Get-NormalizedAnnouncementUrlKey $stable
-
-            if ($key) {
-                # Deduplicate identical destinations.
-                if (-not $applyDestinations.ContainsKey($key)) {
-                    $applyDestinations[$key] = [pscustomobject]@{
-                        PartnerUrl    = $stable
-                        PartnerUrlKey = $key
-                        PartnerHost   = $u.Host.ToLowerInvariant()
-                    }
-                }
-            }
-        }
-        catch {
-            # Invalid URLs are not evidence.
-            continue
-        }
-    }
-
-    # 2. Accept only one unambiguous destination.
-    if ($applyDestinations.Count -ne 1) {
-        return $result
-    }
-
-    $destination = @($applyDestinations.Values)[0]
-
-    $result.PartnerUrl    = $destination.PartnerUrl
-    $result.PartnerUrlKey = $destination.PartnerUrlKey
-    $result.PartnerHost   = $destination.PartnerHost
-
-    return $result
+    param([Parameter(Mandatory)][string]$Html,[AllowEmptyString()][string]$LinkedInUrl = '')
+    return & $script:PartnerEvidenceCommands['Get-JatLinkedInExternalPartnerEvidence'] -Html $Html -LinkedInUrl $LinkedInUrl
 }
-
 function Find-ExternalLinkedInTargetApplication {
     param([Parameter(Mandatory)][string]$PartnerUrl)
     $key = Get-NormalizedAnnouncementUrlKey $PartnerUrl

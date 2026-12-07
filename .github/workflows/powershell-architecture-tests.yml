@@ -111,6 +111,10 @@ jobs:
         shell: pwsh
         run: ./Tests/Architecture/Test-DateFormatting.ps1
 
+      - name: Test partner evidence extraction
+        shell: pwsh
+        run: ./Tests/Architecture/Test-PartnerEvidence.ps1
+
       - name: Test application Excel export module
         shell: pwsh
         run: ./Tests/Architecture/Test-Export.ps1
