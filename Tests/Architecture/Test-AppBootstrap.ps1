@@ -13,6 +13,7 @@ $files = @(
     (Join-Path $projectRoot 'Core/SourceRegistry.psm1'),
     (Join-Path $projectRoot 'Core/SiteRulesRepository.psm1'),
     (Join-Path $projectRoot 'Core/Configuration.psm1'),
+    (Join-Path $projectRoot 'Core/DateFormatting.psm1'),
     (Join-Path $projectRoot 'Core/Export.psm1'),
     (Join-Path $projectRoot 'Core/ExternalApiAdapters.psm1'),
     (Join-Path $projectRoot 'Core/ArchivePaths.psm1'),
@@ -106,6 +107,17 @@ if ($appText -match '(?m)^function\s+Invoke-DbQuery\s*\{') {
 }
 if ($appText -match '(?m)^\s*Invoke-SqliteQuery\s+-DataSource') {
     throw 'The host must not execute PSSQLite queries directly.'
+}
+
+$dateFormattingText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/DateFormatting.psm1') -Raw -Encoding UTF8
+if (
+    $dateFormattingText -notmatch 'function ConvertTo-JatStorageDate' -or
+    $dateFormattingText -notmatch 'function ConvertTo-JatFrenchDisplayDate' -or
+    $appText -notmatch '\$script:ConvertToStorageDateCommand' -or
+    $appText -notmatch '\$script:ConvertToFrenchDisplayDateCommand' -or
+    $appText -match '(?m)^function ConvertTo-(StorageDate|FrenchDisplayDate)\s*\{'
+) {
+    throw 'Date parsing and display formatting must be provided by Core/DateFormatting.psm1.'
 }
 
 $configurationText = Get-Content -LiteralPath (Join-Path $projectRoot 'Core/Configuration.psm1') -Raw -Encoding UTF8

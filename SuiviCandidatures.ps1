@@ -154,75 +154,18 @@ if (
 ) {
     throw 'ApplicationRepository entry points are not available.'
 }
+$script:DateFormattingModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/DateFormatting.psm1') -Force -PassThru -ErrorAction Stop
+$script:ConvertToStorageDateCommand = $script:DateFormattingModule.ExportedCommands['ConvertTo-JatStorageDate']
+$script:ConvertToFrenchDisplayDateCommand = $script:DateFormattingModule.ExportedCommands['ConvertTo-JatFrenchDisplayDate']
+if ($null -eq $script:ConvertToStorageDateCommand -or $null -eq $script:ConvertToFrenchDisplayDateCommand) {
+    throw 'DateFormatting module entry points are not available.'
+}
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
 $script:InvokeAnalysisJobCommand = $script:AnalysisJobModule.ExportedCommands['Invoke-JatAnalysisJob']
 if ($null -eq $script:InvokeAnalysisJobCommand) {
     throw 'AnalysisJob entry point is not available.'
 }
 $script:ImportDialogActive = $false
-
-function ConvertTo-StorageDate {
-    param(
-        [AllowNull()][string]$DateText,
-        [switch]$AllowEmpty,
-        [string]$FieldLabel = 'Date'
-    )
-
-    if ([string]::IsNullOrWhiteSpace($DateText)) {
-        if ($AllowEmpty) { return '' }
-        throw "$FieldLabel is required."
-    }
-
-    # Normalize whitespace that can be introduced by copy/paste or UI input.
-    $normalizedDate = $DateText.Normalize([Text.NormalizationForm]::FormKC).Trim()
-    $normalizedDate = $normalizedDate -replace '[\u00A0\u202F]', ' '
-    $formats = [string[]]@('dd/MM/yyyy', 'd/M/yyyy', 'dd-MM-yyyy', 'd-M-yyyy', 'yyyy-MM-dd')
-    $parsed = [datetime]::MinValue
-    $valid = $false
-
-    foreach ($format in $formats) {
-        try {
-            $parsed = [datetime]::ParseExact(
-                $normalizedDate,
-                $format,
-                [Globalization.CultureInfo]::GetCultureInfo('fr-FR'),
-                [Globalization.DateTimeStyles]::None
-            )
-            $valid = $true
-            break
-        } catch [System.FormatException] {
-            # Try the next explicitly supported format.
-        }
-    }
-
-    if (-not $valid) {
-        throw "$FieldLabel must use the French format dd/MM/yyyy (for example 04/11/2026)."
-    }
-
-    return $parsed.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
-}
-
-function ConvertTo-FrenchDisplayDate {
-    param([AllowNull()][string]$DateText)
-    if ([string]::IsNullOrWhiteSpace($DateText)) { return '' }
-
-    $normalizedDate = $DateText.Normalize([Text.NormalizationForm]::FormKC).Trim()
-    $formats = [string[]]@('yyyy-MM-dd', 'dd/MM/yyyy', 'd/M/yyyy', 'dd-MM-yyyy', 'd-M-yyyy')
-    foreach ($format in $formats) {
-        try {
-            $parsed = [datetime]::ParseExact(
-                $normalizedDate,
-                $format,
-                [Globalization.CultureInfo]::GetCultureInfo('fr-FR'),
-                [Globalization.DateTimeStyles]::None
-            )
-            return $parsed.ToString('dd/MM/yyyy', [Globalization.CultureInfo]::GetCultureInfo('fr-FR'))
-        } catch [System.FormatException] {
-            # Try the next supported storage/display format.
-        }
-    }
-    return $DateText
-}
 
 # The Engine owns the Chrome communication service.
 $script:CurrentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -2010,8 +1953,8 @@ function Get-ApplicationRows {
     }
     $rows = @(& $script:GetApplicationRowsCommand -DataSource $script:DbPath -QueryCommand $script:InvokeSqliteQueryCommand)
     foreach ($row in $rows) {
-        $row | Add-Member -NotePropertyName PublishedDateDisplay -NotePropertyValue (ConvertTo-FrenchDisplayDate ([string]$row.PublishedDate)) -Force
-        $row | Add-Member -NotePropertyName CandidateDateDisplay -NotePropertyValue (ConvertTo-FrenchDisplayDate ([string]$row.CandidateDate)) -Force
+        $row | Add-Member -NotePropertyName PublishedDateDisplay -NotePropertyValue ((& $script:ConvertToFrenchDisplayDateCommand -DateText ([string]$row.PublishedDate))) -Force
+        $row | Add-Member -NotePropertyName CandidateDateDisplay -NotePropertyValue ((& $script:ConvertToFrenchDisplayDateCommand -DateText ([string]$row.CandidateDate))) -Force
         $locationText = [string]$row.Location
         $locationReview = if ($locationText -match '\s(?:/|;)\s' -or $locationText -match '(?i)^Secteur\s+[^,]+,') { 'À vérifier' } else { '' }
         $row | Add-Member -NotePropertyName LocationReview -NotePropertyValue $locationReview -Force
@@ -2377,7 +2320,7 @@ function Save-ManualApplication {
     param([Parameter(Mandatory)][object]$FormData)
 
     $operations = @{
-        NormalizePublishedDate = { param($DateText) ConvertTo-StorageDate -DateText $DateText -AllowEmpty -FieldLabel 'Published date' }.GetNewClosure()
+        NormalizePublishedDate = { param($DateText) & $script:ConvertToStorageDateCommand -DateText $DateText -AllowEmpty -FieldLabel 'Published date' }.GetNewClosure()
         FindApplicationDuplicate = { param($Data) Find-ApplicationDuplicate -Data $Data }.GetNewClosure()
         FindPotentialApplicationDuplicate = { param($Data) Find-PotentialApplicationDuplicate -Data $Data }.GetNewClosure()
         GetArchivePath = { param($Source,$Company,$FileName) Get-ArchivedPostingPath -Source $Source -Company $Company -FileName $FileName }.GetNewClosure()
@@ -2404,7 +2347,7 @@ function Save-EditedApplication {
     param([Parameter(Mandatory)][object]$FormData)
 
     $operations = @{
-        NormalizePublishedDate = { param($DateText) ConvertTo-StorageDate -DateText $DateText -AllowEmpty -FieldLabel 'Published date' }.GetNewClosure()
+        NormalizePublishedDate = { param($DateText) & $script:ConvertToStorageDateCommand -DateText $DateText -AllowEmpty -FieldLabel 'Published date' }.GetNewClosure()
         FindApplicationDuplicate = { param($Data,$ExcludeId) Find-ApplicationDuplicate -Data $Data -ExcludeId $ExcludeId }.GetNewClosure()
         FindPotentialApplicationDuplicate = { param($Data,$ExcludeId) Find-PotentialApplicationDuplicate -Data $Data -ExcludeId $ExcludeId }.GetNewClosure()
         UpdateApplicationFields = { param($Id,$Data) Update-ApplicationFields -Id $Id -Data $Data }.GetNewClosure()
@@ -2425,7 +2368,7 @@ function Show-EditApplicationDialog {
         throw 'Interface.GUI did not provide the edit-application dialog presenter.'
     }
 
-    $current | Add-Member -NotePropertyName PublishedDateDisplay -NotePropertyValue (ConvertTo-FrenchDisplayDate ([string]$current.PublishedDate)) -Force
+    $current | Add-Member -NotePropertyName PublishedDateDisplay -NotePropertyValue ((& $script:ConvertToFrenchDisplayDateCommand -DateText ([string]$current.PublishedDate))) -Force
     $onSave = {
         param($formData)
         Save-EditedApplication -FormData $formData
@@ -2447,7 +2390,7 @@ function Export-ToExcel {
         $path = Join-Path $script:ExportPath ("Job_Applications_{0}.xlsx" -f (Get-Date -Format 'yyyyMMdd_HHmm'))
         $formatDate = {
             param([string]$Value)
-            ConvertTo-FrenchDisplayDate $Value
+            & $script:ConvertToFrenchDisplayDateCommand -DateText $Value
         }.GetNewClosure()
         $null = & $script:ExportApplicationsCommand -Rows $rows -Path $path -ExportCommand $exportCommand -FormatDate $formatDate
         Show-AppMessage -Arguments @("Export completed: $path", 'Excel export', 'OK', 'Information') | Out-Null
