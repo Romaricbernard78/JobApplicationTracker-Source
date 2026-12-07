@@ -25,16 +25,20 @@ function Save-JatAppConfig {
     $temporaryPath = Join-Path $configDirectory (([IO.Path]::GetFileName($ConfigPath)) + '.' + [Guid]::NewGuid().ToString('N') + '.tmp')
     $encoding = [Text.UTF8Encoding]::new($false)
 
+    $backupPath = $temporaryPath + '.bak'
     try {
         [IO.File]::WriteAllText($temporaryPath, $json, $encoding)
         if ([IO.File]::Exists($ConfigPath)) {
-            [IO.File]::Replace($temporaryPath, $ConfigPath, $null, $true)
+            [IO.File]::Replace($temporaryPath, $ConfigPath, $backupPath, $true)
         } else {
             [IO.File]::Move($temporaryPath, $ConfigPath)
         }
     } finally {
         if ([IO.File]::Exists($temporaryPath)) {
             [IO.File]::Delete($temporaryPath)
+        }
+        if ([IO.File]::Exists($backupPath)) {
+            [IO.File]::Delete($backupPath)
         }
     }
 
