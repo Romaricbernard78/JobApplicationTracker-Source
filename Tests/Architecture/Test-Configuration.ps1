@@ -71,6 +71,27 @@ try {
         if (-not $versionRejected) { throw 'An unsupported configuration version was accepted.' }
     }
 
+    $productionRoot=Join-Path $root 'Application'
+    $productionDatabase=Join-Path $productionRoot 'Database/candidatures.db'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $productionDatabase) -Force | Out-Null
+    Set-Content -LiteralPath $productionDatabase -Value 'test-only marker' -Encoding UTF8
+    $productionPaths=& $module.ExportedCommands['Get-JatEnvironmentPaths'] -AppRoot $productionRoot -Environment 'PRODUCTION'
+    $testPaths=& $module.ExportedCommands['Get-JatEnvironmentPaths'] -AppRoot $productionRoot -Environment 'TEST'
+    Assert-JatConfigurationTest -Name 'Environment path resolver returns only fixed production and TEST locations' -Test {
+        if ($productionPaths.DatabasePath -ne $productionDatabase -or $productionPaths.ArchivePath -ne (Join-Path $productionRoot 'Annonces') -or $productionPaths.ExportPath -ne (Join-Path $productionRoot 'Exports/Production')) {
+            throw 'PRODUCTION path resolution changed.'
+        }
+        if ($testPaths.DatabasePath -ne (Join-Path $productionRoot 'Database/candidatures_test.db') -or $testPaths.ArchivePath -ne (Join-Path $productionRoot 'Annonces_test') -or $testPaths.ExportPath -ne (Join-Path $productionRoot 'Exports/Test')) {
+            throw 'TEST path resolution changed.'
+        }
+    }
+
+    $missingProductionRejected=$false
+    try { $null=& $module.ExportedCommands['Get-JatEnvironmentPaths'] -AppRoot (Join-Path $root 'NoProduction') -Environment 'PRODUCTION' } catch { $missingProductionRejected=$true }
+    Assert-JatConfigurationTest -Name 'Production environment selection is blocked when the production database is missing' -Test {
+        if (-not $missingProductionRejected) { throw 'Missing production database was accepted.' }
+    }
+
     $missingRejected=$false
     try { $null=& $read -ConfigPath (Join-Path $root 'missing.json') } catch { $missingRejected=$_.Exception.Message -match 'Configuration file not found' }
     Assert-JatConfigurationTest -Name 'Missing configuration files are rejected explicitly' -Test {

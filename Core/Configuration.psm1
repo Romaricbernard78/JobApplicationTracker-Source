@@ -1,5 +1,3 @@
-Set-StrictMode -Version Latest
-
 function Save-JatAppConfig {
     [CmdletBinding()]
     param(
@@ -24,9 +22,21 @@ function Save-JatAppConfig {
         UpdatedAt = (Get-Date).ToString('o')
     }
     $json = $config | ConvertTo-Json -Depth 5
-    $temporaryPath = "$ConfigPath.tmp"
-    Set-Content -LiteralPath $temporaryPath -Value $json -Encoding UTF8
-    Move-Item -LiteralPath $temporaryPath -Destination $ConfigPath -Force
+    $temporaryPath = Join-Path $configDirectory (([IO.Path]::GetFileName($ConfigPath)) + '.' + [Guid]::NewGuid().ToString('N') + '.tmp')
+    $encoding = [Text.UTF8Encoding]::new($false)
+
+    try {
+        [IO.File]::WriteAllText($temporaryPath, $json, $encoding)
+        if ([IO.File]::Exists($ConfigPath)) {
+            [IO.File]::Replace($temporaryPath, $ConfigPath, $null, $true)
+        } else {
+            [IO.File]::Move($temporaryPath, $ConfigPath)
+        }
+    } finally {
+        if ([IO.File]::Exists($temporaryPath)) {
+            [IO.File]::Delete($temporaryPath)
+        }
+    }
 
     return [PSCustomObject]@{
         ConfigPath = $ConfigPath
@@ -77,4 +87,33 @@ function Read-JatAppConfig {
     }
 }
 
-Export-ModuleMember -Function @('Save-JatAppConfig','Read-JatAppConfig')
+function Get-JatEnvironmentPaths {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$AppRoot,
+        [Parameter(Mandatory)][ValidateSet('PRODUCTION','TEST')][string]$Environment
+    )
+
+    $root = [IO.Path]::GetFullPath($AppRoot)
+    if ($Environment -eq 'PRODUCTION') {
+        $databasePath = Join-Path $root 'Database/candidatures.db'
+        if (-not (Test-Path -LiteralPath $databasePath -PathType Leaf)) {
+            throw "Production database not found. Startup or environment switch blocked: $databasePath"
+        }
+        $archivePath = Join-Path $root 'Annonces'
+        $exportPath = Join-Path $root 'Exports/Production'
+    } else {
+        $databasePath = Join-Path $root 'Database/candidatures_test.db'
+        $archivePath = Join-Path $root 'Annonces_test'
+        $exportPath = Join-Path $root 'Exports/Test'
+    }
+
+    return [PSCustomObject]@{
+        Environment = $Environment
+        DatabasePath = $databasePath
+        ArchivePath = $archivePath
+        ExportPath = $exportPath
+    }
+}
+
+Export-ModuleMember -Function @('Save-JatAppConfig','Read-JatAppConfig','Get-JatEnvironmentPaths')
