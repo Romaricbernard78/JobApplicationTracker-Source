@@ -165,7 +165,8 @@ if (
 $script:DateFormattingModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/DateFormatting.psm1') -Force -PassThru -ErrorAction Stop
 $script:ConvertToStorageDateCommand = $script:DateFormattingModule.ExportedCommands['ConvertTo-JatStorageDate']
 $script:ConvertToFrenchDisplayDateCommand = $script:DateFormattingModule.ExportedCommands['ConvertTo-JatFrenchDisplayDate']
-if ($null -eq $script:ConvertToStorageDateCommand -or $null -eq $script:ConvertToFrenchDisplayDateCommand) {
+$script:ConvertFromFranceTravailRelativeDateCommand = $script:DateFormattingModule.ExportedCommands['ConvertFrom-JatFranceTravailRelativeDate']
+if ($null -eq $script:ConvertToStorageDateCommand -or $null -eq $script:ConvertToFrenchDisplayDateCommand -or $null -eq $script:ConvertFromFranceTravailRelativeDateCommand) {
     throw 'DateFormatting module entry points are not available.'
 }
 $script:AnalysisJobModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/AnalysisJob.psm1') -Force -PassThru -ErrorAction Stop
@@ -689,34 +690,8 @@ function Get-FranceTravailRelativePublicationDate {
 
     $description = Get-MetaByName -Html $Html -Name 'description'
     if (-not $description) { return '' }
-
-    # Only use the page-level description metadata, not visible similar-job cards.
-    $match = [regex]::Match($description, '(?i)offre\s+publiée\s+(?<relative>aujourd.hui|hier|il\s+y\s+a\s+\d+\s+(?:minute|heure|jour|semaine|mois|an)s?)')
-    if (-not $match.Success) { return '' }
-
-    $relative = $match.Groups['relative'].Value
     $captureText = Get-MetaByName -Html $Html -Name 'jat-captured-at'
-    $captureDate = [datetime]::Now
-    if ($captureText) {
-        try { $captureDate = ([datetimeoffset]::Parse($captureText)).LocalDateTime }
-        catch { $captureDate = [datetime]::Now }
-    }
-
-    if ($relative -match '(?i)^aujourd.hui$') { return $captureDate.ToString('yyyy-MM-dd') }
-    if ($relative -match '(?i)^hier$') { return $captureDate.Date.AddDays(-1).ToString('yyyy-MM-dd') }
-    if ($relative -match '(?i)il\s+y\s+a\s+(?<count>\d+)\s+(?<unit>minute|heure|jour|semaine|mois|an)') {
-        $count = [int]$matches.count
-        switch -Regex ($matches.unit.ToLowerInvariant()) {
-            '^minute$'  { $date = $captureDate.AddMinutes(-$count); break }
-            '^heure$'   { $date = $captureDate.AddHours(-$count); break }
-            '^jour$'    { $date = $captureDate.AddDays(-$count); break }
-            '^semaine$' { $date = $captureDate.AddDays(-7 * $count); break }
-            '^mois$'    { $date = $captureDate.AddMonths(-$count); break }
-            '^an$'      { $date = $captureDate.AddYears(-$count); break }
-        }
-        return $date.ToString('yyyy-MM-dd')
-    }
-    return ''
+    return & $script:ConvertFromFranceTravailRelativeDateCommand -Description $description -CapturedAt $captureText
 }
 
 function Get-MetaContent {

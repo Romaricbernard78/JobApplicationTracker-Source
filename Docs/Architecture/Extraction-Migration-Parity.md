@@ -144,3 +144,8 @@ The generic diagnostic string lists the remaining blockers. Do not interpret the
 4. Complete archived-capture field-by-field comparisons for representative real sources, including malformed HTML and source-specific changes.
 5. Verify the optional public API against a current archived capture without making CI depend on the live service.
 6. Keep fallback active until all required fields and safety behaviors are covered by tests.
+
+
+## France Travail relative publication date
+
+The page-level description parsing and relative-date calculation for France Travail have been moved into `Core/DateFormatting.psm1` as `ConvertFrom-JatFranceTravailRelativeDate`. The host remains responsible for extracting the `description` and `jat-captured-at` metadata from saved HTML, then delegates the calculation. The helper is deterministic when a capture timestamp is supplied and is covered for today, yesterday, minutes, hours, days, weeks, months, years, and unrelated descriptions. It deliberately does not inspect similar-job cards or use the current time when a valid capture timestamp is available.
