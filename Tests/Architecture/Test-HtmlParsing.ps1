@@ -7,7 +7,7 @@ $projectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $modulePath = Join-Path $projectRoot 'Core/HtmlParsing.psm1'
 $module = Import-Module -Name $modulePath -Force -PassThru -ErrorAction Stop
 $commands = $module.ExportedCommands
-if ($commands.Count -ne 4) { throw "Expected four HtmlParsing commands; found $($commands.Count)." }
+if ($commands.Count -ne 6) { throw "Expected six HtmlParsing commands; found $($commands.Count)." }
 
 $passed = 0
 $failed = 0
