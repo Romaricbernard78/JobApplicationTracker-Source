@@ -70,29 +70,21 @@ function ConvertFrom-JatFranceTravailRelativeDate {
     }
 
     $relative = $match.Groups['relative'].Value
-    if ($relative -match '(?i)^aujourd.hui -Function @('ConvertTo-JatStorageDate','ConvertTo-JatFrenchDisplayDate','ConvertFrom-JatFranceTravailRelativeDate')
-) {
+    if ($relative -match '(?i)^aujourd.hui$') {
         return $captureDate.ToString('yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture)
     }
-    if ($relative -match '(?i)^hier -Function @('ConvertTo-JatStorageDate','ConvertTo-JatFrenchDisplayDate')
-) {
+    if ($relative -match '(?i)^hier$') {
         return $captureDate.Date.AddDays(-1).ToString('yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture)
     }
     if ($relative -match '(?i)il\s+y\s+a\s+(?<count>\d+)\s+(?<unit>minute|heure|jour|semaine|mois|an)') {
         $count = [int]$matches.count
         switch -Regex ($matches.unit.ToLowerInvariant()) {
-            '^minute -Function @('ConvertTo-JatStorageDate','ConvertTo-JatFrenchDisplayDate')
-  { $date = $captureDate.AddMinutes(-$count); break }
-            '^heure -Function @('ConvertTo-JatStorageDate','ConvertTo-JatFrenchDisplayDate')
-   { $date = $captureDate.AddHours(-$count); break }
-            '^jour -Function @('ConvertTo-JatStorageDate','ConvertTo-JatFrenchDisplayDate')
-    { $date = $captureDate.AddDays(-$count); break }
-            '^semaine -Function @('ConvertTo-JatStorageDate','ConvertTo-JatFrenchDisplayDate')
- { $date = $captureDate.AddDays(-7 * $count); break }
-            '^mois -Function @('ConvertTo-JatStorageDate','ConvertTo-JatFrenchDisplayDate')
-    { $date = $captureDate.AddMonths(-$count); break }
-            '^an -Function @('ConvertTo-JatStorageDate','ConvertTo-JatFrenchDisplayDate')
-      { $date = $captureDate.AddYears(-$count); break }
+            '^minute$'  { $date = $captureDate.AddMinutes(-$count); break }
+            '^heure$'   { $date = $captureDate.AddHours(-$count); break }
+            '^jour$'    { $date = $captureDate.AddDays(-$count); break }
+            '^semaine$' { $date = $captureDate.AddDays(-7 * $count); break }
+            '^mois$'    { $date = $captureDate.AddMonths(-$count); break }
+            '^an$'      { $date = $captureDate.AddYears(-$count); break }
             default { return '' }
         }
         return $date.ToString('yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture)
@@ -100,4 +92,4 @@ function ConvertFrom-JatFranceTravailRelativeDate {
     return ''
 }
 
-Export-ModuleMember -Function @('ConvertTo-JatStorageDate','ConvertTo-JatFrenchDisplayDate')
+Export-ModuleMember -Function @('ConvertTo-JatStorageDate','ConvertTo-JatFrenchDisplayDate','ConvertFrom-JatFranceTravailRelativeDate')
