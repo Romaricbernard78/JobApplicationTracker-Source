@@ -65,7 +65,8 @@ function Get-JatCanonicalUrlFromHtml {
 function Repair-JatMojibake {
     [CmdletBinding()]
     param([AllowNull()][AllowEmptyString()][string]$Text)
-    if ([string]::IsNullOrEmpty($Text)) { return $Text }
+    if ($null -eq $Text) { return $null }
+    if ($Text.Length -eq 0) { return [string]::Empty }
 
     # Keep the source file ASCII-safe and preserve the legacy replacement order.
     $Text = $Text.Replace(([string][char]0x00C3 + [char]0x00A9), [string][char]0x00E9)
