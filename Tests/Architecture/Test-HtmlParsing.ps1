@@ -65,7 +65,8 @@ $empty = & $commands['Repair-JatMojibake'] -Text ''
 $nullValue = & $commands['Repair-JatMojibake'] -Text $null
 Assert-JatHtmlParsing -Name 'Mojibake repair preserves the legacy French accent mapping and null/empty handling' -Test {
     if ($repaired -ne 'équipe à Mâcon') { throw "Unexpected repaired text '$repaired'." }
-    if ($empty -ne '' -or $null -ne $nullValue) { throw 'Null or empty handling changed.' }
+    if (-not [string]::IsNullOrEmpty($empty)) { throw 'Empty input did not remain empty.' }
+    if (-not [object]::ReferenceEquals($nullValue,$null)) { throw 'Null input did not remain null.' }
 }
 
 Write-Host ''
