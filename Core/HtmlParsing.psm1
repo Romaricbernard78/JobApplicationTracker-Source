@@ -64,7 +64,7 @@ function Get-JatCanonicalUrlFromHtml {
 
 function Repair-JatMojibake {
     [CmdletBinding()]
-    param([AllowNull()][string]$Text)
+    param([AllowNull()][AllowEmptyString()][string]$Text)
     if ([string]::IsNullOrEmpty($Text)) { return $Text }
 
     # Keep the source file ASCII-safe and preserve the legacy replacement order.
