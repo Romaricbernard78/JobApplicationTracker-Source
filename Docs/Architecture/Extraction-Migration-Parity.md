@@ -149,3 +149,8 @@ The generic diagnostic string lists the remaining blockers. Do not interpret the
 ## France Travail relative publication date
 
 The page-level description parsing and relative-date calculation for France Travail have been moved into `Core/DateFormatting.psm1` as `ConvertFrom-JatFranceTravailRelativeDate`. The host remains responsible for extracting the `description` and `jat-captured-at` metadata from saved HTML, then delegates the calculation. The helper is deterministic when a capture timestamp is supplied and is covered for today, yesterday, minutes, hours, days, weeks, months, years, and unrelated descriptions. It deliberately does not inspect similar-job cards or use the current time when a valid capture timestamp is available.
+
+
+## Shared data-attribute HTML parsing
+
+The host-level `Get-DataCyText` and `Get-DataTagText` helpers have been moved into `Core/HtmlParsing.psm1` as `Get-JatDataCyText` and `Get-JatDataTagText`. The host keeps compatibility wrappers for the France Travail and Agrial extraction paths. Tests cover quoted/unquoted `data-cy`, quoted `data-tag`, escaped attribute names, nested visible text, HTML entity decoding, whitespace normalization and missing attributes. These helpers do not change the source-specific field interpretation performed by the host extraction rules.

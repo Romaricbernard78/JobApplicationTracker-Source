@@ -69,6 +69,24 @@ Assert-JatHtmlParsing -Name 'Mojibake repair preserves the legacy French accent 
     if (-not [object]::ReferenceEquals($nullValue,$null)) { throw 'Null input did not remain null.' }
 }
 
+
+$dataCyQuoted = & $commands['Get-JatDataCyText'] -Html '<div data-cy="job.title"> Technicien <span>N2</span> &amp; réseau </div>' -Name 'job.title'
+$dataCyUnquoted = & $commands['Get-JatDataCyText'] -Html '<span data-cy=numeroOffre> 12345 </span>' -Name 'numeroOffre'
+$dataCyMissing = & $commands['Get-JatDataCyText'] -Html '<div data-cy="other">value</div>' -Name 'numeroOffre'
+Assert-JatHtmlParsing -Name 'Data-cy extraction supports quoted and unquoted attributes, nested markup and escaped names' -Test {
+    if ($dataCyQuoted -ne 'Technicien N2 & réseau' -or $dataCyUnquoted -ne '12345' -or $dataCyMissing -ne '') {
+        throw 'Data-cy extraction changed or failed to normalize the value.'
+    }
+}
+
+$dataTag = & $commands['Get-JatDataTagText'] -Html "<div data-tag='ReqTitle'> Technicien <span>N2</span> &amp; réseau </div>" -Name 'ReqTitle'
+$dataTagMissing = & $commands['Get-JatDataTagText'] -Html '<div data-tag="Other">value</div>' -Name 'ReqTitle'
+Assert-JatHtmlParsing -Name 'Data-tag extraction decodes entities and normalizes nested visible text' -Test {
+    if ($dataTag -ne 'Technicien N2 & réseau' -or $dataTagMissing -ne '') {
+        throw 'Data-tag extraction changed or failed to normalize the value.'
+    }
+}
+
 Write-Host ''
 Write-Host "HTML parsing tests: $passed passed, $failed failed."
 if ($failed -gt 0) { exit 1 }

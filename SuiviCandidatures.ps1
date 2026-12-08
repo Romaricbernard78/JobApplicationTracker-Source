@@ -94,7 +94,7 @@ if ($null -eq $script:InvokeRecordMergeCommand) {
 $script:SiteRulesRepositoryModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/SiteRulesRepository.psm1') -Force -PassThru -ErrorAction Stop
 $script:HtmlParsingModule = Import-Module -Name (Join-Path $script:AppRoot 'Core/HtmlParsing.psm1') -Force -PassThru -ErrorAction Stop
 $script:HtmlParsingCommands = $script:HtmlParsingModule.ExportedCommands
-if ($script:HtmlParsingCommands.Count -ne 4) { throw 'HtmlParsing entry points are incomplete.' }
+if ($script:HtmlParsingCommands.Count -ne 6) { throw 'HtmlParsing entry points are incomplete.' }
 
 $script:GetSiteExtractionRulesCommand = $script:SiteRulesRepositoryModule.ExportedCommands['Get-JatSiteExtractionRulesForUrl']
 $script:GetFieldFromSiteRulesCommand = $script:SiteRulesRepositoryModule.ExportedCommands['Get-JatFieldFromSiteRules']
@@ -661,28 +661,12 @@ function Get-MetaByName {
 }
 function Get-DataCyText {
     param([string]$Html, [Parameter(Mandatory)][string]$Name)
-
-    $escapedName = [regex]::Escape($Name)
-    $pattern = '(?is)<(?<tag>[a-z][a-z0-9:-]*)\b(?=[^>]*\bdata-cy\s*=\s*["'']?' + $escapedName + '(?:["'']|(?=\s|>)))[^>]*>(?<value>.*?)</\k<tag>\s*>'
-    $match = [regex]::Match($Html, $pattern)
-    if (-not $match.Success) { return '' }
-
-    $value = [regex]::Replace($match.Groups['value'].Value, '<[^>]+>', ' ')
-    $value = [System.Net.WebUtility]::HtmlDecode($value)
-    return [regex]::Replace($value, '\s+', ' ').Trim()
+    return & $script:HtmlParsingCommands['Get-JatDataCyText'] -Html $Html -Name $Name
 }
 
 function Get-DataTagText {
     param([string]$Html, [Parameter(Mandatory)][string]$Name)
-
-    $escapedName = [regex]::Escape($Name)
-    $pattern = '(?is)<(?<tag>[a-z][a-z0-9:-]*)\b(?=[^>]*\bdata-tag\s*=\s*["'']' + $escapedName + '["''])[^>]*>(?<value>.*?)</\k<tag>\s*>'
-    $match = [regex]::Match($Html, $pattern)
-    if (-not $match.Success) { return '' }
-
-    $value = [regex]::Replace($match.Groups['value'].Value, '<[^>]+>', ' ')
-    $value = [System.Net.WebUtility]::HtmlDecode($value)
-    return [regex]::Replace($value, '\s+', ' ').Trim()
+    return & $script:HtmlParsingCommands['Get-JatDataTagText'] -Html $Html -Name $Name
 }
 
 function Get-FranceTravailRelativePublicationDate {

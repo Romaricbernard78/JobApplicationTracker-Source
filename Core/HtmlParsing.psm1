@@ -97,9 +97,47 @@ function Repair-JatMojibake {
     return $Text
 }
 
+function Get-JatDataCyText {
+    [CmdletBinding()]
+    param(
+        [AllowEmptyString()][string]$Html,
+        [Parameter(Mandatory)][string]$Name
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Html) -or [string]::IsNullOrWhiteSpace($Name)) { return '' }
+    $escapedName = [regex]::Escape($Name)
+    $pattern = '(?is)<(?<tag>[a-z][a-z0-9:-]*)\b(?=[^>]*\bdata-cy\s*=\s*["'']?' + $escapedName + '(?:["'']|(?=\s|>)))[^>]*>(?<value>.*?)</\k<tag>\s*>'
+    $match = [regex]::Match($Html, $pattern)
+    if (-not $match.Success) { return '' }
+
+    $value = [regex]::Replace($match.Groups['value'].Value, '<[^>]+>', ' ')
+    $value = [System.Net.WebUtility]::HtmlDecode($value)
+    return [regex]::Replace($value, '\s+', ' ').Trim()
+}
+
+function Get-JatDataTagText {
+    [CmdletBinding()]
+    param(
+        [AllowEmptyString()][string]$Html,
+        [Parameter(Mandatory)][string]$Name
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Html) -or [string]::IsNullOrWhiteSpace($Name)) { return '' }
+    $escapedName = [regex]::Escape($Name)
+    $pattern = '(?is)<(?<tag>[a-z][a-z0-9:-]*)\b(?=[^>]*\bdata-tag\s*=\s*["'']' + $escapedName + '["''])[^>]*>(?<value>.*?)</\k<tag>\s*>'
+    $match = [regex]::Match($Html, $pattern)
+    if (-not $match.Success) { return '' }
+
+    $value = [regex]::Replace($match.Groups['value'].Value, '<[^>]+>', ' ')
+    $value = [System.Net.WebUtility]::HtmlDecode($value)
+    return [regex]::Replace($value, '\s+', ' ').Trim()
+}
+
 Export-ModuleMember -Function @(
     'Get-JatMetaByName',
     'Get-JatMetaContent',
     'Get-JatCanonicalUrlFromHtml',
-    'Repair-JatMojibake'
+    'Repair-JatMojibake',
+    'Get-JatDataCyText',
+    'Get-JatDataTagText'
 )
