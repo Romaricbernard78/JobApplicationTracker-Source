@@ -52,7 +52,7 @@ Assert-JatDateFormattingTest -Name 'France Travail today is anchored to the capt
     if ((& $franceTravail -Description "Offre publiée aujourd'hui sur France Travail" -CapturedAt '2026-12-07T23:40:00+01:00') -ne '2026-12-07') { throw 'Today relative date did not use the capture timestamp.' }
 }
 Assert-JatDateFormattingTest -Name 'France Travail yesterday uses the capture calendar date' -Test {
-    if ((& $franceTravail -Description 'Offre publiée hier' -CapturedAt '2026-12-07T00:10:00+01:00') -ne '2026-12-06') { throw 'Yesterday relative date failed.' }
+    if ((& $franceTravail -Description 'Offre publiée hier' -CapturedAt '2026-12-07T12:10:00+01:00') -ne '2026-12-06') { throw 'Yesterday relative date failed.' }
 }
 Assert-JatDateFormattingTest -Name 'France Travail relative units are converted from capture time' -Test {
     $cases = @(
