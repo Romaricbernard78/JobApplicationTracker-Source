@@ -1,4 +1,4 @@
-JobApplicationTracker Chrome Extension v0.2.2
+JobApplicationTracker Chrome Extension v0.2.3
 
 WHAT'S NEW
 - Captures the active tab HTML, including accessible open Shadow DOM serialized as Declarative Shadow DOM templates.

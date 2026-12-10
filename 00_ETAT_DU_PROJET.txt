@@ -1,0 +1,51 @@
+SUIVI DU PROJET — JobApplicationTracker
+Dernière mise à jour : 10/12/2026
+
+1. ÉTAT GÉNÉRAL
+- Application locale Windows : PowerShell 7 / WPF / SQLite.
+- Dépôt source : https://github.com/Romaricbernard78/JobApplicationTracker-Source
+- Branche de travail actuelle : fix/chrome-capture-metadata-cleanup
+- La branche main n'a pas été modifiée par les changements de cette session.
+- Le script local Windows n'est pas automatiquement synchronisé avec cette branche : il faudra récupérer les changements après validation.
+
+2. ARCHITECTURE ET AVANCEMENT ANTÉRIEUR
+- Pipeline d'analyse modulaire avec Engine, extraction LinkedIn/HTML et associations externes.
+- Association LinkedIn ↔ annonce externe : confirmation manuelle conservée, pas d'association automatique risquée.
+- Tests précédemment validés : Association.ExternalSource 17/17 ; persistance ExternalSource 20/20 ; Association.intervieweb isolée 12/12.
+- Base de production auditée en lecture seule : intégrité SQLite OK, aucune violation de clé étrangère, registre Sources/SourceDomains cohérent.
+
+3. TRAVAUX TERMINÉS LE 10/12/2026
+- Nettoyage des captures temporaires : suppression des fichiers .htm ET .html dans le dossier dédié, récursivement.
+- Les autres extensions et les archives stockées dans Annonces/Annonces_test ne sont pas ciblées par ce nettoyage.
+- Renommage des fonctions héritées :
+  - Get-SingleFileMetadata → Get-JatCaptureMetadata
+  - Get-SingleFilePages → Get-JatCapturedPages
+- Compatibilité historique maintenue : l'ancien format SingleFile « url: https://... » reste lisible.
+- Extension Chrome : l'URL source est filtrée avant écriture de jat-source-url.
+- Filtrage appliqué aux paramètres sensibles connus dans la query string et dans les fragments URL : utilisateur, email, token, session, clés API, secrets et paramètres d'authentification.
+- Encodage HTML des valeurs insérées dans les attributs meta.
+- Métadonnée jat-captured-at conservée et toujours consommée pour les dates relatives.
+- Version de l'extension portée à 0.2.3.
+- Tests ajoutés pour la lecture des métadonnées Chrome, l'ordre des attributs HTML, le format SingleFile historique, le rejet des URL non HTTP, la liste des captures et le nettoyage sans toucher aux archives.
+
+4. VALIDATION
+- GitHub Actions : workflow « PowerShell architecture tests » vert sur le commit 412c9dc3cfcd6caf7a6174850483793ccc71e7b3.
+- Test Chrome Native Messaging : 8/8.
+- Test métadonnées et nettoyage : 7/7.
+- Test de parsing du script principal : réussi.
+- Les changements de version et la fiche de suivi seront validés par la prochaine exécution CI.
+
+5. DÉCISIONS
+- Conserver le format historique SingleFile en lecture seule pour les anciennes archives.
+- Ne pas modifier la branche main avant revue.
+- Ne pas supprimer ni modifier les archives d'annonces.
+- Le filtrage d'URL est volontairement ciblé sur les noms de paramètres sensibles connus ; il ne prétend pas détecter toute donnée personnelle éventuellement placée dans un chemin d'URL arbitraire.
+
+6. PROCHAINES ÉTAPES
+1. Vérifier la dernière exécution CI après le bump de version et l'ajout de cette fiche.
+2. Ouvrir une Pull Request vers main et relire le diff.
+3. Après fusion, synchroniser les fichiers concernés sur le poste Windows.
+4. En environnement TEST, capturer une annonce avec l'extension 0.2.3 et vérifier jat-source-url, jat-captured-at, la source détectée et l'import.
+5. Fermer l'application et vérifier que les captures temporaires .html/.htm sont supprimées, tandis que les archives restent intactes.
+6. Vérifier l'import d'une ancienne capture SingleFile.
+
