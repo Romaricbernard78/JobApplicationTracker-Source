@@ -133,7 +133,7 @@ Assert-JatCapture 'Old SingleFile helper names are fully retired while legacy fo
     if ($applicationSource -notmatch 'Legacy SingleFile fallback') {
         throw 'Legacy SingleFile URL fallback was removed.'
     }
-    if ([regex]::Matches($applicationSource, "Get-MetaByName -Html `$Html -Name 'jat-captured-at'").Count -lt 2) {
+    if ([regex]::Matches($applicationSource, "Get-MetaByName -Html \`$Html -Name 'jat-captured-at'").Count -lt 2) {
         throw 'Capture timestamp is no longer consumed by both relative-date extraction paths.'
     }
 }

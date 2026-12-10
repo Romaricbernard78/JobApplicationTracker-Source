@@ -75,7 +75,7 @@ Assert-JatChromeIntegration 'Extension sanitizes the original source URL before 
         $popup -notmatch 'escapeHtmlAttribute\(data\.url\)') {
         throw 'Capture metadata URL is not safely HTML-attribute encoded.'
     }
-    if ($application -notmatch "Get-MetaByName -Html `$Html -Name 'jat-captured-at'") {
+    if ($application -notmatch "Get-MetaByName -Html \`$Html -Name 'jat-captured-at'") {
         throw 'The application no longer reads the capture timestamp metadata.'
     }
 }
