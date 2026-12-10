@@ -211,7 +211,7 @@ function Load-AppConfig {
     $script:DatabaseEnvironment = $environment
 }
 
-function Get-SingleFileMetadata {
+function Get-JatCaptureMetadata {
     param([Parameter(Mandatory)][string]$Html)
 
     $result = [pscustomobject]@{ Url = '' }
@@ -233,7 +233,7 @@ function Get-SingleFileMetadata {
         } catch { }
     }
 
-    # SingleFile fallback: only the original URL is used to identify the
+    # Legacy SingleFile fallback: only the original URL is used to identify the
     # publisher/source. Its saved date is intentionally not tracked.
     $urlMatch = [regex]::Match($Html, '(?im)^\s*url:\s*(?<value>https?://[^\s<]+)')
     if ($urlMatch.Success) {
@@ -242,8 +242,8 @@ function Get-SingleFileMetadata {
     return $result
 }
 
-function Get-SingleFilePages {
-    # Scan the dedicated SingleFile download folder; do not modify files here.
+function Get-JatCapturedPages {
+    # Scan the dedicated JobApplicationTracker capture folder; do not modify files here.
     if (-not $script:SavedPagesPath -or -not (Test-Path -LiteralPath $script:SavedPagesPath -PathType Container)) {
         return @()
     }
@@ -253,13 +253,13 @@ function Get-SingleFilePages {
 }
 
 function Clear-TemporaryCaptureFiles {
-    # Remove only temporary .htm captures from the dedicated Downloads folder.
+    # Remove only temporary .htm/.html captures from the dedicated Downloads folder.
     # Archived postings are stored elsewhere and are never touched.
     if ([string]::IsNullOrWhiteSpace([string]$script:SavedPagesPath)) { return }
     if (-not (Test-Path -LiteralPath $script:SavedPagesPath -PathType Container)) { return }
 
     try {
-        $temporaryFiles = @(Get-ChildItem -LiteralPath $script:SavedPagesPath -File -Filter '*.htm' -Recurse -ErrorAction Stop)
+        $temporaryFiles = @(Get-ChildItem -LiteralPath $script:SavedPagesPath -File -Recurse -ErrorAction Stop | Where-Object { $_.Extension -in @('.htm', '.html') })
         foreach ($file in $temporaryFiles) {
             Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
         }
@@ -789,7 +789,7 @@ function Find-ExternalLinkedInTargetApplication {
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
         try {
             $html = [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8)
-            $meta = Get-SingleFileMetadata -Html $html
+            $meta = Get-JatCaptureMetadata -Html $html
             $pageUrl = [string]$meta.Url
             if (-not $pageUrl) { $pageUrl = Get-MetaContent -Html $html -Pattern '<meta\b(?=[^>]*\bname=["'']jat-source-url["''])[^>]*\bcontent=["''](.*?)["''][^>]*>' }
             if (-not $pageUrl) { $pageUrl = Get-CanonicalUrlFromHtml $html }
@@ -1430,7 +1430,7 @@ function Find-HelloworkApplicationByPartnerUrl {
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
         try {
             $html = [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8)
-            $meta = Get-SingleFileMetadata -Html $html
+            $meta = Get-JatCaptureMetadata -Html $html
             $pageUrl = [string]$meta.Url
             if (-not $pageUrl) { $pageUrl = Get-CanonicalUrlFromHtml $html }
             if ((Get-NormalizedAnnouncementUrlKey $pageUrl) -eq $targetKey) { return $row }
@@ -2006,7 +2006,7 @@ function Get-CommonAdFieldsFromHtml {
     if (-not $title) { $title = Get-MetaContent $htmlText '<meta\b[^>]*name=["'']twitter:title["''][^>]*content=["''](.*?)["'']' }
     $title = [System.Net.WebUtility]::HtmlDecode((Repair-Mojibake $title)).Trim()
 
-    # PublishedDate: use only an explicit publication metadata field; never the SingleFile capture date.
+    # PublishedDate: use only an explicit publication metadata field; never the capture timestamp.
     $published = Get-MetaContent $htmlText '<meta\b[^>]*property=["'']article:published_time["''][^>]*content=["''](.*?)["'']'
     if (-not $published) { $published = Get-MetaContent $htmlText '<meta\b[^>]*name=["'']datePublished["''][^>]*content=["''](.*?)["'']' }
     if ($published) {
@@ -3287,7 +3287,7 @@ function Show-ImportDialog {
     $browseButton = $dialog.FindName('BrowseButton')
     $savedFolderText = $dialog.FindName('SavedFolderText')
     $previewBox = $dialog.FindName('PreviewBox')
-    $scannedPages = @(Get-SingleFilePages)
+    $scannedPages = @(Get-JatCapturedPages)
     $savedFolderText.Text = "Capture folder: $script:SavedPagesPath ($($scannedPages.Count) HTML page(s) found)"
     if ($SavedPageMode) { $tabs.SelectedIndex = 2 }
     $saveButton = $dialog.FindName('SaveButton')
@@ -3328,7 +3328,7 @@ function Show-ImportDialog {
         try {
             $previewHtml = [System.IO.File]::ReadAllText($FilePath, [System.Text.Encoding]::UTF8)
             $previewHtml = Repair-Mojibake $previewHtml
-            $previewMeta = Get-SingleFileMetadata -Html $previewHtml
+            $previewMeta = Get-JatCaptureMetadata -Html $previewHtml
             $previewUrl = [string]$previewMeta.Url
             if (-not $previewUrl) { $previewUrl = Get-CanonicalUrlFromHtml $previewHtml }
             $previewSource = if ($previewMeta.Url) { Get-SourceFromUrl $previewMeta.Url } elseif ($previewUrl) { Get-SourceFromUrl $previewUrl } else { '' }
@@ -3391,7 +3391,7 @@ function Show-ImportDialog {
                 $previewHtml = [System.IO.File]::ReadAllText($picker.FileName, [System.Text.Encoding]::UTF8)
                 $previewHtml = Repair-Mojibake $previewHtml
                 if ([IO.Path]::GetExtension($picker.FileName).ToLowerInvariant() -in @('.html','.htm')) {
-                    $previewMeta = Get-SingleFileMetadata -Html $previewHtml
+                    $previewMeta = Get-JatCaptureMetadata -Html $previewHtml
                     $previewUrl = [string]$previewMeta.Url
                     if (-not $previewUrl) { $previewUrl = Get-CanonicalUrlFromHtml $previewHtml }
                     $previewSource = if ($previewMeta.Url) { Get-SourceFromUrl $previewMeta.Url } elseif ($previewUrl) { Get-SourceFromUrl $previewUrl } else { '' }
@@ -3482,10 +3482,10 @@ function Show-ImportDialog {
                     $htmlFilePath = $fileBox.Text
                     $jatHtml = $raw
                     $job = Get-JobPostingFromHtml $raw
-                    $singleFileMetadata = Get-SingleFileMetadata -Html $raw
-                    # The SingleFile metadata URL is authoritative for the publisher/source.
+                    $captureMetadata = Get-JatCaptureMetadata -Html $raw
+                    # The original capture metadata URL is authoritative for the publisher/source.
                     # It is used only during import and is never stored in Applications.Url.
-                    $url = $singleFileMetadata.Url
+                    $url = $captureMetadata.Url
                     if (-not $url) { $url = Get-CanonicalUrlFromHtml $raw }
                     if (-not $url -and -not [string]::IsNullOrWhiteSpace($fileUrlBox.Text)) {
                         $manualUri = $null
@@ -3496,8 +3496,8 @@ function Show-ImportDialog {
                         $url = $manualUri.AbsoluteUri
                     }
                     # Re-run the same JSON-LD-first extractor used by the preview.
-                    # SingleFile's original URL determines Source; canonical URL is fallback only.
-                    if ($singleFileMetadata.Url) { $source = Get-SourceFromUrl $singleFileMetadata.Url }
+                    # The original capture URL determines Source; canonical URL is fallback only.
+                    if ($captureMetadata.Url) { $source = Get-SourceFromUrl $captureMetadata.Url }
                     elseif ($url) { $source = Get-SourceFromUrl $url }
                     $job = Get-JobPostingFromHtml -Html $raw -Url $url -Source $source
                     $description = $raw
@@ -3917,7 +3917,7 @@ function Show-ImportDialog {
 
                                             $analysisExternalPath = $candidatePath
 
-                                            $externalMetadata = Get-SingleFileMetadata `
+                                            $externalMetadata = Get-JatCaptureMetadata `
                                                 -Html $analysisExternalHtml
 
                                             $analysisExternalUrl = [string]$externalMetadata.Url

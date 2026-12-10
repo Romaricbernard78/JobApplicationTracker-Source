@@ -53,6 +53,10 @@ jobs:
         shell: pwsh
         run: ./Tests/Architecture/Test-ChromeExtensionIntegration.ps1
 
+      - name: Test capture metadata compatibility and temporary-file cleanup
+        shell: pwsh
+        run: ./Tests/Architecture/Test-CaptureMetadata.ps1
+
       - name: Parse application bootstrap
         shell: pwsh
         run: ./Tests/Architecture/Test-AppBootstrap.ps1
