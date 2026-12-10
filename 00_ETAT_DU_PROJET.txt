@@ -29,11 +29,12 @@ Dernière mise à jour : 10/12/2026
 - Tests ajoutés pour la lecture des métadonnées Chrome, l'ordre des attributs HTML, le format SingleFile historique, le rejet des URL non HTTP, la liste des captures et le nettoyage sans toucher aux archives.
 
 4. VALIDATION
-- GitHub Actions : workflow « PowerShell architecture tests » vert sur le commit 412c9dc3cfcd6caf7a6174850483793ccc71e7b3.
+- GitHub Actions : workflow « PowerShell architecture tests » vert sur le commit ff8277539d44abb92cab29e928861478b06f8d3f (run 48573570383).
 - Test Chrome Native Messaging : 8/8.
 - Test métadonnées et nettoyage : 7/7.
-- Test de parsing du script principal : réussi.
-- Les changements de version et la fiche de suivi seront validés par la prochaine exécution CI.
+- Tous les autres tests d'architecture et le parsing du script principal : réussis.
+- Pull Request #6 ouverte vers main : https://github.com/Romaricbernard78/JobApplicationTracker-Source/pull/6.
+- Aucun changement n'a été fusionné dans main.
 
 5. DÉCISIONS
 - Conserver le format historique SingleFile en lecture seule pour les anciennes archives.
@@ -42,10 +43,9 @@ Dernière mise à jour : 10/12/2026
 - Le filtrage d'URL est volontairement ciblé sur les noms de paramètres sensibles connus ; il ne prétend pas détecter toute donnée personnelle éventuellement placée dans un chemin d'URL arbitraire.
 
 6. PROCHAINES ÉTAPES
-1. Vérifier la dernière exécution CI après le bump de version et l'ajout de cette fiche.
-2. Ouvrir une Pull Request vers main et relire le diff.
-3. Après fusion, synchroniser les fichiers concernés sur le poste Windows.
-4. En environnement TEST, capturer une annonce avec l'extension 0.2.3 et vérifier jat-source-url, jat-captured-at, la source détectée et l'import.
-5. Fermer l'application et vérifier que les captures temporaires .html/.htm sont supprimées, tandis que les archives restent intactes.
-6. Vérifier l'import d'une ancienne capture SingleFile.
+1. Relire le diff et valider la Pull Request #6 avant fusion.
+2. Après fusion, synchroniser les fichiers concernés sur le poste Windows.
+3. En environnement TEST, capturer une annonce avec l'extension 0.2.3 et vérifier jat-source-url, jat-captured-at, la source détectée et l'import.
+4. Fermer l'application et vérifier que les captures temporaires .html/.htm sont supprimées, tandis que les archives restent intactes.
+5. Vérifier l'import d'une ancienne capture SingleFile.
 
