@@ -66,9 +66,9 @@ Assert-JatChromeIntegration 'Extension sanitizes the original source URL before 
         throw 'The original browser URL is stored without passing through sanitizeUrl.'
     }
     if ($popup -notmatch 'function removeSensitiveParameters\(' -or
-        $popup -notmatch 'access_token' -or
-        $popup -notmatch 'client[_-]?secret' -or
-        $popup -notmatch 'session(?:_?id)?') {
+        -not $popup.Contains('access_token') -or
+        -not $popup.Contains('client[_-]?secret') -or
+        -not $popup.Contains('session(?:_?id)?')) {
         throw 'Sensitive authentication/session parameter filtering is incomplete.'
     }
     if ($popup -notmatch 'function escapeHtmlAttribute\(' -or
