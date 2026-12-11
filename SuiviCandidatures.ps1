@@ -252,21 +252,40 @@ function Get-JatCapturedPages {
         Sort-Object LastWriteTime -Descending)
 }
 
-function Clear-TemporaryCaptureFiles {
-    # Remove only temporary .htm/.html captures from the dedicated Downloads folder.
-    # Archived postings are stored elsewhere and are never touched.
-    if ([string]::IsNullOrWhiteSpace([string]$script:SavedPagesPath)) { return }
-    if (-not (Test-Path -LiteralPath $script:SavedPagesPath -PathType Container)) { return }
+function Remove-TemporaryCaptureFile {
+    param([Parameter(Mandatory)][string]$Path)
+
+    if ([string]::IsNullOrWhiteSpace([string]$script:SavedPagesPath)) { return $false }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+
+    $extension = [IO.Path]::GetExtension($Path).ToLowerInvariant()
+    if ($extension -notin @('.html', '.htm')) { return $false }
 
     try {
-        $temporaryFiles = @(Get-ChildItem -LiteralPath $script:SavedPagesPath -File -Recurse -ErrorAction Stop | Where-Object { $_.Extension -in @('.htm', '.html') })
-        foreach ($file in $temporaryFiles) {
-            Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
+        $captureRoot = [IO.Path]::GetFullPath($script:SavedPagesPath).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+        $candidatePath = [IO.Path]::GetFullPath($Path)
+
+        # Only remove a file inside the dedicated capture folder.
+        if (-not $candidatePath.StartsWith($captureRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            return $false
         }
+
+        # An archive directory may itself be nested under the capture folder.
+        # Never delete a file that is already part of the application's archive.
+        if (-not [string]::IsNullOrWhiteSpace([string]$script:SavedPostingsPath)) {
+            $archiveRoot = [IO.Path]::GetFullPath($script:SavedPostingsPath).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+            if ($candidatePath.StartsWith($archiveRoot, [StringComparison]::OrdinalIgnoreCase)) {
+                return $false
+            }
+        }
+
+        Remove-Item -LiteralPath $candidatePath -Force -ErrorAction Stop
+        return $true
     } catch {
         try {
-            [System.Diagnostics.Debug]::WriteLine("JobApplicationTracker cleanup warning: $($_.Exception.Message)")
+            [System.Diagnostics.Debug]::WriteLine("JobApplicationTracker capture cleanup warning: $($_.Exception.Message)")
         } catch { }
+        return $false
     }
 }
 
@@ -3647,14 +3666,10 @@ function Show-ImportDialog {
 			}
             $duplicate = if ($isFranceTravailPartner -or $isLinkedInExternalPartner) { $null } else { Find-ApplicationDuplicate -Data $record }
             if ($duplicate) {
-                # For a saved-page import, discard only the newly selected capture.
-                # Never delete a page already stored in the application's archive.
-                if ($selected -eq 2 -and $htmlFilePath -and (Test-Path -LiteralPath $htmlFilePath -PathType Leaf)) {
-                    $candidatePath = [System.IO.Path]::GetFullPath($htmlFilePath)
-                    $archiveRoot = [System.IO.Path]::GetFullPath($script:SavedPostingsPath).TrimEnd('\') + '\'
-                    if (-not $candidatePath.StartsWith($archiveRoot, [StringComparison]::OrdinalIgnoreCase)) {
-                        Remove-Item -LiteralPath $candidatePath -Force
-                    }
+                # A duplicate import is an explicit processing decision: discard only
+                # the selected temporary capture, never a pending page or an archived posting.
+                if ($selected -eq 2 -and $htmlFilePath) {
+                    Remove-TemporaryCaptureFile -Path $htmlFilePath | Out-Null
                 }
                 [System.Windows.MessageBox]::Show(
                     'This application already exists. Import cancelled. The new capture file has been deleted when applicable.',
@@ -4755,6 +4770,11 @@ If you decline, the application and LinkedIn evidence will remain separate.
     }    
 				}
 			}
+            # Delete the source capture only after the import/association workflow
+            # has completed successfully. Canceled or failed imports remain available.
+            if ($selected -eq 2 -and -not [string]::IsNullOrWhiteSpace([string]$fileBox.Text)) {
+                Remove-TemporaryCaptureFile -Path $fileBox.Text | Out-Null
+            }
             $dialog.DialogResult = $true
             $dialog.Close()
         } catch {
@@ -5319,7 +5339,6 @@ function Start-Application {
         $null = $script:Window.ShowDialog()
     } finally {
         if ($script:PipeTimer) { $script:PipeTimer.Stop() }
-        Clear-TemporaryCaptureFiles
     }
 }
 
