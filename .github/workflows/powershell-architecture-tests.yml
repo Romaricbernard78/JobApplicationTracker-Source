@@ -8,6 +8,7 @@ on:
       - 'ChromeExtension/**'
       - 'Docs/Architecture/**'
       - 'Tests/Architecture/**'
+      - 'SuiviCandidatures.ps1'
       - '.github/workflows/powershell-architecture-tests.yml'
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - 'ChromeExtension/**'
       - 'Docs/Architecture/**'
       - 'Tests/Architecture/**'
+      - 'SuiviCandidatures.ps1'
       - '.github/workflows/powershell-architecture-tests.yml'
 
 jobs:
@@ -52,6 +54,10 @@ jobs:
       - name: Test Chrome extension Native Messaging integration contract
         shell: pwsh
         run: ./Tests/Architecture/Test-ChromeExtensionIntegration.ps1
+
+      - name: Test Chrome URL sanitization behavior
+        shell: pwsh
+        run: node ./Tests/Architecture/Test-ChromeUrlSanitization.mjs
 
       - name: Test capture metadata compatibility and temporary-file cleanup
         shell: pwsh
