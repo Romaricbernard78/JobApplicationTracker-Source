@@ -1,12 +1,13 @@
 SUIVI DU PROJET — JobApplicationTracker
-Dernière mise à jour : 10/12/2026
+Dernière mise à jour : 11/12/2026
 
 1. ÉTAT GÉNÉRAL
 - Application locale Windows : PowerShell 7 / WPF / SQLite.
 - Dépôt source : https://github.com/Romaricbernard78/JobApplicationTracker-Source
 - Branche de travail actuelle : fix/chrome-capture-metadata-cleanup
-- La branche main n'a pas été modifiée par les changements de cette session.
-- Le script local Windows n'est pas automatiquement synchronisé avec cette branche : il faudra récupérer les changements après validation.
+- Pull Request #6 ouverte vers main : https://github.com/Romaricbernard78/JobApplicationTracker-Source/pull/6
+- La branche main n'a pas été modifiée et la PR n'est pas fusionnée.
+- Le poste Windows local n'est pas synchronisé automatiquement avec la branche GitHub.
 
 2. ARCHITECTURE ET AVANCEMENT ANTÉRIEUR
 - Pipeline d'analyse modulaire avec Engine, extraction LinkedIn/HTML et associations externes.
@@ -14,38 +15,53 @@ Dernière mise à jour : 10/12/2026
 - Tests précédemment validés : Association.ExternalSource 17/17 ; persistance ExternalSource 20/20 ; Association.intervieweb isolée 12/12.
 - Base de production auditée en lecture seule : intégrité SQLite OK, aucune violation de clé étrangère, registre Sources/SourceDomains cohérent.
 
-3. TRAVAUX TERMINÉS LE 10/12/2026
-- Nettoyage des captures temporaires : suppression des fichiers .htm ET .html dans le dossier dédié, récursivement.
-- Les autres extensions et les archives stockées dans Annonces/Annonces_test ne sont pas ciblées par ce nettoyage.
-- Renommage des fonctions héritées :
+3. TRAVAUX DE LA PR #6
+- Fonctions renommées :
   - Get-SingleFileMetadata → Get-JatCaptureMetadata
   - Get-SingleFilePages → Get-JatCapturedPages
-- Compatibilité historique maintenue : l'ancien format SingleFile « url: https://... » reste lisible.
-- Extension Chrome : l'URL source est filtrée avant écriture de jat-source-url.
-- Filtrage appliqué aux paramètres sensibles connus dans la query string et dans les fragments URL : utilisateur, email, token, session, clés API, secrets et paramètres d'authentification.
-- Encodage HTML des valeurs insérées dans les attributs meta.
-- Métadonnée jat-captured-at conservée et toujours consommée pour les dates relatives.
-- Version de l'extension portée à 0.2.3.
-- Tests ajoutés pour la lecture des métadonnées Chrome, l'ordre des attributs HTML, le format SingleFile historique, le rejet des URL non HTTP, la liste des captures et le nettoyage sans toucher aux archives.
+- Compatibilité maintenue avec les anciennes captures SingleFile contenant la ligne « url: https://... ».
+- Le nettoyage global à la fermeture de l'application a été supprimé : il pouvait effacer des captures non importées, annulées ou différées.
+- Nouveau nettoyage ciblé : Remove-TemporaryCaptureFile supprime un fichier .html ou .htm uniquement après une importation réussie ou une décision explicite de doublon.
+- Le fichier doit se trouver dans le dossier dédié de captures. Le helper refuse de supprimer un fichier situé dans le dossier d'archives, y compris si celui-ci est imbriqué dans le dossier de captures.
+- Les captures en attente, les imports annulés/échoués, les fichiers non HTML et les archives sont conservés.
+- Extension Chrome version 0.2.3.
+- L'URL d'origine est filtrée avant écriture de jat-source-url :
+  - paramètres sensibles connus dans la query string et les fragments ;
+  - OAuth code, oauth_token et oauth_verifier ;
+  - fragments avec préfixe de route, par exemple #/callback?code=... ;
+  - identifiants username/password intégrés à l'URL.
+- Les valeurs des attributs meta sont encodées en HTML.
+- Les métadonnées sont insérées avec de vrais retours à la ligne, pas avec les caractères littéraux « \n ».
+- Le filtrage reste ciblé sur les noms de paramètres sensibles connus ; il ne prétend pas identifier toute donnée personnelle qui serait encodée arbitrairement dans un chemin d'URL.
 
-4. VALIDATION
-- GitHub Actions : workflow « PowerShell architecture tests » vert sur le commit ff8277539d44abb92cab29e928861478b06f8d3f (run 48573570383).
-- Test Chrome Native Messaging : 8/8.
-- Test métadonnées et nettoyage : 7/7.
-- Tous les autres tests d'architecture et le parsing du script principal : réussis.
-- Pull Request #6 ouverte vers main : https://github.com/Romaricbernard78/JobApplicationTracker-Source/pull/6.
-- Aucun changement n'a été fusionné dans main.
+4. TESTS ET VALIDATION
+- Dernière CI PR : run 48814563533, réussite, sur le commit df2d5741b3726ef18cbc249e01cd14ee6d24c642.
+- Registre des modules : 11/11.
+- Module planner : 6/6.
+- Contrats : 6/6.
+- Exécuteur hiérarchique : 9/9.
+- Modules maîtres réels : 12/12.
+- Services Engine : 7/7.
+- Intégration Chrome Native Messaging : 8/8.
+- Test comportemental JavaScript URL/métadonnées : réussi.
+- Métadonnées et cycle de vie des captures : 8/8.
+- Parsing du bootstrap de l'application : réussi.
+- Les 10 remarques inline Sourcery de la PR ont été traitées ; les 10 fils de revue sont résolus.
+- La première relance CI a échoué à cause d'une erreur de structure dans le nouveau fichier de test PowerShell ; le test a été corrigé et la relance suivante est verte.
 
 5. DÉCISIONS
 - Conserver le format historique SingleFile en lecture seule pour les anciennes archives.
-- Ne pas modifier la branche main avant revue.
-- Ne pas supprimer ni modifier les archives d'annonces.
-- Le filtrage d'URL est volontairement ciblé sur les noms de paramètres sensibles connus ; il ne prétend pas détecter toute donnée personnelle éventuellement placée dans un chemin d'URL arbitraire.
+- Ne pas supprimer les captures non importées à la fermeture de l'application.
+- Ne supprimer un fichier temporaire qu'après une action d'import réussie ou un traitement explicite de doublon.
+- Ne jamais supprimer les fichiers du dossier d'archives, même s'il est imbriqué dans le dossier de captures.
+- Ne pas modifier main avant revue et validation.
+- Aucune fusion n'a été effectuée.
 
 6. PROCHAINES ÉTAPES
-1. Relire le diff et valider la Pull Request #6 avant fusion.
+1. Effectuer la revue finale de la PR #6 ; ne fusionner qu'après décision explicite.
 2. Après fusion, synchroniser les fichiers concernés sur le poste Windows.
-3. En environnement TEST, capturer une annonce avec l'extension 0.2.3 et vérifier jat-source-url, jat-captured-at, la source détectée et l'import.
-4. Fermer l'application et vérifier que les captures temporaires .html/.htm sont supprimées, tandis que les archives restent intactes.
-5. Vérifier l'import d'une ancienne capture SingleFile.
-
+3. En environnement TEST, capturer une annonce réelle avec l'extension 0.2.3.
+4. Vérifier jat-source-url, jat-captured-at, la source détectée, l'import et l'archivage.
+5. Vérifier qu'une capture non importée ou un import annulé reste disponible après fermeture.
+6. Vérifier qu'une capture traitée est nettoyée sans toucher aux archives.
+7. Vérifier l'import d'une ancienne capture SingleFile.
