@@ -67,9 +67,17 @@ Assert-JatChromeIntegration 'Extension sanitizes the original source URL before 
     }
     if ($popup -notmatch 'function removeSensitiveParameters\(' -or
         -not $popup.Contains('access_token') -or
+        -not $popup.Contains('oauth_token') -or
+        -not $popup.Contains('oauth_verifier') -or
+        -not $popup.Contains('|code|') -or
         -not $popup.Contains('client[_-]?secret') -or
-        -not $popup.Contains('session(?:_?id)?')) {
-        throw 'Sensitive authentication/session parameter filtering is incomplete.'
+        -not $popup.Contains('session(?:_?id)?') -or
+        -not $popup.Contains('const queryIndex = hashContent.indexOf')) {
+        throw 'Sensitive query/fragment parameter filtering is incomplete.'
+    }
+    if ($popup -notmatch "url\.username\s*=\s*''" -or
+        $popup -notmatch "url\.password\s*=\s*''") {
+        throw 'URL userinfo credentials are not removed.'
     }
     if ($popup -notmatch 'function escapeHtmlAttribute\(' -or
         $popup -notmatch 'escapeHtmlAttribute\(data\.url\)') {
