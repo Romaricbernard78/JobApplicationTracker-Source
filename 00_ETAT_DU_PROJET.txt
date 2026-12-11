@@ -8,6 +8,7 @@ Dernière mise à jour : 11/12/2026
 - La PR #6 « Fix Chrome capture metadata sanitization and cleanup » a été fusionnée le 11/12/2026.
 - Commit de fusion : 26ba2b8f3067caf9e07ce7858b37f3106b479dc5.
 - La CI finale de la PR a réussi sur le commit de tête b17f5c229231d9620f4d4bfe62183a3eb4a75af9 (run 48814838700).
+- La CI déclenchée après fusion sur le commit main 26ba2b8f3067caf9e07ce7858b37f3106b479dc5 a également réussi (run 48888213682).
 - Le poste Windows local n'est pas encore synchronisé avec main ; aucune validation locale réelle n'est revendiquée.
 
 2. ARCHITECTURE ET AVANCEMENT ANTÉRIEUR
@@ -37,6 +38,7 @@ Dernière mise à jour : 11/12/2026
 
 4. TESTS ET VALIDATION
 - CI PR finale : run 48814838700, réussite.
+- CI après fusion sur main : run 48888213682, réussite.
 - Registre des modules : 11/11.
 - Module planner : 6/6.
 - Contrats : 6/6.
@@ -48,7 +50,7 @@ Dernière mise à jour : 11/12/2026
 - Métadonnées et cycle de vie des captures : 8/8.
 - Parsing du bootstrap de l'application : réussi.
 - Les 10 remarques inline Sourcery de la PR ont été traitées ; les 10 fils de revue sont résolus.
-- La PR #6 est fusionnée dans main ; aucune modification locale sur le poste Windows n'a encore été testée.
+- La PR #6 est fusionnée dans main ; la CI post-fusion est verte. Aucune modification locale sur le poste Windows n'a encore été testée.
 
 5. DÉCISIONS
 - Conserver le format historique SingleFile en lecture seule pour les anciennes archives.
