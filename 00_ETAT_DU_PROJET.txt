@@ -4,10 +4,11 @@ Dernière mise à jour : 11/12/2026
 1. ÉTAT GÉNÉRAL
 - Application locale Windows : PowerShell 7 / WPF / SQLite.
 - Dépôt source : https://github.com/Romaricbernard78/JobApplicationTracker-Source
-- Branche de travail actuelle : fix/chrome-capture-metadata-cleanup
-- Pull Request #6 ouverte vers main : https://github.com/Romaricbernard78/JobApplicationTracker-Source/pull/6
-- La branche main n'a pas été modifiée et la PR n'est pas fusionnée.
-- Le poste Windows local n'est pas synchronisé automatiquement avec la branche GitHub.
+- Branche principale : main.
+- La PR #6 « Fix Chrome capture metadata sanitization and cleanup » a été fusionnée le 11/12/2026.
+- Commit de fusion : 26ba2b8f3067caf9e07ce7858b37f3106b479dc5.
+- La CI finale de la PR a réussi sur le commit de tête b17f5c229231d9620f4d4bfe62183a3eb4a75af9 (run 48814838700).
+- Le poste Windows local n'est pas encore synchronisé avec main ; aucune validation locale réelle n'est revendiquée.
 
 2. ARCHITECTURE ET AVANCEMENT ANTÉRIEUR
 - Pipeline d'analyse modulaire avec Engine, extraction LinkedIn/HTML et associations externes.
@@ -15,7 +16,7 @@ Dernière mise à jour : 11/12/2026
 - Tests précédemment validés : Association.ExternalSource 17/17 ; persistance ExternalSource 20/20 ; Association.intervieweb isolée 12/12.
 - Base de production auditée en lecture seule : intégrité SQLite OK, aucune violation de clé étrangère, registre Sources/SourceDomains cohérent.
 
-3. TRAVAUX DE LA PR #6
+3. MODIFICATIONS FUSIONNÉES PAR LA PR #6
 - Fonctions renommées :
   - Get-SingleFileMetadata → Get-JatCaptureMetadata
   - Get-SingleFilePages → Get-JatCapturedPages
@@ -35,7 +36,7 @@ Dernière mise à jour : 11/12/2026
 - Le filtrage reste ciblé sur les noms de paramètres sensibles connus ; il ne prétend pas identifier toute donnée personnelle qui serait encodée arbitrairement dans un chemin d'URL.
 
 4. TESTS ET VALIDATION
-- Dernière CI PR : run 48814563533, réussite, sur le commit df2d5741b3726ef18cbc249e01cd14ee6d24c642.
+- CI PR finale : run 48814838700, réussite.
 - Registre des modules : 11/11.
 - Module planner : 6/6.
 - Contrats : 6/6.
@@ -47,21 +48,21 @@ Dernière mise à jour : 11/12/2026
 - Métadonnées et cycle de vie des captures : 8/8.
 - Parsing du bootstrap de l'application : réussi.
 - Les 10 remarques inline Sourcery de la PR ont été traitées ; les 10 fils de revue sont résolus.
-- La première relance CI a échoué à cause d'une erreur de structure dans le nouveau fichier de test PowerShell ; le test a été corrigé et la relance suivante est verte.
+- La PR #6 est fusionnée dans main ; aucune modification locale sur le poste Windows n'a encore été testée.
 
 5. DÉCISIONS
 - Conserver le format historique SingleFile en lecture seule pour les anciennes archives.
 - Ne pas supprimer les captures non importées à la fermeture de l'application.
 - Ne supprimer un fichier temporaire qu'après une action d'import réussie ou un traitement explicite de doublon.
 - Ne jamais supprimer les fichiers du dossier d'archives, même s'il est imbriqué dans le dossier de captures.
-- Ne pas modifier main avant revue et validation.
-- Aucune fusion n'a été effectuée.
+- La PR #6 est fusionnée après sauvegarde confirmée par l'utilisateur et CI verte.
 
 6. PROCHAINES ÉTAPES
-1. Effectuer la revue finale de la PR #6 ; ne fusionner qu'après décision explicite.
-2. Après fusion, synchroniser les fichiers concernés sur le poste Windows.
-3. En environnement TEST, capturer une annonce réelle avec l'extension 0.2.3.
+1. Synchroniser la branche main sur le poste Windows.
+2. Avant tout essai, confirmer que l'application pointe toujours vers la base TEST et les archives TEST.
+3. En environnement TEST, capturer une annonce réelle avec l'extension Chrome 0.2.3.
 4. Vérifier jat-source-url, jat-captured-at, la source détectée, l'import et l'archivage.
 5. Vérifier qu'une capture non importée ou un import annulé reste disponible après fermeture.
 6. Vérifier qu'une capture traitée est nettoyée sans toucher aux archives.
 7. Vérifier l'import d'une ancienne capture SingleFile.
+8. Ne passer en production qu'après validation de ces essais et sauvegarde des données.
