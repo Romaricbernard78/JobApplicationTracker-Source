@@ -69,7 +69,7 @@ button.addEventListener('click', async () => {
         let removedScriptCount = 0;
         let removedPersonalFieldCount = 0;
 
-        const sensitiveParameterPattern = /^(?:utilisateur|user(?:name|_?id)?|email(?:address)?|e-mail|mail|token|access_token|refresh_token|id_token|auth_token|session(?:_?id)?|sid|authorization|api[_-]?key|client[_-]?secret|password|passwd|secret|jwt|csrf(?:_?token)?|xsrf(?:_?token)?|phpsessid)$/i;
+        const sensitiveParameterPattern = /^(?:utilisateur|user(?:name|_?id)?|email(?:address)?|e-mail|mail|token|access_token|refresh_token|id_token|auth_token|oauth_token|oauth_verifier|code|session(?:_?id)?|sid|authorization|api[_-]?key|client[_-]?secret|password|passwd|secret|jwt|csrf(?:_?token)?|xsrf(?:_?token)?|phpsessid)$/i;
 
         function removeSensitiveParameters(parameters) {
           let removed = 0;
@@ -87,26 +87,45 @@ button.addEventListener('click', async () => {
           if (!value || !/^(https?:)?\//i.test(value)) return value;
           try {
             const url = new URL(value, location.href);
+
+            // Never persist credentials embedded in URL userinfo.
+            url.username = '';
+            url.password = '';
             removeSensitiveParameters(url.searchParams);
 
-            // Some authentication providers put credentials in the URL fragment.
+            // Authentication providers may place parameters directly in the
+            // fragment or after a route prefix such as #/callback?code=...
             const hashContent = url.hash.slice(1);
-            if (/^(?:\?|[A-Za-z0-9_.-]+=)/.test(hashContent)) {
-              const hasQuestionPrefix = hashContent.startsWith('?');
-              const parameters = new URLSearchParams(hasQuestionPrefix ? hashContent.slice(1) : hashContent);
+            const queryIndex = hashContent.indexOf('?');
+            let fragmentPrefix = '';
+            let fragmentQuery = null;
+
+            if (queryIndex >= 0) {
+              fragmentPrefix = hashContent.slice(0, queryIndex + 1);
+              fragmentQuery = hashContent.slice(queryIndex + 1);
+            } else if (/^(?:\?|[A-Za-z0-9_.-]+=)/.test(hashContent)) {
+              fragmentPrefix = hashContent.startsWith('?') ? '?' : '';
+              fragmentQuery = hashContent.startsWith('?') ? hashContent.slice(1) : hashContent;
+            }
+
+            if (fragmentQuery !== null) {
+              const parameters = new URLSearchParams(fragmentQuery);
               if (removeSensitiveParameters(parameters) > 0) {
                 const remaining = parameters.toString();
-                url.hash = remaining ? `#${hasQuestionPrefix ? '?' : ''}${remaining}` : '';
+                if (remaining) {
+                  url.hash = \`#${fragmentPrefix}${remaining}\`;
+                } else {
+                  url.hash = fragmentPrefix.replace(/\?$/, '') || '';
+                }
               }
             }
             return url.href;
           } catch {
-            const sensitiveKeys = 'utilisateur|user(?:name|_?id)?|email(?:address)?|e-mail|mail|token|access_token|refresh_token|id_token|auth_token|session(?:_?id)?|sid|authorization|api[_-]?key|client[_-]?secret|password|passwd|secret|jwt|csrf(?:_?token)?|xsrf(?:_?token)?|phpsessid';
-            const fallbackPattern = new RegExp(`([?&#](?:${sensitiveKeys})=)[^&#\\s]*`, 'gi');
+            const sensitiveKeys = 'utilisateur|user(?:name|_?id)?|email(?:address)?|e-mail|mail|token|access_token|refresh_token|id_token|auth_token|oauth_token|oauth_verifier|code|session(?:_?id)?|sid|authorization|api[_-]?key|client[_-]?secret|password|passwd|secret|jwt|csrf(?:_?token)?|xsrf(?:_?token)?|phpsessid';
+            const fallbackPattern = new RegExp(\`([?&#](?:${sensitiveKeys})=)[^&#\\\\s]*\`, 'gi');
             return value.replace(fallbackPattern, '$1[redacted]');
           }
         }
-
         function cleanCloneElement(source, clone) {
           for (const attr of [...clone.attributes]) {
             if (/^t:formdata$/i.test(attr.name) || /^on/i.test(attr.name)) {
@@ -225,8 +244,8 @@ button.addEventListener('click', async () => {
     const data = results?.[0]?.result;
     if (!data?.html) throw new Error('Impossible de récupérer le HTML de la page.');
 
-    const metadata = `\\n<meta name="jat-source-url" content="${escapeHtmlAttribute(data.url)}">` +
-      `\\n<meta name="jat-captured-at" content="${escapeHtmlAttribute(data.capturedAt)}">\\n`;
+    const metadata = \`\n<meta name="jat-source-url" content="${escapeHtmlAttribute(data.url)}">\` +
+      \`\n<meta name="jat-captured-at" content="${escapeHtmlAttribute(data.capturedAt)}">\n\`;
     let html = data.html;
     if (/<head(?:\s[^>]*)?>/i.test(html)) html = html.replace(/<head(?:\s[^>]*)?>/i, match => match + metadata);
 
