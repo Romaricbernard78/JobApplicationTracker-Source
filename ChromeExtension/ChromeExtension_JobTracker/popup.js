@@ -122,7 +122,7 @@ button.addEventListener('click', async () => {
             return url.href;
           } catch {
             const sensitiveKeys = 'utilisateur|user(?:name|_?id)?|email(?:address)?|e-mail|mail|token|access_token|refresh_token|id_token|auth_token|oauth_token|oauth_verifier|code|session(?:_?id)?|sid|authorization|api[_-]?key|client[_-]?secret|password|passwd|secret|jwt|csrf(?:_?token)?|xsrf(?:_?token)?|phpsessid';
-            const fallbackPattern = new RegExp('([?&#](?:' + sensitiveKeys + ')=)[^&#\\\\s]*', 'gi');
+            const fallbackPattern = new RegExp('([?&#](?:' + sensitiveKeys + ')=)[^&#\\s]*', 'gi');
             return value.replace(fallbackPattern, '$1[redacted]');
           }
         }
