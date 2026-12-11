@@ -136,7 +136,7 @@ Assert-JatCapture 'Application no longer performs blanket capture cleanup at shu
     if ($applicationSource -match 'Clear-TemporaryCaptureFiles') {
         throw 'The application still invokes destructive blanket cleanup.'
     }
-    if ($applicationSource -notmatch 'Remove-TemporaryCaptureFile -Path \\$fileBox\\.Text') {
+        if (-not (Remove-TemporaryCaptureFile -Path $htmlPath)) { throw 'Processed .html capture was not removed.' }
         throw 'Processed captures are not cleaned after a successful import.'
     }
 }
