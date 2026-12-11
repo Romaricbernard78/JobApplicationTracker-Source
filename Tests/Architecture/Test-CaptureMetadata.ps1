@@ -119,7 +119,7 @@ Assert-JatCapture 'Processed capture cleanup removes .html and .htm but preserve
         $script:SavedPagesPath = $captureRoot
         $script:SavedPostingsPath = $archiveRoot
 
-    if ($applicationSource -notmatch 'Remove-TemporaryCaptureFile -Path \$fileBox\.Text') {
+        if (-not (Remove-TemporaryCaptureFile -Path $htmlPath)) { throw 'Processed .html capture was not removed.' }
         if (-not (Remove-TemporaryCaptureFile -Path $htmPath)) { throw 'Processed .htm capture was not removed.' }
         if (Test-Path -LiteralPath $htmlPath) { throw 'Processed .html capture still exists.' }
         if (Test-Path -LiteralPath $htmPath) { throw 'Processed .htm capture still exists.' }
@@ -136,7 +136,7 @@ Assert-JatCapture 'Application no longer performs blanket capture cleanup at shu
     if ($applicationSource -match 'Clear-TemporaryCaptureFiles') {
         throw 'The application still invokes destructive blanket cleanup.'
     }
-        if (-not (Remove-TemporaryCaptureFile -Path $htmlPath)) { throw 'Processed .html capture was not removed.' }
+    if ($applicationSource -notmatch 'Remove-TemporaryCaptureFile -Path \$fileBox\.Text') {
         throw 'Processed captures are not cleaned after a successful import.'
     }
 }
