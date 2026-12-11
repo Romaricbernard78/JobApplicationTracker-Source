@@ -30,12 +30,14 @@ $popupPath = Join-Path $extensionRoot 'popup.js'
 $hostPath = Join-Path $extensionRoot 'NativeMessagingHost.cs'
 $installerPath = Join-Path $extensionRoot 'Install-NativeMessagingHost.ps1'
 $pipeModulePath = Join-Path $sourceRoot 'Modules/Communication/Chrome/Chrome.psm1'
+$applicationPath = Join-Path $sourceRoot 'SuiviCandidatures.ps1'
 
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 $popup = Get-Content -LiteralPath $popupPath -Raw
 $nativeHost = Get-Content -LiteralPath $hostPath -Raw
 $installer = Get-Content -LiteralPath $installerPath -Raw
 $pipeModule = Get-Content -LiteralPath $pipeModulePath -Raw
+$application = Get-Content -LiteralPath $applicationPath -Raw
 
 Assert-JatChromeIntegration 'Manifest declares Manifest V3 and Native Messaging permission' {
     if ($manifest.manifest_version -ne 3) { throw 'Expected manifest_version 3.' }
@@ -56,6 +58,33 @@ Assert-JatChromeIntegration 'Extension sends the capture action and downloaded f
         $popup -notmatch "action:\s*'capture'" -or
         $popup -notmatch 'path:\s*filePath') {
         throw 'Expected Native Messaging capture payload { action: capture, path: filePath }.'
+    }
+}
+
+Assert-JatChromeIntegration 'Extension sanitizes the original source URL before writing capture metadata' {
+    if ($popup -notmatch 'url:\s*sanitizeUrl\(location\.href\)') {
+        throw 'The original browser URL is stored without passing through sanitizeUrl.'
+    }
+    if ($popup -notmatch 'function removeSensitiveParameters\(' -or
+        -not $popup.Contains('access_token') -or
+        -not $popup.Contains('oauth_token') -or
+        -not $popup.Contains('oauth_verifier') -or
+        -not $popup.Contains('|code|') -or
+        -not $popup.Contains('client[_-]?secret') -or
+        -not $popup.Contains('session(?:_?id)?') -or
+        -not $popup.Contains('const queryIndex = hashContent.indexOf')) {
+        throw 'Sensitive query/fragment parameter filtering is incomplete.'
+    }
+    if ($popup -notmatch "url\.username\s*=\s*''" -or
+        $popup -notmatch "url\.password\s*=\s*''") {
+        throw 'URL userinfo credentials are not removed.'
+    }
+    if ($popup -notmatch 'function escapeHtmlAttribute\(' -or
+        $popup -notmatch 'escapeHtmlAttribute\(data\.url\)') {
+        throw 'Capture metadata URL is not safely HTML-attribute encoded.'
+    }
+    if ($application -notmatch "Get-MetaByName -Html \`$Html -Name 'jat-captured-at'") {
+        throw 'The application no longer reads the capture timestamp metadata.'
     }
 }
 

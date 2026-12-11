@@ -1,10 +1,10 @@
-JobApplicationTracker Chrome Extension v0.2.2
+JobApplicationTracker Chrome Extension v0.2.3
 
 WHAT'S NEW
 - Captures the active tab HTML, including accessible open Shadow DOM serialized as Declarative Shadow DOM templates.
 - Preserves adopted stylesheets when accessible.
 - Removes executable scripts while retaining inert application/ld+json data.
-- Clears form values and removes common personal-data fields and tracking query parameters.
+- Clears form values and removes common personal-data fields, tracking parameters, and sensitive authentication/session parameters from captured links and the original source URL (including URL fragments).
 - Displays capture diagnostics: shadow roots, removed scripts, and removed personal fields.
 - Closed Shadow DOM cannot be accessed by the extension and may remain unavailable.
 - Waits for Chrome to finish saving the HTML file.

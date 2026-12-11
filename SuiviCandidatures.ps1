@@ -211,7 +211,7 @@ function Load-AppConfig {
     $script:DatabaseEnvironment = $environment
 }
 
-function Get-SingleFileMetadata {
+function Get-JatCaptureMetadata {
     param([Parameter(Mandatory)][string]$Html)
 
     $result = [pscustomobject]@{ Url = '' }
@@ -233,7 +233,7 @@ function Get-SingleFileMetadata {
         } catch { }
     }
 
-    # SingleFile fallback: only the original URL is used to identify the
+    # Legacy SingleFile fallback: only the original URL is used to identify the
     # publisher/source. Its saved date is intentionally not tracked.
     $urlMatch = [regex]::Match($Html, '(?im)^\s*url:\s*(?<value>https?://[^\s<]+)')
     if ($urlMatch.Success) {
@@ -242,8 +242,8 @@ function Get-SingleFileMetadata {
     return $result
 }
 
-function Get-SingleFilePages {
-    # Scan the dedicated SingleFile download folder; do not modify files here.
+function Get-JatCapturedPages {
+    # Scan the dedicated JobApplicationTracker capture folder; do not modify files here.
     if (-not $script:SavedPagesPath -or -not (Test-Path -LiteralPath $script:SavedPagesPath -PathType Container)) {
         return @()
     }
@@ -252,21 +252,40 @@ function Get-SingleFilePages {
         Sort-Object LastWriteTime -Descending)
 }
 
-function Clear-TemporaryCaptureFiles {
-    # Remove only temporary .htm captures from the dedicated Downloads folder.
-    # Archived postings are stored elsewhere and are never touched.
-    if ([string]::IsNullOrWhiteSpace([string]$script:SavedPagesPath)) { return }
-    if (-not (Test-Path -LiteralPath $script:SavedPagesPath -PathType Container)) { return }
+function Remove-TemporaryCaptureFile {
+    param([Parameter(Mandatory)][string]$Path)
+
+    if ([string]::IsNullOrWhiteSpace([string]$script:SavedPagesPath)) { return $false }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+
+    $extension = [IO.Path]::GetExtension($Path).ToLowerInvariant()
+    if ($extension -notin @('.html', '.htm')) { return $false }
 
     try {
-        $temporaryFiles = @(Get-ChildItem -LiteralPath $script:SavedPagesPath -File -Filter '*.htm' -Recurse -ErrorAction Stop)
-        foreach ($file in $temporaryFiles) {
-            Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
+        $captureRoot = [IO.Path]::GetFullPath($script:SavedPagesPath).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+        $candidatePath = [IO.Path]::GetFullPath($Path)
+
+        # Only remove a file inside the dedicated capture folder.
+        if (-not $candidatePath.StartsWith($captureRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            return $false
         }
+
+        # An archive directory may itself be nested under the capture folder.
+        # Never delete a file that is already part of the application's archive.
+        if (-not [string]::IsNullOrWhiteSpace([string]$script:SavedPostingsPath)) {
+            $archiveRoot = [IO.Path]::GetFullPath($script:SavedPostingsPath).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+            if ($candidatePath.StartsWith($archiveRoot, [StringComparison]::OrdinalIgnoreCase)) {
+                return $false
+            }
+        }
+
+        Remove-Item -LiteralPath $candidatePath -Force -ErrorAction Stop
+        return $true
     } catch {
         try {
-            [System.Diagnostics.Debug]::WriteLine("JobApplicationTracker cleanup warning: $($_.Exception.Message)")
+            [System.Diagnostics.Debug]::WriteLine("JobApplicationTracker capture cleanup warning: $($_.Exception.Message)")
         } catch { }
+        return $false
     }
 }
 
@@ -789,7 +808,7 @@ function Find-ExternalLinkedInTargetApplication {
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
         try {
             $html = [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8)
-            $meta = Get-SingleFileMetadata -Html $html
+            $meta = Get-JatCaptureMetadata -Html $html
             $pageUrl = [string]$meta.Url
             if (-not $pageUrl) { $pageUrl = Get-MetaContent -Html $html -Pattern '<meta\b(?=[^>]*\bname=["'']jat-source-url["''])[^>]*\bcontent=["''](.*?)["''][^>]*>' }
             if (-not $pageUrl) { $pageUrl = Get-CanonicalUrlFromHtml $html }
@@ -1430,7 +1449,7 @@ function Find-HelloworkApplicationByPartnerUrl {
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
         try {
             $html = [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8)
-            $meta = Get-SingleFileMetadata -Html $html
+            $meta = Get-JatCaptureMetadata -Html $html
             $pageUrl = [string]$meta.Url
             if (-not $pageUrl) { $pageUrl = Get-CanonicalUrlFromHtml $html }
             if ((Get-NormalizedAnnouncementUrlKey $pageUrl) -eq $targetKey) { return $row }
@@ -2006,7 +2025,7 @@ function Get-CommonAdFieldsFromHtml {
     if (-not $title) { $title = Get-MetaContent $htmlText '<meta\b[^>]*name=["'']twitter:title["''][^>]*content=["''](.*?)["'']' }
     $title = [System.Net.WebUtility]::HtmlDecode((Repair-Mojibake $title)).Trim()
 
-    # PublishedDate: use only an explicit publication metadata field; never the SingleFile capture date.
+    # PublishedDate: use only an explicit publication metadata field; never the capture timestamp.
     $published = Get-MetaContent $htmlText '<meta\b[^>]*property=["'']article:published_time["''][^>]*content=["''](.*?)["'']'
     if (-not $published) { $published = Get-MetaContent $htmlText '<meta\b[^>]*name=["'']datePublished["''][^>]*content=["''](.*?)["'']' }
     if ($published) {
@@ -3287,7 +3306,7 @@ function Show-ImportDialog {
     $browseButton = $dialog.FindName('BrowseButton')
     $savedFolderText = $dialog.FindName('SavedFolderText')
     $previewBox = $dialog.FindName('PreviewBox')
-    $scannedPages = @(Get-SingleFilePages)
+    $scannedPages = @(Get-JatCapturedPages)
     $savedFolderText.Text = "Capture folder: $script:SavedPagesPath ($($scannedPages.Count) HTML page(s) found)"
     if ($SavedPageMode) { $tabs.SelectedIndex = 2 }
     $saveButton = $dialog.FindName('SaveButton')
@@ -3328,7 +3347,7 @@ function Show-ImportDialog {
         try {
             $previewHtml = [System.IO.File]::ReadAllText($FilePath, [System.Text.Encoding]::UTF8)
             $previewHtml = Repair-Mojibake $previewHtml
-            $previewMeta = Get-SingleFileMetadata -Html $previewHtml
+            $previewMeta = Get-JatCaptureMetadata -Html $previewHtml
             $previewUrl = [string]$previewMeta.Url
             if (-not $previewUrl) { $previewUrl = Get-CanonicalUrlFromHtml $previewHtml }
             $previewSource = if ($previewMeta.Url) { Get-SourceFromUrl $previewMeta.Url } elseif ($previewUrl) { Get-SourceFromUrl $previewUrl } else { '' }
@@ -3391,7 +3410,7 @@ function Show-ImportDialog {
                 $previewHtml = [System.IO.File]::ReadAllText($picker.FileName, [System.Text.Encoding]::UTF8)
                 $previewHtml = Repair-Mojibake $previewHtml
                 if ([IO.Path]::GetExtension($picker.FileName).ToLowerInvariant() -in @('.html','.htm')) {
-                    $previewMeta = Get-SingleFileMetadata -Html $previewHtml
+                    $previewMeta = Get-JatCaptureMetadata -Html $previewHtml
                     $previewUrl = [string]$previewMeta.Url
                     if (-not $previewUrl) { $previewUrl = Get-CanonicalUrlFromHtml $previewHtml }
                     $previewSource = if ($previewMeta.Url) { Get-SourceFromUrl $previewMeta.Url } elseif ($previewUrl) { Get-SourceFromUrl $previewUrl } else { '' }
@@ -3482,10 +3501,10 @@ function Show-ImportDialog {
                     $htmlFilePath = $fileBox.Text
                     $jatHtml = $raw
                     $job = Get-JobPostingFromHtml $raw
-                    $singleFileMetadata = Get-SingleFileMetadata -Html $raw
-                    # The SingleFile metadata URL is authoritative for the publisher/source.
+                    $captureMetadata = Get-JatCaptureMetadata -Html $raw
+                    # The original capture metadata URL is authoritative for the publisher/source.
                     # It is used only during import and is never stored in Applications.Url.
-                    $url = $singleFileMetadata.Url
+                    $url = $captureMetadata.Url
                     if (-not $url) { $url = Get-CanonicalUrlFromHtml $raw }
                     if (-not $url -and -not [string]::IsNullOrWhiteSpace($fileUrlBox.Text)) {
                         $manualUri = $null
@@ -3496,8 +3515,8 @@ function Show-ImportDialog {
                         $url = $manualUri.AbsoluteUri
                     }
                     # Re-run the same JSON-LD-first extractor used by the preview.
-                    # SingleFile's original URL determines Source; canonical URL is fallback only.
-                    if ($singleFileMetadata.Url) { $source = Get-SourceFromUrl $singleFileMetadata.Url }
+                    # The original capture URL determines Source; canonical URL is fallback only.
+                    if ($captureMetadata.Url) { $source = Get-SourceFromUrl $captureMetadata.Url }
                     elseif ($url) { $source = Get-SourceFromUrl $url }
                     $job = Get-JobPostingFromHtml -Html $raw -Url $url -Source $source
                     $description = $raw
@@ -3647,14 +3666,10 @@ function Show-ImportDialog {
 			}
             $duplicate = if ($isFranceTravailPartner -or $isLinkedInExternalPartner) { $null } else { Find-ApplicationDuplicate -Data $record }
             if ($duplicate) {
-                # For a saved-page import, discard only the newly selected capture.
-                # Never delete a page already stored in the application's archive.
-                if ($selected -eq 2 -and $htmlFilePath -and (Test-Path -LiteralPath $htmlFilePath -PathType Leaf)) {
-                    $candidatePath = [System.IO.Path]::GetFullPath($htmlFilePath)
-                    $archiveRoot = [System.IO.Path]::GetFullPath($script:SavedPostingsPath).TrimEnd('\') + '\'
-                    if (-not $candidatePath.StartsWith($archiveRoot, [StringComparison]::OrdinalIgnoreCase)) {
-                        Remove-Item -LiteralPath $candidatePath -Force
-                    }
+                # A duplicate import is an explicit processing decision: discard only
+                # the selected temporary capture, never a pending page or an archived posting.
+                if ($selected -eq 2 -and $htmlFilePath) {
+                    Remove-TemporaryCaptureFile -Path $htmlFilePath | Out-Null
                 }
                 [System.Windows.MessageBox]::Show(
                     'This application already exists. Import cancelled. The new capture file has been deleted when applicable.',
@@ -3917,7 +3932,7 @@ function Show-ImportDialog {
 
                                             $analysisExternalPath = $candidatePath
 
-                                            $externalMetadata = Get-SingleFileMetadata `
+                                            $externalMetadata = Get-JatCaptureMetadata `
                                                 -Html $analysisExternalHtml
 
                                             $analysisExternalUrl = [string]$externalMetadata.Url
@@ -4755,6 +4770,11 @@ If you decline, the application and LinkedIn evidence will remain separate.
     }    
 				}
 			}
+            # Delete the source capture only after the import/association workflow
+            # has completed successfully. Canceled or failed imports remain available.
+            if ($selected -eq 2 -and -not [string]::IsNullOrWhiteSpace([string]$fileBox.Text)) {
+                Remove-TemporaryCaptureFile -Path $fileBox.Text | Out-Null
+            }
             $dialog.DialogResult = $true
             $dialog.Close()
         } catch {
@@ -5319,7 +5339,6 @@ function Start-Application {
         $null = $script:Window.ShowDialog()
     } finally {
         if ($script:PipeTimer) { $script:PipeTimer.Stop() }
-        Clear-TemporaryCaptureFiles
     }
 }
 

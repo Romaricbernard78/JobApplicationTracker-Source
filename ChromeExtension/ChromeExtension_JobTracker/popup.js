@@ -2,6 +2,14 @@ const button = document.getElementById('capture');
 const status = document.getElementById('status');
 const NATIVE_HOST = 'com.jobapplicationtracker.bridge';
 
+function escapeHtmlAttribute(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 function safeFileName(value) {
   return (value || 'Annonce')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -61,20 +69,63 @@ button.addEventListener('click', async () => {
         let removedScriptCount = 0;
         let removedPersonalFieldCount = 0;
 
+        const sensitiveParameterPattern = /^(?:utilisateur|user(?:name|_?id)?|email(?:address)?|e-mail|mail|token|access_token|refresh_token|id_token|auth_token|oauth_token|oauth_verifier|code|session(?:_?id)?|sid|authorization|api[_-]?key|client[_-]?secret|password|passwd|secret|jwt|csrf(?:_?token)?|xsrf(?:_?token)?|phpsessid)$/i;
+
+        function removeSensitiveParameters(parameters) {
+          let removed = 0;
+          for (const key of [...parameters.keys()]) {
+            if (sensitiveParameterPattern.test(key)) {
+              parameters.delete(key);
+              removed++;
+            }
+          }
+          removedPersonalFieldCount += removed;
+          return removed;
+        }
+
         function sanitizeUrl(value) {
           if (!value || !/^(https?:)?\//i.test(value)) return value;
           try {
             const url = new URL(value, location.href);
-            for (const key of [...url.searchParams.keys()]) {
-              if (/^(utilisateur|user|email|mail|token|session)$/i.test(key)) {
-                url.searchParams.delete(key);
-                removedPersonalFieldCount++;
+
+            // Never persist credentials embedded in URL userinfo.
+            url.username = '';
+            url.password = '';
+            removeSensitiveParameters(url.searchParams);
+
+            // Authentication providers may place parameters directly in the
+            // fragment or after a route prefix such as #/callback?code=...
+            const hashContent = url.hash.slice(1);
+            const queryIndex = hashContent.indexOf('?');
+            let fragmentPrefix = '';
+            let fragmentQuery = null;
+
+            if (queryIndex >= 0) {
+              fragmentPrefix = hashContent.slice(0, queryIndex + 1);
+              fragmentQuery = hashContent.slice(queryIndex + 1);
+            } else if (/^(?:\?|[A-Za-z0-9_.-]+=)/.test(hashContent)) {
+              fragmentPrefix = hashContent.startsWith('?') ? '?' : '';
+              fragmentQuery = hashContent.startsWith('?') ? hashContent.slice(1) : hashContent;
+            }
+
+            if (fragmentQuery !== null) {
+              const parameters = new URLSearchParams(fragmentQuery);
+              if (removeSensitiveParameters(parameters) > 0) {
+                const remaining = parameters.toString();
+                if (remaining) {
+                  url.hash = `#${fragmentPrefix}${remaining}`;
+                } else {
+                  url.hash = fragmentPrefix.replace(/\?$/, '') || '';
+                }
               }
             }
             return url.href;
-          } catch { return value.replace(/([?&](?:utilisateur|user|email|mail|token|session)=)[^&#\s]*/gi, '$1[redacted]'); }
+          } catch {
+            const sensitiveKeys = 'utilisateur|user(?:name|_?id)?|email(?:address)?|e-mail|mail|token|access_token|refresh_token|id_token|auth_token|oauth_token|oauth_verifier|code|session(?:_?id)?|sid|authorization|api[_-]?key|client[_-]?secret|password|passwd|secret|jwt|csrf(?:_?token)?|xsrf(?:_?token)?|phpsessid';
+            const fallbackPattern = new RegExp('([?&#](?:' + sensitiveKeys + ')=)[^&#\\s]*', 'gi');
+            return value.replace(fallbackPattern, '$1[redacted]');
+          }
         }
-
         function cleanCloneElement(source, clone) {
           for (const attr of [...clone.attributes]) {
             if (/^t:formdata$/i.test(attr.name) || /^on/i.test(attr.name)) {
@@ -177,7 +228,7 @@ button.addEventListener('click', async () => {
         }
         return {
           html,
-          url: location.href,
+          url: sanitizeUrl(location.href),
           title: document.title || 'Annonce',
           capturedAt: new Date().toISOString(),
           jsonLdCount: jsonLdScripts.length,
@@ -193,8 +244,8 @@ button.addEventListener('click', async () => {
     const data = results?.[0]?.result;
     if (!data?.html) throw new Error('Impossible de récupérer le HTML de la page.');
 
-    const metadata = `\n<meta name="jat-source-url" content="${data.url.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">` +
-      `\n<meta name="jat-captured-at" content="${data.capturedAt}">\n`;
+    const metadata = '\n<meta name="jat-source-url" content="' + escapeHtmlAttribute(data.url) + '">' +
+      '\n<meta name="jat-captured-at" content="' + escapeHtmlAttribute(data.capturedAt) + '">\n';
     let html = data.html;
     if (/<head(?:\s[^>]*)?>/i.test(html)) html = html.replace(/<head(?:\s[^>]*)?>/i, match => match + metadata);
 

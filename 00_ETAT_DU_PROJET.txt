@@ -1,0 +1,67 @@
+SUIVI DU PROJET — JobApplicationTracker
+Dernière mise à jour : 11/12/2026
+
+1. ÉTAT GÉNÉRAL
+- Application locale Windows : PowerShell 7 / WPF / SQLite.
+- Dépôt source : https://github.com/Romaricbernard78/JobApplicationTracker-Source
+- Branche de travail actuelle : fix/chrome-capture-metadata-cleanup
+- Pull Request #6 ouverte vers main : https://github.com/Romaricbernard78/JobApplicationTracker-Source/pull/6
+- La branche main n'a pas été modifiée et la PR n'est pas fusionnée.
+- Le poste Windows local n'est pas synchronisé automatiquement avec la branche GitHub.
+
+2. ARCHITECTURE ET AVANCEMENT ANTÉRIEUR
+- Pipeline d'analyse modulaire avec Engine, extraction LinkedIn/HTML et associations externes.
+- Association LinkedIn ↔ annonce externe : confirmation manuelle conservée, pas d'association automatique risquée.
+- Tests précédemment validés : Association.ExternalSource 17/17 ; persistance ExternalSource 20/20 ; Association.intervieweb isolée 12/12.
+- Base de production auditée en lecture seule : intégrité SQLite OK, aucune violation de clé étrangère, registre Sources/SourceDomains cohérent.
+
+3. TRAVAUX DE LA PR #6
+- Fonctions renommées :
+  - Get-SingleFileMetadata → Get-JatCaptureMetadata
+  - Get-SingleFilePages → Get-JatCapturedPages
+- Compatibilité maintenue avec les anciennes captures SingleFile contenant la ligne « url: https://... ».
+- Le nettoyage global à la fermeture de l'application a été supprimé : il pouvait effacer des captures non importées, annulées ou différées.
+- Nouveau nettoyage ciblé : Remove-TemporaryCaptureFile supprime un fichier .html ou .htm uniquement après une importation réussie ou une décision explicite de doublon.
+- Le fichier doit se trouver dans le dossier dédié de captures. Le helper refuse de supprimer un fichier situé dans le dossier d'archives, y compris si celui-ci est imbriqué dans le dossier de captures.
+- Les captures en attente, les imports annulés/échoués, les fichiers non HTML et les archives sont conservés.
+- Extension Chrome version 0.2.3.
+- L'URL d'origine est filtrée avant écriture de jat-source-url :
+  - paramètres sensibles connus dans la query string et les fragments ;
+  - OAuth code, oauth_token et oauth_verifier ;
+  - fragments avec préfixe de route, par exemple #/callback?code=... ;
+  - identifiants username/password intégrés à l'URL.
+- Les valeurs des attributs meta sont encodées en HTML.
+- Les métadonnées sont insérées avec de vrais retours à la ligne, pas avec les caractères littéraux « \n ».
+- Le filtrage reste ciblé sur les noms de paramètres sensibles connus ; il ne prétend pas identifier toute donnée personnelle qui serait encodée arbitrairement dans un chemin d'URL.
+
+4. TESTS ET VALIDATION
+- Dernière CI PR : run 48814563533, réussite, sur le commit df2d5741b3726ef18cbc249e01cd14ee6d24c642.
+- Registre des modules : 11/11.
+- Module planner : 6/6.
+- Contrats : 6/6.
+- Exécuteur hiérarchique : 9/9.
+- Modules maîtres réels : 12/12.
+- Services Engine : 7/7.
+- Intégration Chrome Native Messaging : 8/8.
+- Test comportemental JavaScript URL/métadonnées : réussi.
+- Métadonnées et cycle de vie des captures : 8/8.
+- Parsing du bootstrap de l'application : réussi.
+- Les 10 remarques inline Sourcery de la PR ont été traitées ; les 10 fils de revue sont résolus.
+- La première relance CI a échoué à cause d'une erreur de structure dans le nouveau fichier de test PowerShell ; le test a été corrigé et la relance suivante est verte.
+
+5. DÉCISIONS
+- Conserver le format historique SingleFile en lecture seule pour les anciennes archives.
+- Ne pas supprimer les captures non importées à la fermeture de l'application.
+- Ne supprimer un fichier temporaire qu'après une action d'import réussie ou un traitement explicite de doublon.
+- Ne jamais supprimer les fichiers du dossier d'archives, même s'il est imbriqué dans le dossier de captures.
+- Ne pas modifier main avant revue et validation.
+- Aucune fusion n'a été effectuée.
+
+6. PROCHAINES ÉTAPES
+1. Effectuer la revue finale de la PR #6 ; ne fusionner qu'après décision explicite.
+2. Après fusion, synchroniser les fichiers concernés sur le poste Windows.
+3. En environnement TEST, capturer une annonce réelle avec l'extension 0.2.3.
+4. Vérifier jat-source-url, jat-captured-at, la source détectée, l'import et l'archivage.
+5. Vérifier qu'une capture non importée ou un import annulé reste disponible après fermeture.
+6. Vérifier qu'une capture traitée est nettoyée sans toucher aux archives.
+7. Vérifier l'import d'une ancienne capture SingleFile.
