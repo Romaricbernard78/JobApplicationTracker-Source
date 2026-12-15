@@ -76,19 +76,18 @@ Dernière mise à jour : 15/12/2026
 - Aucun test d'exécution WPF réel sur le poste Windows n'est revendiqué.
 
 7. DÉCISIONS
-- Ne pas fusionner la PR #7 avant validation explicite.
+- PR #7 fusionnée dans main après validation des tests et de la revue automatisée.
 - Maintenir le fallback LinkedIn actuel tant que la migration de l'extraction n'est pas terminée et testée.
-- Ne pas synchroniser l'application locale avant fusion et audit de compatibilité des fichiers divergents.
+- Ne pas synchroniser l'application locale avant comparaison et réconciliation des fichiers divergents.
 - Ne jamais utiliser de copie miroir globale susceptible de supprimer les données locales.
 - Conserver la confirmation manuelle des associations et les deux archives HTML.
 
 8. PROCHAINES ÉTAPES
-1. Examiner et approuver la PR #7 ; la fusion nécessite une validation explicite.
-2. Après fusion, récupérer le commit exact de main et synchroniser le dépôt source local.
-3. Reprendre la comparaison entre D:\programation\Github\JobApplicationTracker-Source et D:\programation\JobApplicationTracker ; ne pas écraser les fichiers locaux sans comparaison fichier par fichier.
-4. Avant tout lancement, confirmer que EnvProdHomol.json sélectionne TEST et que la base et les archives TEST sont les cibles actives.
-5. Effectuer les essais Windows réels : démarrage Engine/GUI/Chrome, capture extension 0.2.3, import HTML, annulation, fermeture, nettoyage ciblé et conservation des archives.
-6. Tester LinkedIn seul, LinkedIn + source externe ContactRH, Intervieweb/REEL, candidate de correspondance par contenu et refus de l'association.
-7. Vérifier la reprise par le moteur historique lorsque NeedsLegacyFallback est vrai, puis le merge modulaire lorsque ce signal sera désactivé dans une étape ultérieure.
-8. Tester une ancienne capture SingleFile.
-9. Ne passer en production qu'après validation de tous les essais TEST et nouvelle sauvegarde vérifiée.
+1. Synchroniser le dépôt source local sur le commit main 78f55d10edd6b1f795ef543b58315be2b73d741b, après vérification de l'état Git local.
+2. Reprendre la comparaison entre D:\programation\Github\JobApplicationTracker-Source et D:\programation\JobApplicationTracker ; ne pas écraser les fichiers locaux sans comparaison fichier par fichier.
+3. Avant tout lancement, confirmer que EnvProdHomol.json sélectionne TEST et que la base et les archives TEST sont les cibles actives.
+4. Effectuer les essais Windows réels : démarrage Engine/GUI/Chrome, capture extension 0.2.3, import HTML, annulation, fermeture, nettoyage ciblé et conservation des archives.
+5. Tester LinkedIn seul, LinkedIn + source externe ContactRH, Intervieweb/REEL, candidat de correspondance par contenu et refus de l'association.
+6. Vérifier la reprise par le moteur historique lorsque NeedsLegacyFallback est vrai, puis le merge modulaire lorsque ce signal sera désactivé dans une étape ultérieure.
+7. Tester une ancienne capture SingleFile.
+8. Ne passer en production qu'après validation de tous les essais TEST et nouvelle sauvegarde vérifiée.
