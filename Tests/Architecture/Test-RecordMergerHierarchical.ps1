@@ -149,6 +149,12 @@ Assert-JatRecordMergerTest -Name 'Legacy flat Extraction.LinkedIn result remains
 
 Assert-JatRecordMergerTest -Name 'Global legacy fallback still prevents modular merge' -Test {
     $record = New-JatTestRecord
+    $record.Company = 'Original company'
+    $record.JobTitle = 'Original job title'
+    $record.Location = 'Original location'
+    $record.Reference = 'ORIGINAL-REFERENCE'
+    $originalRecordJson = $record | ConvertTo-Json -Depth 10 -Compress
+
     $analysis = [PSCustomObject]@{
         RequiresLegacyFallback = $true
         Results = @(
@@ -166,7 +172,11 @@ Assert-JatRecordMergerTest -Name 'Global legacy fallback still prevents modular 
 
     $result = & $invokeMerge -Record $record -AnalysisResult $analysis
     if ($result.Applied) { throw 'Modular data was applied despite global fallback.' }
-    if ($result.Record.Company -ne '') { throw 'The original record was modified despite global fallback.' }
+
+    $resultRecordJson = $result.Record | ConvertTo-Json -Depth 10 -Compress
+    if ($resultRecordJson -cne $originalRecordJson) {
+        throw 'The returned record differs from the original record despite global fallback.'
+    }
 }
 
 Remove-Module -Name $module.Name -Force -ErrorAction SilentlyContinue
