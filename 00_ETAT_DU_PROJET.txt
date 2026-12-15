@@ -60,7 +60,7 @@ Dernière mise à jour : 15/12/2026
 - La PR #6 est fusionnée après sauvegarde confirmée par l'utilisateur et CI verte.
 
 6. AUDIT ARCHITECTURE — 15/12/2026
-- Vérification du transfert des payloads dans Core/HierarchicalExecutor.psm1 : les clés des payloads IDictionary sont copiées directement dans le contexte enfant avant l'appel à Invoke-JatModule. Aucun défaut de transmission n'a été identifié pour LinkedIn, LinkedInSource et ExternalSource.
+- Vérification du transfert des payloads dans Core/HierarchicalExecutor.psm1 : les clés des dictionnaires de données sont copiées directement dans le contexte enfant avant l'appel à Invoke-JatModule. Aucun défaut de transmission des données d'extraction, du descripteur de capture et de l'annonce externe n'a été identifié.
 - Vérification de Master.Extraction : le contexte de capture (HTML, URL, chemin d'archive, métadonnées) est hérité par le module enfant ; le résultat est agrégé dans Master.Extraction.Data, avec LinkedIn pour les captures LinkedIn.
 - Vérification de Master.Association : les données LinkedIn sont récupérées depuis ModuleResults['Master.Extraction']; ExternalSource et Intervieweb sont appelés via le dispatcher avec leurs payloads respectifs.
 - Vérification du planner et du registre schema 2 : Master.Association dépend de Master.Extraction ; l'ordre topologique place le maître d'extraction avant le maître d'association. Intervieweb dépend d'ExternalSource et le maître l'appelle dans cet ordre.
