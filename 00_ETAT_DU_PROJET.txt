@@ -1,5 +1,5 @@
 SUIVI DU PROJET — JobApplicationTracker
-Dernière mise à jour : 11/12/2026
+Dernière mise à jour : 15/12/2026
 
 1. ÉTAT GÉNÉRAL
 - Application locale Windows : PowerShell 7 / WPF / SQLite.
@@ -59,12 +59,33 @@ Dernière mise à jour : 11/12/2026
 - Ne jamais supprimer les fichiers du dossier d'archives, même s'il est imbriqué dans le dossier de captures.
 - La PR #6 est fusionnée après sauvegarde confirmée par l'utilisateur et CI verte.
 
-6. PROCHAINES ÉTAPES
-1. Synchroniser la branche main sur le poste Windows.
-2. Avant tout essai, confirmer que l'application pointe toujours vers la base TEST et les archives TEST.
-3. En environnement TEST, capturer une annonce réelle avec l'extension Chrome 0.2.3.
-4. Vérifier jat-source-url, jat-captured-at, la source détectée, l'import et l'archivage.
-5. Vérifier qu'une capture non importée ou un import annulé reste disponible après fermeture.
-6. Vérifier qu'une capture traitée est nettoyée sans toucher aux archives.
-7. Vérifier l'import d'une ancienne capture SingleFile.
-8. Ne passer en production qu'après validation de ces essais et sauvegarde des données.
+6. AUDIT ARCHITECTURE — 15/12/2026
+- Vérification du transfert des payloads dans Core/HierarchicalExecutor.psm1 : les clés des payloads IDictionary sont copiées directement dans le contexte enfant avant l'appel à Invoke-JatModule. Aucun défaut de transmission n'a été identifié pour LinkedIn, LinkedInSource et ExternalSource.
+- Vérification de Master.Extraction : le contexte de capture (HTML, URL, chemin d'archive, métadonnées) est hérité par le module enfant ; le résultat est agrégé dans Master.Extraction.Data, avec LinkedIn pour les captures LinkedIn.
+- Vérification de Master.Association : les données LinkedIn sont récupérées depuis ModuleResults['Master.Extraction']; ExternalSource et Intervieweb sont appelés via le dispatcher avec leurs payloads respectifs.
+- Vérification du planner et du registre schema 2 : Master.Association dépend de Master.Extraction ; l'ordre topologique place le maître d'extraction avant le maître d'association. Intervieweb dépend d'ExternalSource et le maître l'appelle dans cet ordre.
+- Vérification de AnalysisJob et du bootstrap : le GUI transmet AnalyzeCapture à Engine ; le RequestHandler appelle Invoke-JatAnalysisJob ; les résultats agrégés sont adaptés pour l'interface d'association.
+- Mode migration toujours actif : Extraction.LinkedIn et Extraction.GenericHtml demandent actuellement le fallback legacy. Le moteur bloque donc la persistance modulaire quand ce signal est présent. Les tests d'intégration réels vérifient explicitement ce comportement.
+- Défaut identifié puis corrigé sur une branche dédiée : RecordMerger cherchait uniquement un résultat plat Extraction.LinkedIn, alors que le moteur schema 2 ne retourne que les résultats des maîtres. La PR #7 ajoute la résolution de Master.Extraction.Data.LinkedIn / ExtractedData tout en conservant la compatibilité avec les plans plats.
+- PR #7 : https://github.com/Romaricbernard78/JobApplicationTracker-Source/pull/7 ; ouverte, non fusionnée.
+- CI de la PR #7 : les deux exécutions architecture-tests observées sont terminées avec succès ; le nouveau test « Test RecordMerger hierarchical result compatibility » est réussi. Aucun commentaire de revue inline Sourcery n'a été reçu au moment de cette mise à jour.
+- Aucun fichier de base de données, archive, capture ou application locale n'a été modifié.
+- Aucun test d'exécution WPF réel sur le poste Windows n'est revendiqué.
+
+7. DÉCISIONS
+- Ne pas fusionner la PR #7 avant validation explicite.
+- Maintenir le fallback LinkedIn actuel tant que la migration de l'extraction n'est pas terminée et testée.
+- Ne pas synchroniser l'application locale avant fusion et audit de compatibilité des fichiers divergents.
+- Ne jamais utiliser de copie miroir globale susceptible de supprimer les données locales.
+- Conserver la confirmation manuelle des associations et les deux archives HTML.
+
+8. PROCHAINES ÉTAPES
+1. Examiner et approuver la PR #7 ; la fusion nécessite une validation explicite.
+2. Après fusion, récupérer le commit exact de main et synchroniser le dépôt source local.
+3. Reprendre la comparaison entre D:\programation\Github\JobApplicationTracker-Source et D:\programation\JobApplicationTracker ; ne pas écraser les fichiers locaux sans comparaison fichier par fichier.
+4. Avant tout lancement, confirmer que EnvProdHomol.json sélectionne TEST et que la base et les archives TEST sont les cibles actives.
+5. Effectuer les essais Windows réels : démarrage Engine/GUI/Chrome, capture extension 0.2.3, import HTML, annulation, fermeture, nettoyage ciblé et conservation des archives.
+6. Tester LinkedIn seul, LinkedIn + source externe ContactRH, Intervieweb/REEL, candidate de correspondance par contenu et refus de l'association.
+7. Vérifier la reprise par le moteur historique lorsque NeedsLegacyFallback est vrai, puis le merge modulaire lorsque ce signal sera désactivé dans une étape ultérieure.
+8. Tester une ancienne capture SingleFile.
+9. Ne passer en production qu'après validation de tous les essais TEST et nouvelle sauvegarde vérifiée.
