@@ -67,8 +67,11 @@ Dernière mise à jour : 15/12/2026
 - Vérification de AnalysisJob et du bootstrap : le GUI transmet AnalyzeCapture à Engine ; le RequestHandler appelle Invoke-JatAnalysisJob ; les résultats agrégés sont adaptés pour l'interface d'association.
 - Mode migration toujours actif : Extraction.LinkedIn et Extraction.GenericHtml demandent actuellement le fallback legacy. Le moteur bloque donc la persistance modulaire quand ce signal est présent. Les tests d'intégration réels vérifient explicitement ce comportement.
 - Défaut identifié puis corrigé sur une branche dédiée : RecordMerger cherchait uniquement un résultat plat Extraction.LinkedIn, alors que le moteur schema 2 ne retourne que les résultats des maîtres. La PR #7 ajoute la résolution de Master.Extraction.Data.LinkedIn / ExtractedData tout en conservant la compatibilité avec les plans plats.
-- PR #7 : https://github.com/Romaricbernard78/JobApplicationTracker-Source/pull/7 ; ouverte, non fusionnée.
-- CI de la PR #7 : les deux exécutions architecture-tests observées sont terminées avec succès ; le nouveau test « Test RecordMerger hierarchical result compatibility » est réussi. Aucun commentaire de revue inline Sourcery n'a été reçu au moment de cette mise à jour.
+- PR #7 : https://github.com/Romaricbernard78/JobApplicationTracker-Source/pull/7 ; fusionnée le 15/12/2026 dans main.
+- Commit de fusion PR #7 : ef4b6302e1367cf5b209a691f94ae945d4b01fc4.
+- Revue Sourcery terminée avec succès : aucune alerte de sécurité bloquante ; les deux remarques ont été traitées.
+- CI de la PR #7 : architecture-tests réussis, y compris « Test RecordMerger hierarchical result compatibility ».
+- CI après fusion sur main : run 49634569863, réussite complète.
 - Aucun fichier de base de données, archive, capture ou application locale n'a été modifié.
 - Aucun test d'exécution WPF réel sur le poste Windows n'est revendiqué.
 
