@@ -83,7 +83,7 @@ Dernière mise à jour : 15/12/2026
 - Conserver la confirmation manuelle des associations et les deux archives HTML.
 
 8. PROCHAINES ÉTAPES
-1. Synchroniser le dépôt source local sur le commit main 78f55d10edd6b1f795ef543b58315be2b73d741b, après vérification de l'état Git local.
+1. Vérifier la tête de main sur GitHub, puis synchroniser le dépôt source local avec git fetch et git pull --ff-only après vérification de l'état Git local.
 2. Reprendre la comparaison entre D:\programation\Github\JobApplicationTracker-Source et D:\programation\JobApplicationTracker ; ne pas écraser les fichiers locaux sans comparaison fichier par fichier.
 3. Avant tout lancement, confirmer que EnvProdHomol.json sélectionne TEST et que la base et les archives TEST sont les cibles actives.
 4. Effectuer les essais Windows réels : démarrage Engine/GUI/Chrome, capture extension 0.2.3, import HTML, annulation, fermeture, nettoyage ciblé et conservation des archives.
