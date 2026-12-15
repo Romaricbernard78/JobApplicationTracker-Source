@@ -119,12 +119,46 @@ function Invoke-JatRecordMerge {
     $linkedinResult = @(
         $AnalysisResult.Results |
             Where-Object {
-                $_.ModuleId -eq 'Extraction.LinkedIn'
+                (Get-JatRecordMergerValue -InputObject $_ -Name 'ModuleId') -ieq 'Extraction.LinkedIn'
             }
     ) | Select-Object -First 1
 
+    # Schema 2 returns master aggregates instead of exposing child results
+    # directly. Resolve LinkedIn extraction data from Master.Extraction
+    # while retaining compatibility with legacy flat result collections.
     if ($null -eq $linkedinResult) {
-        $diagnostics.Add('No LinkedIn extraction result was found.')
+        $extractionMaster = @(
+            $AnalysisResult.Results |
+                Where-Object {
+                    (Get-JatRecordMergerValue -InputObject $_ -Name 'ModuleId') -ieq 'Master.Extraction'
+                }
+        ) | Select-Object -First 1
+
+        if ($null -ne $extractionMaster) {
+            $masterData = Get-JatRecordMergerValue -InputObject $extractionMaster -Name 'Data'
+            $linkedinData = Get-JatRecordMergerValue -InputObject $masterData -Name 'LinkedIn'
+
+            if ($null -eq $linkedinData) {
+                $captureSource = [string](Get-JatRecordMergerValue -InputObject $masterData -Name 'CaptureSource')
+                if ($captureSource -ieq 'linkedin') {
+                    $linkedinData = Get-JatRecordMergerValue -InputObject $masterData -Name 'ExtractedData'
+                }
+            }
+
+            if ($null -ne $linkedinData) {
+                $linkedinResult = [PSCustomObject]@{
+                    ModuleId = 'Extraction.LinkedIn'
+                    Status = Get-JatRecordMergerValue -InputObject $extractionMaster -Name 'Status'
+                    NeedsLegacyFallback = Get-JatRecordMergerValue -InputObject $extractionMaster -Name 'NeedsLegacyFallback'
+                    Data = $linkedinData
+                }
+                $diagnostics.Add('LinkedIn extraction data resolved from Master.Extraction aggregate.')
+            }
+        }
+    }
+
+    if ($null -eq $linkedinResult) {
+        $diagnostics.Add('No LinkedIn extraction result was found in the flat results or Master.Extraction aggregate.')
 
         return [PSCustomObject]@{
             Record = $mergedRecord
