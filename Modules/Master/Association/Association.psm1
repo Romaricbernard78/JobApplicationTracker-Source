@@ -96,14 +96,25 @@ function Invoke-JatModule {
             if ($externalResponse.Status -in @('Failed', 'Rejected', 'Skipped') -or $externalResponse.NeedsLegacyFallback) { $needsFallback = $true }
         }
     }
-    elseif ($availableChildIds -contains 'Association.ExternalSource') {
-        $diagnostics.Add('External association was selected but LinkedIn data or the external capture is missing.')
+    elseif ($availableChildIds -contains 'Association.ExternalSource' -and $null -ne $linkedinData) {
+        $diagnostics.Add('External association was selected but the external capture is missing.')
         $needsFallback = $true
     }
 
-    if ($availableChildIds -contains 'Association.intervieweb' -and $null -ne $externalSource) {
+    $interviewebSource = $externalSource
+    if ($null -eq $interviewebSource) {
+        $interviewebSource = @{
+            SourceUrl = [string]$Context['SourceUrl']
+            CanonicalUrl = [string]$Context['SourceUrl']
+            Html = $Context['Html']
+            SourcePath = $Context['SourcePath']
+            Metadata = $Context['Metadata']
+        }
+    }
+
+    if ($availableChildIds -contains 'Association.intervieweb' -and $null -ne $interviewebSource) {
         $dispatcher = $Context['InvokeChildModule']
-        $interviewebResponse = & $dispatcher -TargetModuleId 'Association.intervieweb' -Operation 'IdentifyPartnerPlatform' -Payload @{ ExternalSource = $externalSource }
+        $interviewebResponse = & $dispatcher -TargetModuleId 'Association.intervieweb' -Operation 'IdentifyPartnerPlatform' -Payload @{ ExternalSource = $interviewebSource }
 
         if ($null -eq $interviewebResponse) {
             $diagnostics.Add('Intervieweb child returned no response.')
