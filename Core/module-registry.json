@@ -73,9 +73,7 @@
       "Path": "Modules/Association/Intervieweb.psm1",
       "Enabled": true,
       "Priority": 40,
-      "Dependencies": [
-        "Association.ExternalSource"
-      ]
+      "Dependencies": []
     },
     {
       "Id": "Communication.Chrome",
