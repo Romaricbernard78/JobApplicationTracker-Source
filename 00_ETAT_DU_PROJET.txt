@@ -91,3 +91,34 @@ Dernière mise à jour : 15/12/2026
 6. Vérifier la reprise par le moteur historique lorsque NeedsLegacyFallback est vrai, puis le merge modulaire lorsque ce signal sera désactivé dans une étape ultérieure.
 7. Tester une ancienne capture SingleFile.
 8. Ne passer en production qu'après validation de tous les essais TEST et nouvelle sauvegarde vérifiée.
+
+9. ÉTAT AU 17/12/2026 — BRANCHE DE MIGRATION
+- Le dépôt source local du poste Windows et GitHub main avaient été synchronisés et vérifiés au commit 7fbeceab8809835a8647e5ebf9c9d873a33518a8, working tree propre.
+- Une branche dédiée migration/schema2-integration a été créée depuis main pour isoler les travaux de migration. La branche main n'a pas été modifiée.
+- La branche a été récupérée sur le poste Windows et activée avec suivi de origin/migration/schema2-integration.
+- Vérification locale fournie le 17/12/2026 :
+  - git status --short --branch : ## migration/schema2-integration...origin/migration/schema2-integration
+  - git rev-parse HEAD : c35f1447fcb8c9795bdbe7641f37588f45d44696
+  - git rev-parse origin/migration/schema2-integration : c35f1447fcb8c9795bdbe7641f37588f45d44696
+  - Le dépôt local est propre et aligné sur la branche distante.
+- Correction de casse des répertoires de documentation effectuée uniquement sur migration/schema2-integration :
+  - Les documents Docs/Architecture/Chrome-Communication.md et Docs/Architecture/HierarchicalArchitecture.md ont été déplacés sous docs/architecture/.
+  - docs/architecture/module-system-v2.md est conservé.
+  - Les contenus des deux fichiers déplacés sont identiques aux originaux (SHA blob inchangés).
+  - L'ancien chemin Docs/Architecture ne contient plus de fichiers ; les trois documents sont réunis sous docs/architecture.
+  - Aucun document n'a été réécrit et main reste inchangée.
+- Dernier commit de migration/schema2-integration : c35f1447fcb8c9795bdbe7641f37588f45d44696.
+- La branche est prête pour les travaux de migration et de réconciliation contrôlée.
+- Aucune synchronisation de l'application locale D:\programation\JobApplicationTracker n'a été faite.
+- La base de données, les archives, les configurations et les scripts locaux non suivis restent à préserver.
+- Aucune validation WPF Windows réelle de la pile Schema 2 n'a encore été effectuée.
+
+10. PROCHAINES ÉTAPES IMMÉDIATES
+1. Sur migration/schema2-integration, vérifier le dépôt et l'arborescence docs/architecture après checkout :
+   - git status --short --branch
+   - Get-ChildItem .\docs\architecture
+   - Test-Path .\Docs\Architecture
+2. Vérifier les chemins Config/Sources.json et l'entrée aberrante « ource repository » signalée dans l'ancien rapport de comparaison ; ne rien supprimer avant confirmation.
+3. Reprendre l'intégration de l'architecture Schema 2 depuis cette branche, en conservant le fallback legacy jusqu'à validation des tests.
+4. Avant toute synchronisation vers D:\programation\JobApplicationTracker, refaire une comparaison ciblée fichier par fichier et préserver données, DB, archives, Config, scripts et tests locaux.
+5. Mettre à jour cette fiche à chaque jalon significatif et à la fin de chaque session.
