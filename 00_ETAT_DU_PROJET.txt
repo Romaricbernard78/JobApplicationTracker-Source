@@ -1,5 +1,5 @@
 SUIVI DU PROJET — JobApplicationTracker
-Dernière mise à jour : 15/12/2026
+Dernière mise à jour : 17/12/2026
 
 1. ÉTAT GÉNÉRAL
 - Application locale Windows : PowerShell 7 / WPF / SQLite.
@@ -114,11 +114,30 @@ Dernière mise à jour : 15/12/2026
 - Aucune validation WPF Windows réelle de la pile Schema 2 n'a encore été effectuée.
 
 10. PROCHAINES ÉTAPES IMMÉDIATES
-1. Sur migration/schema2-integration, vérifier le dépôt et l'arborescence docs/architecture après checkout :
+1. Vérifier sur le poste Windows l'arborescence docs/architecture de la branche migration/schema2-integration :
    - git status --short --branch
    - Get-ChildItem .\docs\architecture
    - Test-Path .\Docs\Architecture
-2. Vérifier les chemins Config/Sources.json et l'entrée aberrante « ource repository » signalée dans l'ancien rapport de comparaison ; ne rien supprimer avant confirmation.
-3. Reprendre l'intégration de l'architecture Schema 2 depuis cette branche, en conservant le fallback legacy jusqu'à validation des tests.
-4. Avant toute synchronisation vers D:\programation\JobApplicationTracker, refaire une comparaison ciblée fichier par fichier et préserver données, DB, archives, Config, scripts et tests locaux.
-5. Mettre à jour cette fiche à chaque jalon significatif et à la fin de chaque session.
+2. Reprendre l'intégration et l'audit de l'architecture Schema 2 depuis cette branche, en conservant le fallback legacy jusqu'à validation des tests.
+3. Avant toute synchronisation vers D:\programation\JobApplicationTracker, refaire une comparaison ciblée fichier par fichier et préserver données, DB, archives, Config, scripts et tests locaux.
+4. Mettre à jour cette fiche à chaque jalon significatif et à la fin de chaque session.
+
+
+11. NETTOYAGE DU DÉPÔT — 17/12/2026
+- Le dépôt local du poste Windows a récupéré la dernière fiche de suivi avant le nettoyage (commit 992e60bd4a16cdac26552f5a5335861498cc4904).
+- Investigation de l'entrée Git anormale « ource repository\357\200\242 » :
+  - Git la suivait comme un fichier de 4 689 octets.
+  - Son blob (6a48f233ecb518b26b15e7aeca98738688fb58cb) contenait uniquement un diff Git de création de Config/Sources.json ; ce n'était pas la configuration elle-même.
+  - L'entrée a été ajoutée dans le commit c2ff31761e09c49fb5dc3249d4bd145dbfa5cc08 (« Update extraction architecture and tests », 04/12/2026).
+  - Ce commit est un ancêtre de main et de migration/schema2-integration ; la suppression a donc été préparée uniquement sur la branche de migration, sans réécrire l'historique.
+- Config/Sources.json a été vérifié en lecture : fichier Git suivi, contenu JSON lisible, sources et domaines présents. Aucune modification effectuée.
+- Suppression contrôlée du seul artefact parasite avec git rm, puis vérification du diff indexé : un seul fichier supprimé, 62 lignes, aucune autre modification.
+- Commit de nettoyage créé sur migration/schema2-integration :
+  - d7ebf68f082f1951961630cabf3af06a42ec81fc
+  - Message : « Remove accidental Git diff artifact »
+- Commit poussé avec succès sur origin/migration/schema2-integration le 17/12/2026.
+- Vérification fournie par l'utilisateur après push :
+  - git status --short --branch : ## migration/schema2-integration...origin/migration/schema2-integration (working tree propre, branche alignée).
+  - git rev-parse HEAD et git rev-parse origin/migration/schema2-integration retournent tous deux d7ebf68f082f1951961630cabf3af06a42ec81fc.
+- main n'a pas été modifiée directement. L'artefact reste dans l'historique de main tant que la branche de migration n'a pas été fusionnée ; la suppression sera apportée par une future intégration de migration.
+- Aucune modification de l'application locale, de la base de données, des archives ou des autres fichiers de configuration n'a été effectuée.
