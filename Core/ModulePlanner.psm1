@@ -168,9 +168,8 @@ function Get-JatModulePlan {
 
     $externalAssociationRequested = (
         $HasExternalSource -or
-		$associationHint -ieq 'external-source' -or
-		-not [string]::IsNullOrWhiteSpace($partnerSource) -or
-		$interviewebDetected
+        $associationHint -ieq 'external-source' -or
+        (-not [string]::IsNullOrWhiteSpace($partnerSource) -and -not $interviewebDetected)
     )
 
     if ($externalAssociationRequested) {
