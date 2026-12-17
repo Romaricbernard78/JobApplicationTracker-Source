@@ -120,7 +120,7 @@ try {
                 Path = 'Modules/Association/Intervieweb.psm1'
                 Enabled = $true
                 Priority = 20
-                Dependencies = @('Association.ExternalSource')
+                Dependencies = @()
             }
         )
     }
@@ -216,6 +216,45 @@ try {
         $result = @($analysis.Results | Where-Object { $_.ModuleId -eq 'Master.Association' })[0]
         if ($null -eq $result -or $result.Data.Intervieweb.Company -ne 'REEL') {
             throw 'The REEL Intervieweb tenant was not identified.'
+        }
+    }
+
+    $standaloneInterviewebUrl = 'https://inrecruitingfr.intervieweb.it/reel/jobs/44574408/fr'
+    $standaloneInterviewebMetadata = @{
+        'jat-capture-source' = 'company_website'
+        'jat-association-hint' = 'intervieweb'
+        'jat-partner-source' = 'intervieweb'
+        'jat-source-url' = $standaloneInterviewebUrl
+    }
+    $standaloneInterviewebPlan = Get-JatModulePlan -Metadata $standaloneInterviewebMetadata -Registry $registry -HasExternalSource $false
+    $standaloneInterviewebContext = @{
+        Html = $externalHtml
+        SourcePath = 'Annonces_test/company_website/reel-standalone.htm'
+        SourceUrl = $standaloneInterviewebUrl
+        Metadata = $standaloneInterviewebMetadata
+    }
+    $standaloneInterviewebAnalysis = & $invokeCommand -Plan $standaloneInterviewebPlan -Context $standaloneInterviewebContext -ProjectRoot $tempRoot
+
+    Assert-JatMasterTest -Name 'Standalone Intervieweb capture selects only the Intervieweb association child' -Test {
+        $children = @($standaloneInterviewebPlan.MasterChildMap['Master.Association'])
+        if ($children -notcontains 'Association.intervieweb') {
+            throw 'Intervieweb child was not selected for a standalone Intervieweb capture.'
+        }
+        if ($children -contains 'Association.ExternalSource') {
+            throw 'ExternalSource child was incorrectly selected without a LinkedIn/external association request.'
+        }
+    }
+
+    Assert-JatMasterTest -Name 'Standalone Intervieweb capture is identified without association fallback' -Test {
+        if (-not $standaloneInterviewebAnalysis.Success) {
+            throw ('Standalone Intervieweb analysis failed: ' + $standaloneInterviewebAnalysis.Error)
+        }
+        $association = @($standaloneInterviewebAnalysis.Results | Where-Object { $_.ModuleId -eq 'Master.Association' })[0]
+        if ($null -eq $association -or $association.Data.Intervieweb.Company -ne 'REEL') {
+            throw 'Standalone REEL tenant identification was not aggregated by Master.Association.'
+        }
+        if ($association.NeedsLegacyFallback) {
+            throw 'Standalone Intervieweb identification incorrectly requested legacy association fallback.'
         }
     }
 
