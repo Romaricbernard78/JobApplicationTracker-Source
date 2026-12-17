@@ -141,3 +141,27 @@ Dernière mise à jour : 17/12/2026
   - git rev-parse HEAD et git rev-parse origin/migration/schema2-integration retournent tous deux d7ebf68f082f1951961630cabf3af06a42ec81fc.
 - main n'a pas été modifiée directement. L'artefact reste dans l'historique de main tant que la branche de migration n'a pas été fusionnée ; la suppression sera apportée par une future intégration de migration.
 - Aucune modification de l'application locale, de la base de données, des archives ou des autres fichiers de configuration n'a été effectuée.
+
+12. CORRECTION ASSOCIATION INTERVIEWEB AUTONOME — 17/12/2026
+- Audit de Master.Association : la dépendance de Association.intervieweb vers Association.ExternalSource était artificielle. Le dispatcher imposait l'exécution préalable d'ExternalSource, empêchant l'identification Intervieweb lorsqu'une annonce ATS était importée seule.
+- Core/module-registry.json : dépendance supprimée. Les deux modules enfants sont indépendants ; le maître conserve l'ordre d'appel lorsqu'ils sont tous les deux sélectionnés.
+- Core/ModulePlanner.psm1 : une capture identifiée Intervieweb seule ne sélectionne plus automatiquement Association.ExternalSource. ExternalSource reste sélectionné lorsqu'une source externe est réellement fournie ou explicitement demandée.
+- Modules/Master/Association/Association.psm1 : si aucune capture externe distincte n'est fournie, le maître transmet à Association.intervieweb les informations de la capture courante (URL, HTML, archive et métadonnées).
+- Tests/Architecture/Test-RealMasterModules.ps1 : fixture mise à jour et deux tests ajoutés : sélection du seul enfant Intervieweb pour une capture autonome ; identification du tenant REEL sans fallback association.
+- Commits de code créés sur migration/schema2-integration :
+  - 48a13696131a2c6ab732e2e32d289621a4a44636 — décorrélation de la dépendance dans le registre.
+  - 5480d3a0b5073e19c62174e33f294ac5c3020cba — sélection autonome dans le planner.
+  - ec234d63dd895bf1a09c3537a902fd405a5e7de4 — prise en charge de la capture Intervieweb courante.
+  - 821701c7be0f495614f435d260fdbb25ff94cf57 — test d'intégration autonome.
+- CI GitHub Actions : run 50019538828 (run 560), conclusion SUCCESS. Tous les contrôles sont verts, notamment registre, planner, exécuteur hiérarchique, modules maîtres réels, services Engine, extension Chrome, nettoyage des captures et parsing du bootstrap.
+- Le test réel des maîtres confirme que le scénario Intervieweb autonome identifie REEL et ne déclenche pas de fallback d'association.
+- Le fallback legacy global de l'extraction reste inchangé. Aucun changement de comportement de persistance n'a été activé.
+- Aucun fichier de l'application locale Windows, aucune base de données, archive ou configuration locale n'a été modifié.
+
+13. PROCHAINES ÉTAPES
+1. Sur le poste Windows, récupérer les commits de migration/schema2-integration avec git pull --ff-only origin migration/schema2-integration après vérification de git status.
+2. Vérifier que le dépôt local est propre et aligné sur origin/migration/schema2-integration.
+3. Poursuivre l'audit des services Engine/Chrome et du cycle de vie GUI, puis reprendre l'analyse du fallback des modules d'extraction LinkedIn et GenericHtml.
+4. Garder la synchronisation de l'application locale en attente : aucune copie vers D:\programation\JobApplicationTracker avant audit complet, comparaison fichier par fichier et essais Windows réels.
+5. Mettre à jour cette fiche au prochain jalon.
+
