@@ -1,0 +1,140 @@
+# JobApplicationTracker module architecture
+
+## Runtime topology
+
+The application uses registry schema 2. The Engine is the only component that selects and executes business masters. It never schedules a child module directly.
+
+    Application host
+        |
+        v
+      Engine
+        |-----------------------------|
+        |                             |
+        v                             v
+    Master.Extraction             Master.Association
+        |                             |
+        |                             +--> Association.ExternalSource
+        |                             |
+        |                             +--> Association.intervieweb
+        |
+        +--> Extraction.LinkedIn
+        |
+        +--> Extraction.GenericHtml
+
+    Engine-managed services
+        |
+        +--> Communication.Chrome
+        |
+        +--> Interface.GUI
+
+The Chrome extension remains an external component. Communication.Chrome only transports messages between the extension/native host and the application; it does not capture pages or perform extraction.
+
+## Module roles
+
+### Master
+
+A master is a business orchestrator. It receives the capture context and the list of child modules selected for it. It may invoke only those children through the InvokeChildModule dispatcher supplied by Engine.
+
+A master returns one normalized New-JatModuleResult. Child results are aggregated into the master's Data and are not exposed as top-level Engine results.
+
+Current masters:
+
+- Master.Extraction: chooses LinkedIn or GenericHtml and aggregates the extracted job data.
+- Master.Association: coordinates external-source matching and Intervieweb identification. It preserves the external association decision and marks candidates that require core/manual validation.
+
+### Child
+
+A child performs one specialized operation. It does not receive a child dispatcher and cannot invoke sibling or cross-master children directly.
+
+The dispatcher verifies:
+
+- the caller is the current master;
+- the target child is enabled and selected in the plan;
+- the child belongs to that master;
+- child dependencies have already completed;
+- the call and response satisfy the module-call contracts.
+
+Child dependencies may point to another child under the same master or to a previously executed master. Cross-master child-to-child dependencies are rejected; cross-domain exchange is expressed as a master dependency and is mediated by Engine.
+
+### Service
+
+A service is a long-lived application component, not a request-time business module. It exposes Start-JatService and Stop-JatService.
+
+Current services:
+
+- Communication.Chrome: owns the Windows named-pipe transport.
+- Interface.GUI: owns the GUI lifecycle boundary and receives Engine callbacks.
+
+Engine starts background services before the GUI and stops services in reverse order. Service dependencies are declared in the registry and checked before startup.
+
+## Engine and module-call contracts
+
+Core/Contracts.psm1 provides:
+
+- the existing module result contract;
+- New-JatModuleCallRequest / Test-JatModuleCallRequest;
+- New-JatModuleCallResponse / Test-JatModuleCallResponse.
+
+Requests contain a correlation GUID, caller ID, target ID, operation and normalized payload. Responses preserve the correlation ID, target ID, status, data, diagnostics and NeedsLegacyFallback.
+
+The hierarchical executor runs modules sequentially in an isolated PowerShell runspace. Each master receives previous master results through ModuleResults. Its children are invoked sequentially through the dispatcher. Only master results return to the kernel/persistence layer.
+
+Schema 1 remains supported by the legacy flat execution path for compatibility tests and migration scenarios.
+In that compatibility path, Engine exposes prior outputs only through the generic ModuleResults dictionary. A consuming module resolves the specific prior result it needs; Engine contains no LinkedIn-specific context injection.
+
+## GUI and Chrome lifecycle
+
+At application startup, the host calls Start-JatEngine.
+
+1. Engine starts Communication.Chrome.
+2. Engine creates an Engine-mediated receiver callback for Chrome messages.
+3. Engine starts Interface.GUI last and supplies the GUI host callback, the Chrome receiver and the Engine request-submission callback.
+4. The GUI host runs until the WPF window closes.
+5. Engine stops GUI and then Chrome communication.
+
+The main WPF window layout and window creation now live in Modules/Interface/GUI/GUI.psm1. SuiviCandidatures.ps1 remains the application host for data-bound controls, event handlers and application-specific dialogs; it receives the window factory and Engine callbacks from Interface.GUI. Moving the remaining event-handler and dialog implementation into the module is a separate extraction step, deliberately kept distinct from this runtime migration.
+
+The named-pipe transport:
+
+- retains the existing per-user pipe-name convention;
+- uses current-user-only pipe access;
+- accepts JSON-line requests;
+- limits a message to 1 MB and the pending queue to 100 requests;
+- returns a queued acknowledgement;
+- exposes a receiver to the GUI only through Engine.
+
+The current wire contract is deliberately transport-only (request plus acknowledgement). The communication module is the extension boundary for a later correlated response/outbound-message channel; capture and extraction logic will remain outside this service.
+
+The GUI does not dequeue messages while an import dialog is open. This preserves the required sequential capture/validation workflow: a second capture remains queued until the first modal import dialog closes.
+
+## Association safety
+
+Association remains a candidate-generation operation, not an automatic attachment.
+
+- URL/partner-key evidence is evaluated by the association children.
+- Description comparison remains a secondary source of evidence.
+- The association master sets AutoAssociationAllowed = false.
+- Candidates requiring validation are marked for manual confirmation.
+- Both source archives remain preserved.
+
+The Engine does not let a child result bypass its master or the kernel's manual-confirmation path.
+
+## Migration status
+
+The schema 2 registry and real master modules are active on the architecture branch. The current LinkedIn and GenericHtml extraction children still request legacy fallback. Consequently, the Engine continues to signal NeedsLegacyFallback for those captures; this is intentional until extraction parity is proven. The legacy extraction path remains authoritative for persistence during that period.
+
+The association master is already exercised against the real ExternalSource and Intervieweb children, including an exact partner-URL match and the manual-validation safeguards.
+
+## Architecture tests
+
+The workflow .github/workflows/powershell-architecture-tests.yml runs:
+
+- registry role, parent, dependency and path validation;
+- schema 1 and schema 2 planning;
+- module-call contract validation;
+- isolated hierarchical execution and dispatcher authorization;
+- real extraction/association master integration;
+- Engine-managed service startup, message routing and shutdown;
+- PowerShell parser checks for AnalysisJob.psm1 and the WPF application host.
+
+The integration tests use temporary project roots and fixture registries. They do not modify application databases or production data.
