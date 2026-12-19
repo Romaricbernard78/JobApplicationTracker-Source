@@ -778,6 +778,7 @@ function Send-JatEngineChromeMessage {
     param(
         [Parameter(Mandatory)][object]$Message,
         [Parameter()][string]$ProjectRoot,
+        [Parameter()][string]$PipeName,
         [Parameter()][ValidateRange(100, 30000)][int]$TimeoutMilliseconds = 2000
     )
 
@@ -799,8 +800,10 @@ function Send-JatEngineChromeMessage {
     if ($null -eq $pipeNameCommand -or $null -eq $sendCommand) {
         throw 'Communication.Chrome does not expose its client transport API.'
     }
-    $pipeName = [string](& $pipeNameCommand)
-    return & $sendCommand -PipeName $pipeName -Message $Message -TimeoutMilliseconds $TimeoutMilliseconds
+    if ([string]::IsNullOrWhiteSpace($PipeName)) {
+        $PipeName = [string](& $pipeNameCommand)
+    }
+    return & $sendCommand -PipeName $PipeName -Message $Message -TimeoutMilliseconds $TimeoutMilliseconds
 }
 
 Export-ModuleMember -Function @(
