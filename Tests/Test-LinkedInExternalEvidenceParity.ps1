@@ -141,13 +141,13 @@ $cases = @(
     },
     [pscustomobject]@{
         Name = 'aria-label starts with Postuler sur'
-        Html = ('<a aria-label="Postuler sur le site de l’entreprise" href="' + $hrefA + '">Consulter</a>')
+        Html = ('<a aria-label="Postuler sur le site de l&#39;entreprise" href="' + $hrefA + '">Consulter</a>')
         LegacyExpected = 'careers.example.com/jobs/101'
         Schema2Expected = 'careers.example.com/jobs/101'
     },
     [pscustomobject]@{
         Name = 'Unrelated link is not application evidence'
-        Html = ('<a href="' + $hrefA + '">Découvrir l’entreprise</a>')
+        Html = ('<a href="' + $hrefA + '">Découvrir la société</a>')
         LegacyExpected = ''
         Schema2Expected = 'careers.example.com/jobs/101'
     },
