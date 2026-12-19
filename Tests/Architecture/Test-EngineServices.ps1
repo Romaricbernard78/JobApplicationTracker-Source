@@ -82,7 +82,7 @@ try {
             $script:GuiWindowFactoryAvailable = ($GuiContext.CreateMainWindow -is [scriptblock])
 
             $sendCommand = $engine.ExportedCommands["Send-JatEngineChromeMessage"]
-            $script:EngineSendAcknowledgement = & $sendCommand -Message @{ action = "capture"; path = "C:\JAT\capture.htm" } -ProjectRoot $tempRoot
+            $script:EngineSendAcknowledgement = & $sendCommand -Message @{ action = "capture"; path = "C:\JAT\capture.htm" } -ProjectRoot $tempRoot -PipeName $GuiContext.PipeName
             $script:ReceivedChromeRequest = & $GuiContext.ReceiveChromeRequest
             $script:EngineRequestReceived = & $GuiContext.SubmitEngineRequest -Request @{
                 Action = "AnalyzeCapture"
@@ -117,6 +117,9 @@ try {
     Assert-JatServiceTest -Name "Chrome communication starts before the GUI" -Test {
         if (-not $script:GuiStartCalled -or -not $script:ChromeWasRunningInGui) {
             throw "Chrome communication was not active when the GUI started."
+        }
+        if (@($engineResult.Services).Count -ne 2) {
+            throw "Service startup order cannot be checked because Engine did not start both services."
         }
         if ($engineResult.Services[0].ServiceId -ne "Communication.Chrome" -or $engineResult.Services[1].ServiceId -ne "Interface.GUI") {
             throw "Service startup order is incorrect."
