@@ -1,5 +1,5 @@
 SUIVI DU PROJET — JobApplicationTracker
-Dernière mise à jour : 17/12/2026
+Dernière mise à jour : 19/12/2026
 
 1. ÉTAT GÉNÉRAL
 - Application locale Windows : PowerShell 7 / WPF / SQLite.
@@ -165,3 +165,35 @@ Dernière mise à jour : 17/12/2026
 4. Garder la synchronisation de l'application locale en attente : aucune copie vers D:\programation\JobApplicationTracker avant audit complet, comparaison fichier par fichier et essais Windows réels.
 5. Mettre à jour cette fiche au prochain jalon.
 
+
+
+14. VALIDATION DU CYCLE DE VIE ENGINE / CHROME / GUI — 19/12/2026
+- Le test isolé du transport Named Pipe Communication.Chrome a réussi sur le poste Windows :
+  - démarrage du service avec un PipeName personnalisé ;
+  - envoi d'une requête capture ;
+  - accusé de réception {"status":"queued"} ;
+  - récupération du payload action/path par Receive-JatChromeRequest.
+- L'audit a identifié une incohérence dans Send-JatEngineChromeMessage : l'Engine recalculait systématiquement le nom du pipe par défaut, au lieu de pouvoir cibler le pipe actif fourni par le service.
+- Core/Engine.psm1 : ajout du paramètre facultatif PipeName à Send-JatEngineChromeMessage. Si PipeName n'est pas fourni, le nom par défaut est conservé.
+- Tests/Architecture/Test-EngineServices.ps1 : le test transmet maintenant GuiContext.PipeName à l'appel Engine ; l'assertion d'ordre des services vérifie d'abord que les deux services existent, évitant une erreur secondaire d'index hors limites après un échec de démarrage.
+- Commits sur migration/schema2-integration :
+  - 49f89ea880d9fa5619d0d0eb1d311cf9f543e3b9 — Allow Engine Chrome requests to target the active pipe.
+  - 5404d3dac70b05185a318f38808ffeca73e8c0e7 — Fix Engine service test pipe routing and guard startup assertions.
+- Le poste Windows a récupéré les deux commits avec git pull --ff-only origin migration/schema2-integration ; fast-forward de 3274534 vers 5404d3d.
+- Vérification locale fournie le 19/12/2026 :
+  - git status --short --branch : ## migration/schema2-integration...origin/migration/schema2-integration (working tree propre et aligné).
+  - Test lancé : pwsh -NoProfile -File .\Tests\Architecture\Test-EngineServices.ps1
+  - Résultat : 7 passed, 0 failed.
+  - Les sept contrôles passent : démarrage des deux services, ordre Chrome avant GUI, factory WPF, envoi Engine vers Chrome, réception via callback GUI, routage GUI vers Engine et arrêt inverse avec libération du pipe.
+- Conclusion : le transport Named Pipe isolé et l'intégration Engine/Chrome/GUI couverte par ce test sont validés sur le poste Windows. Cela ne constitue pas encore une validation de l'application WPF réelle ni de l'extension Chrome en situation complète.
+- Aucun fichier de l'application locale D:\programation\JobApplicationTracker, aucune base, archive ou configuration locale n'a été modifié.
+- Aucun test WPF de bout en bout n'est revendiqué.
+
+15. PROCHAINES ÉTAPES
+1. Exécuter la suite complète des tests d'architecture sur migration/schema2-integration et traiter les éventuelles régressions avant de poursuivre.
+2. Auditer en détail le mécanisme NeedsLegacyFallback des modules Extraction.LinkedIn et Extraction.GenericHtml : conditions exactes, payloads attendus, résultat modulaire et couverture des tests.
+3. Vérifier l'intégration de AnalysisJob/RecordMerger et les frontières de persistance, en conservant le fallback legacy tant que l'extraction modulaire n'est pas entièrement validée.
+4. Reprendre ensuite la comparaison contrôlée entre le dépôt source et D:\programation\JobApplicationTracker ; ne jamais écraser de fichiers locaux sans comparaison individuelle.
+5. Avant tout essai WPF réel, confirmer la sélection TEST, la base TEST et les archives TEST. Ne pas lancer sur PROD.
+6. Tester sur Windows le démarrage réel GUI/Chrome, capture extension, import, annulation, fermeture, nettoyage ciblé et conservation des archives ; puis les scénarios LinkedIn seul, LinkedIn + ContactRH, Intervieweb/REEL, correspondance par contenu et refus d'association.
+7. Ne synchroniser l'application locale et ne basculer en production qu'après comparaison, sauvegarde vérifiée et validation de tous les essais TEST.
