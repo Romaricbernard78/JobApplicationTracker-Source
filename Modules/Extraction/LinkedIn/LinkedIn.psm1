@@ -204,12 +204,60 @@ function Get-JatLinkedInExternalEvidence {
         LinkedInUrl = $LinkedInUrl
     }
 
-    $hrefMatches = [regex]::Matches(
+    # Only actual anchor elements can provide application evidence.
+    $anchorMatches = [regex]::Matches(
         $Html,
-        '(?is)\bhref\s*=\s*["''](?<href>[^"'']+)["'']'
+        '(?is)<a\b[^>]*>.*?</a>'
     )
 
-    foreach ($hrefMatch in $hrefMatches) {
+    $applyDestinations = @{}
+
+    foreach ($anchorMatch in $anchorMatches) {
+
+        $anchorHtml = $anchorMatch.Value
+
+        # Legacy rule: exact visible text "Postuler", or an aria-label
+        # beginning with "Postuler sur".
+        $linkText = [regex]::Replace(
+            $anchorHtml,
+            '<[^>]+>',
+            ' '
+        )
+
+        $linkText = [System.Net.WebUtility]::HtmlDecode(
+            $linkText
+        ).Trim()
+
+        $ariaMatch = [regex]::Match(
+            $anchorHtml,
+            '(?is)\baria-label\s*=\s*["''](?<value>[^"'']*)["'']'
+        )
+
+        $ariaLabel = ''
+
+        if ($ariaMatch.Success) {
+            $ariaLabel = [System.Net.WebUtility]::HtmlDecode(
+                $ariaMatch.Groups['value'].Value
+            ).Trim()
+        }
+
+        $isApplyButton = (
+            $linkText -ceq 'Postuler' -or
+            $ariaLabel -match '(?i)^Postuler sur\b'
+        )
+
+        if (-not $isApplyButton) {
+            continue
+        }
+
+        $hrefMatch = [regex]::Match(
+            $anchorHtml,
+            '(?is)\bhref\s*=\s*["''](?<href>[^"'']+)["'']'
+        )
+
+        if (-not $hrefMatch.Success) {
+            continue
+        }
 
         $href = [System.Net.WebUtility]::HtmlDecode(
             $hrefMatch.Groups['href'].Value
@@ -219,34 +267,33 @@ function Get-JatLinkedInExternalEvidence {
             continue
         }
 
-        $candidateUrl = $href
-
         try {
             $outerUri = [uri]$href
 
-            if ($outerUri.Host -match '(?i)(^|\.)linkedin\.com$') {
-
-                if ($outerUri.AbsolutePath -notmatch '(?i)^/safety/go/?$') {
-                    continue
-                }
-
-                # Extract the encoded destination before decoding it.
-                $destinationMatch = [regex]::Match(
-                    $href,
-                    '(?i)(?:\?|&)url=(?<destination>[^&]*)'
-                )
-
-                if (
-                    -not $destinationMatch.Success -or
-                    -not $destinationMatch.Groups['destination'].Value
-                ) {
-                    continue
-                }
-
-                $candidateUrl = [uri]::UnescapeDataString(
-                    $destinationMatch.Groups['destination'].Value
-                )
+            # Only LinkedIn's safety/go wrapper is accepted.
+            if ($outerUri.Host -notmatch '(?i)(^|\.)linkedin\.com$') {
+                continue
             }
+
+            if ($outerUri.AbsolutePath -notmatch '(?i)^/safety/go/?$') {
+                continue
+            }
+
+            $destinationMatch = [regex]::Match(
+                $href,
+                '(?i)(?:\?|&)url=(?<destination>[^&]*)'
+            )
+
+            if (
+                -not $destinationMatch.Success -or
+                -not $destinationMatch.Groups['destination'].Value
+            ) {
+                continue
+            }
+
+            $candidateUrl = [uri]::UnescapeDataString(
+                $destinationMatch.Groups['destination'].Value
+            )
 
             $uri = [uri]$candidateUrl
 
@@ -267,7 +314,7 @@ function Get-JatLinkedInExternalEvidence {
                 continue
             }
 
-            if ($uri.AbsolutePath -match '(?i)\.(css|js|png|jpe?g|gif|svg|webp|woff2?|ttf|ico)$') {
+            if ($uri.AbsolutePath -match '(?i)\.(css|js|png|jpe?g|gif|svg|webp|woff2?|ttf|ico)(?:$|\?)') {
                 continue
             }
 
@@ -295,10 +342,10 @@ function Get-JatLinkedInExternalEvidence {
 
                 $queryWithoutPrefix = $uri.Query.TrimStart('?')
 
-				$languageMatch = [regex]::Match(
-					$queryWithoutPrefix,
-					'(?i)(?:^|&)l=(?<language>[A-Za-z-]+)'
-				)
+                $languageMatch = [regex]::Match(
+                    $queryWithoutPrefix,
+                    '(?i)(?:^|&)l=(?<language>[A-Za-z-]+)'
+                )
 
                 if ($languageMatch.Success) {
                     $stableUrl += '?l=' + $languageMatch.Groups['language'].Value
@@ -307,12 +354,12 @@ function Get-JatLinkedInExternalEvidence {
 
             $key = Get-JatLinkedInNormalizedUrlKey -Url $stableUrl
 
-            if ($key) {
-                $result.PartnerUrl = $stableUrl
-                $result.PartnerUrlKey = $key
-                $result.PartnerHost = $uri.Host.ToLowerInvariant()
-
-                return [PSCustomObject]$result
+            if ($key -and -not $applyDestinations.ContainsKey($key)) {
+                $applyDestinations[$key] = [PSCustomObject]@{
+                    PartnerUrl = $stableUrl
+                    PartnerUrlKey = $key
+                    PartnerHost = $uri.Host.ToLowerInvariant()
+                }
             }
         }
         catch {
@@ -320,9 +367,19 @@ function Get-JatLinkedInExternalEvidence {
         }
     }
 
+    # Multiple distinct application destinations are ambiguous.
+    if ($applyDestinations.Count -ne 1) {
+        return [PSCustomObject]$result
+    }
+
+    $destination = @($applyDestinations.Values)[0]
+
+    $result.PartnerUrl = $destination.PartnerUrl
+    $result.PartnerUrlKey = $destination.PartnerUrlKey
+    $result.PartnerHost = $destination.PartnerHost
+
     return [PSCustomObject]$result
 }
-
 
 function Get-JatLinkedInCanonicalUrl {
     [CmdletBinding()]
