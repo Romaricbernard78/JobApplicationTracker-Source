@@ -149,13 +149,13 @@ $cases = @(
         Name = 'Unrelated link is not application evidence'
         Html = ('<a href="' + $hrefA + '">Découvrir la société</a>')
         LegacyExpected = ''
-        Schema2Expected = 'careers.example.com/jobs/101'
+        Schema2Expected = ''
     },
     [pscustomobject]@{
         Name = 'Two distinct application destinations are ambiguous'
         Html = ('<a href="' + $hrefA + '">Postuler</a><a href="' + $hrefB + '">Postuler</a>')
         LegacyExpected = ''
-        Schema2Expected = 'careers.example.com/jobs/101'
+        Schema2Expected = ''
     },
     [pscustomobject]@{
         Name = 'Two application buttons with the same destination are deduplicated'
@@ -173,7 +173,7 @@ $cases = @(
         Name = 'Direct external URL is not accepted without LinkedIn safety/go'
         Html = '<a href="https://careers.example.com/jobs/101">Postuler</a>'
         LegacyExpected = ''
-        Schema2Expected = 'careers.example.com/jobs/101'
+        Schema2Expected = ''
     }
 )
 
