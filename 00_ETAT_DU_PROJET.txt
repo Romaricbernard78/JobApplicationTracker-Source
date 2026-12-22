@@ -257,3 +257,13 @@ Dernière mise à jour : 19/12/2026
 3. Vérifier git log -3 --oneline et la modification de Tests/Test-LinkedInModule.ps1.
 4. Relancer pwsh -NoProfile -File .\\Tests\\Test-LinkedInModule.ps1 et transmettre la sortie complète.
 5. Si le test passe, reprendre le harness de comparaison des champs complémentaires LinkedIn Legacy / Schema 2 ; sinon, analyser le nouvel échec avant toute modification.
+
+## 22/12/2026 — LinkedIn module test: correction du lien synthétique
+- L'utilisateur a exécuté `Tests/Test-LinkedInModule.ps1` après le correctif d'ordre d'import (commit `8c5e635`).
+- Résultat : 27 PASS / 3 FAIL. Les trois échecs concernaient PartnerUrl, PartnerHost et PartnerUrlKey.
+- Analyse du scénario : le lien synthétique avait pour texte « Postuler sur le site de l’entreprise » sans `aria-label`. Or l'extracteur respecte la parité Legacy : texte exact « Postuler » ou `aria-label` commençant par « Postuler sur ». Le lien était donc correctement ignoré.
+- Correction limitée au test : ajout de `aria-label="Postuler sur le site de l’entreprise"` au lien synthétique. Aucun changement du module de production.
+- Commit : `8b7106bb4904f0c0b8e24a9fec943fedb9f83441` (`Fix LinkedIn synthetic apply link accessibility evidence`).
+- Prochaine étape : l'utilisateur doit pull ce commit et relancer `pwsh -NoProfile -File .\Tests\Test-LinkedInModule.ps1`. Succès non encore vérifié.
+- Le fallback Legacy reste activé ; aucune modification de l'application locale, de la base ou des archives.
+
