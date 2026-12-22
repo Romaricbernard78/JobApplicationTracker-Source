@@ -7,6 +7,7 @@ $moduleManagerPath = Join-Path $projectRoot 'Core/ModuleManager.psm1'
 $enginePath = Join-Path $projectRoot 'Core/Engine.psm1'
 $modulePath = Join-Path $projectRoot 'Modules/Extraction/LinkedIn/LinkedIn.psm1'
 $contractsPath = Join-Path $projectRoot 'Core/Contracts.psm1'
+$modulePlannerPath = Join-Path $projectRoot 'Core/ModulePlanner.psm1'
 
 $passed = 0
 $failed = 0
@@ -60,6 +61,10 @@ Write-JatTestResult `
     -Condition (Test-Path -LiteralPath $contractsPath -PathType Leaf)
 
 Write-JatTestResult `
+    -Name 'ModulePlanner.psm1 exists' `
+    -Condition (Test-Path -LiteralPath $modulePlannerPath -PathType Leaf)
+
+Write-JatTestResult `
     -Name 'LinkedIn.psm1 exists' `
     -Condition (Test-Path -LiteralPath $modulePath -PathType Leaf)
 
@@ -76,6 +81,7 @@ if ($failed -gt 0) {
 try {
     Import-Module -Name $moduleManagerPath -Force -ErrorAction Stop
     Import-Module -Name $enginePath -Force -ErrorAction Stop
+    Import-Module -Name $modulePlannerPath -Force -ErrorAction Stop
 
     Write-JatTestResult `
         -Name 'Kernel components loaded' `
@@ -145,11 +151,14 @@ $html = @"
 </html>
 "@
 
+$metadata = Get-JatHtmlMetadata -Html $html
+
 $context = @{
     Html = $html
     SourceUrl = $sourceUrl
     Source = 'linkedin'
     CaptureDate = '2026-11-12T09:00:00+01:00'
+    Metadata = $metadata
 }
 
 Write-JatTestResult `
@@ -160,18 +169,25 @@ Write-JatTestResult `
 # 4. Build the analysis plan
 # ------------------------------------------------------------
 
-$plan = [PSCustomObject]@{
-    RequiresLegacyFallback = $false
-    Modules = @(
-        [PSCustomObject]@{
-            Id = 'Extraction.LinkedIn'
-        }
-    )
-}
+$plan = Get-JatModulePlan `
+    -Metadata $metadata `
+    -ProjectRoot $projectRoot
 
 Write-JatTestResult `
-    -Name 'Analysis plan contains LinkedIn module' `
-    -Condition ($plan.Modules.Count -eq 1 -and $plan.Modules[0].Id -eq 'Extraction.LinkedIn')
+    -Name 'Analysis plan selects extraction master' `
+    -Condition (@($plan.ModuleIds) -contains 'Master.Extraction')
+
+Write-JatTestResult `
+    -Name 'Analysis plan selects LinkedIn child module' `
+    -Condition (@($plan.SelectedChildIds) -contains 'Extraction.LinkedIn')
+
+Write-JatTestResult `
+    -Name 'Analysis plan maps LinkedIn child to extraction master' `
+    -Condition (@($plan.MasterChildMap['Master.Extraction']) -contains 'Extraction.LinkedIn')
+
+Write-JatTestResult `
+    -Name 'Analysis plan does not request legacy fallback before execution' `
+    -Condition ($plan.RequiresLegacyFallback -eq $false)
 
 # ------------------------------------------------------------
 # 5. Execute analysis in an isolated Runspace
@@ -217,8 +233,8 @@ else {
         $result = $results[0]
 
         Write-JatTestResult `
-            -Name 'Correct module identifier' `
-            -Condition ($result.ModuleId -eq 'Extraction.LinkedIn')
+            -Name 'Correct master module identifier' `
+            -Condition ($result.ModuleId -eq 'Master.Extraction')
 
         Write-JatTestResult `
             -Name 'Result follows JAT contract version 1' `
@@ -233,6 +249,10 @@ else {
             -Condition ($result.NeedsLegacyFallback -eq $true)
 
         $data = $result.Data
+
+        Write-JatTestResult `
+            -Name 'Master result identifies LinkedIn child module' `
+            -Condition ($data.ExtractionModuleId -eq 'Extraction.LinkedIn')
 
         # ----------------------------------------------------
         # 7. Verify extracted LinkedIn information
