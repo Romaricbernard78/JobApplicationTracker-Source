@@ -228,7 +228,7 @@ Dernière mise à jour : 19/12/2026
 - Correction appliquée au test uniquement : appeler Get-JatModuleRegistry explicitement dans le script de test, puis transmettre l'objet via le paramètre -Registry de Get-JatModulePlan. Cela supprime la dépendance implicite à la résolution de commande inter-module et rend l'entrée du planner déterministe.
 - Commit GitHub : 0d88d061035123d44c0d9dbb864df56db7fde894 (« Pass explicit module registry to LinkedIn test planner »).
 - Aucun fichier de production ni registre, Engine, LinkedIn.psm1, base, archive ou application locale n'a été modifié.
-- Cette correction n'a pas encore été exécutée sur le poste Windows ; le test demeure en attente de validation.
+- Le premier nouvel essai Windows a montré que la commande Get-JatModuleRegistry était indisponible avant même l'appel au planner : le chargement de Engine.psm1 avait retiré ModuleManager de la session appelante. La transmission explicite du registre au planner reste utile, mais ne suffisait pas à elle seule.
 - Le fallback legacy reste activé.
 
 19. PROCHAINES ÉTAPES
@@ -237,3 +237,23 @@ Dernière mise à jour : 19/12/2026
 3. Vérifier git log -3 --oneline, puis relancer pwsh -NoProfile -File .\Tests\Test-LinkedInModule.ps1.
 4. Si l'analyse passe, contrôler toutes les assertions de résultat. Si une nouvelle erreur apparaît, l'isoler avant toute autre modification.
 5. Une fois ce test validé, reprendre le harness de parité des champs complémentaires LinkedIn Legacy / Schema 2.
+
+
+20. CORRECTION DE L'ORDRE DE CHARGEMENT DANS LE TEST LINKEDIN — 22/12/2026
+- Le diagnostic PowerShell sur le poste Windows a reproduit précisément la disparition de Get-JatModuleRegistry :
+  - après Import-Module ModuleManager.psm1 : la commande est visible ;
+  - après Import-Module Engine.psm1 : elle n'est plus visible ;
+  - Get-Module ne liste alors que Engine et ModulePlanner, pas ModuleManager.
+- Cause confirmée dans Core/Engine.psm1 : Engine importe ModuleManager.psm1 avec -Force dans son propre scope de module. Lorsque le test avait chargé ModuleManager avant Engine, ce chargement forcé faisait disparaître la commande du scope appelant.
+- Correction appliquée uniquement à Tests/Test-LinkedInModule.ps1 : ordre de chargement inversé pour importer Engine en premier, puis ModuleManager afin de restaurer Get-JatModuleRegistry dans le scope du test, puis ModulePlanner. Un commentaire explique la raison.
+- Commit GitHub sur migration/schema2-integration : 8c5e6358d26533e590f1250e0d79db5200742ab5 (« Fix LinkedIn test module import order »).
+- Cette correction n'a pas encore été récupérée ni exécutée sur le poste Windows. Aucune réussite du test LinkedIn complet n'est revendiquée.
+- Aucun module de production, registre, Engine, LinkedIn.psm1, base de données, archive ou application locale n'a été modifié.
+- NeedsLegacyFallback reste activé.
+
+21. PROCHAINES ÉTAPES
+1. Vérifier git status --short --branch dans le dépôt source local.
+2. Si le working tree est propre, récupérer le commit 8c5e635 avec git pull --ff-only origin migration/schema2-integration.
+3. Vérifier git log -3 --oneline et la modification de Tests/Test-LinkedInModule.ps1.
+4. Relancer pwsh -NoProfile -File .\\Tests\\Test-LinkedInModule.ps1 et transmettre la sortie complète.
+5. Si le test passe, reprendre le harness de comparaison des champs complémentaires LinkedIn Legacy / Schema 2 ; sinon, analyser le nouvel échec avant toute modification.
