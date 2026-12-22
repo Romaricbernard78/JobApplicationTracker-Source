@@ -197,3 +197,27 @@ Dernière mise à jour : 19/12/2026
 5. Avant tout essai WPF réel, confirmer la sélection TEST, la base TEST et les archives TEST. Ne pas lancer sur PROD.
 6. Tester sur Windows le démarrage réel GUI/Chrome, capture extension, import, annulation, fermeture, nettoyage ciblé et conservation des archives ; puis les scénarios LinkedIn seul, LinkedIn + ContactRH, Intervieweb/REEL, correspondance par contenu et refus d'association.
 7. Ne synchroniser l'application locale et ne basculer en production qu'après comparaison, sauvegarde vérifiée et validation de tous les essais TEST.
+
+16. MISE EN CONFORMITÉ DU TEST LINKEDIN AVEC SCHEMA 2 — 22/12/2026
+- Analyse du test Tests/Test-LinkedInModule.ps1 : il construisait encore un plan plat contenant directement Extraction.LinkedIn. Ce format est incompatible avec le registre Schema 2 et l'exécuteur hiérarchique, qui attend un plan exposant les maîtres, SelectedChildIds et MasterChildMap.
+- Le test a été corrigé sur migration/schema2-integration, sans modification du code de production :
+  - ajout de la vérification et du chargement de Core/ModulePlanner.psm1 ;
+  - extraction des métadonnées de la capture synthétique avec Get-JatHtmlMetadata ;
+  - transmission de Metadata au contexte d'analyse ;
+  - création du plan avec Get-JatModulePlan au lieu d'un objet manuel ;
+  - vérification que Master.Extraction est sélectionné ;
+  - vérification que Extraction.LinkedIn figure dans SelectedChildIds et dans MasterChildMap['Master.Extraction'] ;
+  - vérification que le plan ne demande pas de fallback avant exécution ;
+  - adaptation de l'identifiant du résultat attendu à Master.Extraction ;
+  - vérification explicite de Data.ExtractionModuleId = Extraction.LinkedIn.
+- Commit GitHub : 254af9c2f43365390ca3e883caa554d63ceead93 (« Update LinkedIn module test for schema 2 hierarchical plans »).
+- Aucun fichier de production, module LinkedIn, Engine, registre, base de données, archive ou application locale n'a été modifié.
+- Le test n'a pas encore été exécuté sur le poste Windows. Aucune réussite d'exécution n'est revendiquée à ce stade.
+- Le fallback legacy reste activé ; aucune modification de NeedsLegacyFallback n'a été faite.
+
+17. PROCHAINES ÉTAPES
+1. Sur le poste Windows, vérifier le dépôt avant mise à jour : git status --short --branch.
+2. Si le working tree est propre, récupérer le commit avec git pull --ff-only origin migration/schema2-integration.
+3. Vérifier le commit courant et le diff, puis exécuter pwsh -NoProfile -File .\Tests\Test-LinkedInModule.ps1.
+4. Si le test passe, reprendre le harness de comparaison des champs complémentaires LinkedIn Legacy / Schema 2. S'il échoue, traiter l'erreur observée avant toute modification supplémentaire.
+5. Conserver NeedsLegacyFallback à true jusqu'à validation complète de la parité et des tests d'intégration.
