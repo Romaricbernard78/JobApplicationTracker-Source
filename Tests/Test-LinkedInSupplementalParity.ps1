@@ -98,6 +98,7 @@ function New-ParityHtml {
         [string]$DateText = '',
         [string]$HeaderLocation = 'Lyon, France',
         [string]$CaptureMeta = '2026-12-22T10:00:00+01:00',
+        [string]$JsonLdLocation = '',
         [switch]$Unavailable,
         [switch]$Clicked
     )
@@ -114,6 +115,19 @@ function New-ParityHtml {
 <span>$HeaderLocation</span><span></span> · <span></span><span>$DateText</span>
 </div>
 "@
+    if ($JsonLdLocation) {
+        $jsonLd = @{
+            '@context' = 'https://schema.org'
+            '@type' = 'JobPosting'
+            jobLocation = @(@{
+                address = @{
+                    addressLocality = $JsonLdLocation
+                    addressCountry = 'France'
+                }
+            })
+        } | ConvertTo-Json -Depth 8 -Compress
+        $html += '<script type="application/ld+json">' + $jsonLd + '</script>'
+    }
     if ($Clicked) { $html += '<div>Clic de candidature</div>' }
     if ($Unavailable) { $html += '<div>Cette offre n''est plus disponible</div>' }
     $html += '</body></html>'
@@ -179,6 +193,12 @@ $cases = @(
     [pscustomobject]@{
         Name = 'Location present without a recognized date'
         Html = (New-ParityHtml -DateText '')
+        CaptureDate = '2026-12-22T10:00:00+01:00'
+        ExpectedDivergence = $true
+    },
+    [pscustomobject]@{
+        Name = 'JSON-LD location versus LinkedIn header location'
+        Html = (New-ParityHtml -DateText 'il y a 2 jours' -HeaderLocation 'Lyon, France' -JsonLdLocation 'Paris')
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $true
     },
