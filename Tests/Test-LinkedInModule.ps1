@@ -145,7 +145,8 @@ $html = @"
     <div class="application">
         Clic de candidature
 
-        <a href="https://www.linkedin.com/safety/go?url=$encodedPartnerUrl&amp;trk=public_jobs_apply-link-offsite">
+        <a href="https://www.linkedin.com/safety/go?url=$encodedPartnerUrl&amp;trk=public_jobs_apply-link-offsite"
+           aria-label="Postuler sur le site de l’entreprise">
             Postuler sur le site de l’entreprise
         </a>
     </div>
