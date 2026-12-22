@@ -267,3 +267,28 @@ Dernière mise à jour : 19/12/2026
 - Prochaine étape : l'utilisateur doit pull ce commit et relancer `pwsh -NoProfile -File .\Tests\Test-LinkedInModule.ps1`. Succès non encore vérifié.
 - Le fallback Legacy reste activé ; aucune modification de l'application locale, de la base ou des archives.
 
+
+
+23. HARNESS DE PARITÉ DES CHAMPS COMPLÉMENTAIRES LINKEDIN — 22/12/2026
+- L'utilisateur a récupéré le commit 0ca2a8e et exécuté Tests/Test-LinkedInModule.ps1.
+- Résultat Windows communiqué : 30 PASS / 0 FAIL. Le test hiérarchique LinkedIn est validé pour le scénario synthétique couvert.
+- La validation confirme notamment le plan Master.Extraction / Extraction.LinkedIn, le MasterChildMap, l'extraction des champs synthétiques et le maintien du fallback legacy. Elle ne démontre pas encore la parité complète ni l'absence de fallback.
+- Lecture comparée des implémentations sur la branche migration/schema2-integration :
+  - Ancien comportement : Get-LinkedInSupplementalFields dans SuiviCandidatures.ps1 ; dépendance de date à Get-MetaByName -Name jat-captured-at ; extraction de Location liée à la reconnaissance du bloc de date français ; warning exact « Page LinkedIn expirée ou annonce indisponible. ».
+  - Schema 2 : Get-JatLinkedInRelativePublicationDate accepte aussi des formulations anglaises et des marqueurs Reposted / Republiée ; la Location de l'en-tête peut être extraite indépendamment de la date ; le contexte CaptureDate peut primer sur les métadonnées HTML ; le warning est en anglais.
+  - Le legacy remplace la Location JSON-LD par la Location de l'en-tête lorsqu'elle est présente ; Schema 2 conserve la Location JSON-LD et ne prend l'en-tête que si elle est vide.
+- Création de Tests/Test-LinkedInSupplementalParity.ps1 (commits 30490f4 et 698ecf5) :
+  - copie des helpers legacy Get-MetaByName et Get-LinkedInSupplementalFields depuis SuiviCandidatures.ps1 ;
+  - stub explicite de Get-LinkedInExternalPartnerEvidence pour isoler les champs complémentaires, l'extraction de destination étant déjà couverte par un test distinct ;
+  - invocation du vrai module Schema 2 et comparaison de LinkedInUrl, PublishedDate, Location, Republished, Clic_postuler et ExtractionWarning ;
+  - scénarios : date relative française, date anglaise, Republication, Reposted, Republiée, location sans date, priorité JSON-LD/en-tête, conflit CaptureDate / jat-captured-at, annonce indisponible, clic de candidature.
+- Les différences sont rapportées comme diagnostics, pas traitées automatiquement comme des erreurs. Les divergences non prévues font échouer le test ; aucune modification de production n'a été effectuée.
+- État au moment de cette fiche : le nouveau harness n'a pas encore été exécuté sur Windows. Aucun résultat de parité n'est revendiqué.
+- Aucun changement de la base, des archives ou de l'application locale Windows. NeedsLegacyFallback reste activé.
+
+24. PROCHAINES ÉTAPES
+1. Sur le poste Windows, vérifier git status --short --branch dans le dépôt source, puis git pull --ff-only origin migration/schema2-integration si le working tree est propre.
+2. Vérifier le commit courant et le nouveau fichier Tests/Test-LinkedInSupplementalParity.ps1.
+3. Exécuter pwsh -NoProfile -File .\Tests\Test-LinkedInSupplementalParity.ps1 et transmettre la sortie complète.
+4. Analyser les divergences observées avant de décider si elles sont des régressions ou des évolutions voulues. Ne modifier aucun comportement de production sans décision explicite.
+5. Conserver NeedsLegacyFallback à true jusqu'à validation complète de la parité et des tests d'intégration.
