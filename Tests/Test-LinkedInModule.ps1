@@ -79,8 +79,11 @@ if ($failed -gt 0) {
 # ------------------------------------------------------------
 
 try {
-    Import-Module -Name $moduleManagerPath -Force -ErrorAction Stop
+    # Engine imports ModuleManager in its own module scope with -Force.
+    # Load Engine first, then restore ModuleManager in the test scope so
+    # the test can call Get-JatModuleRegistry directly.
     Import-Module -Name $enginePath -Force -ErrorAction Stop
+    Import-Module -Name $moduleManagerPath -Force -ErrorAction Stop
     Import-Module -Name $modulePlannerPath -Force -ErrorAction Stop
 
     Write-JatTestResult `
