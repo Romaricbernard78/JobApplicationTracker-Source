@@ -169,9 +169,12 @@ Write-JatTestResult `
 # 4. Build the analysis plan
 # ------------------------------------------------------------
 
+$registry = Get-JatModuleRegistry -ProjectRoot $projectRoot
+
 $plan = Get-JatModulePlan `
     -Metadata $metadata `
-    -ProjectRoot $projectRoot
+    -ProjectRoot $projectRoot `
+    -Registry $registry
 
 Write-JatTestResult `
     -Name 'Analysis plan selects extraction master' `
