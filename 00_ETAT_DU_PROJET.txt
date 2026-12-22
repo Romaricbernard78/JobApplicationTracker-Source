@@ -221,3 +221,19 @@ Dernière mise à jour : 19/12/2026
 3. Vérifier le commit courant et le diff, puis exécuter pwsh -NoProfile -File .\Tests\Test-LinkedInModule.ps1.
 4. Si le test passe, reprendre le harness de comparaison des champs complémentaires LinkedIn Legacy / Schema 2. S'il échoue, traiter l'erreur observée avant toute modification supplémentaire.
 5. Conserver NeedsLegacyFallback à true jusqu'à validation complète de la parité et des tests d'intégration.
+
+18. CORRECTION DU CHARGEMENT DU REGISTRE DANS LE TEST LINKEDIN — 22/12/2026
+- Après récupération et exécution de la première correction, le poste Windows a signalé : « Get-JatModuleRegistry n'est pas reconnu » depuis Get-JatModulePlan.
+- Diagnostic confirmé par lecture des modules : Get-JatModuleRegistry est exportée par ModuleManager.psm1, mais les fonctions importées dans un module PowerShell ne sont pas automatiquement visibles dans le scope privé d'un autre module. ModulePlanner appelle ce nom en interne ; l'import du ModuleManager dans le scope appelant ne suffit donc pas à garantir sa résolution.
+- Correction appliquée au test uniquement : appeler Get-JatModuleRegistry explicitement dans le script de test, puis transmettre l'objet via le paramètre -Registry de Get-JatModulePlan. Cela supprime la dépendance implicite à la résolution de commande inter-module et rend l'entrée du planner déterministe.
+- Commit GitHub : 0d88d061035123d44c0d9dbb864df56db7fde894 (« Pass explicit module registry to LinkedIn test planner »).
+- Aucun fichier de production ni registre, Engine, LinkedIn.psm1, base, archive ou application locale n'a été modifié.
+- Cette correction n'a pas encore été exécutée sur le poste Windows ; le test demeure en attente de validation.
+- Le fallback legacy reste activé.
+
+19. PROCHAINES ÉTAPES
+1. Vérifier git status --short --branch dans le dépôt source local.
+2. Si le working tree est propre, faire git pull --ff-only origin migration/schema2-integration.
+3. Vérifier git log -3 --oneline, puis relancer pwsh -NoProfile -File .\Tests\Test-LinkedInModule.ps1.
+4. Si l'analyse passe, contrôler toutes les assertions de résultat. Si une nouvelle erreur apparaît, l'isoler avant toute autre modification.
+5. Une fois ce test validé, reprendre le harness de parité des champs complémentaires LinkedIn Legacy / Schema 2.
