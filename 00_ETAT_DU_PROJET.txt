@@ -1053,3 +1053,29 @@ D. Sécurité de test et prérequis
 - Aucun test transactionnel réel n'a été lancé ; aucune écriture SQLite n'a eu lieu. Les bases TEST et PROD restent inchangées selon les éléments disponibles.
 - NeedsLegacyFallback reste activé ; le service n'est toujours pas raccordé au registre, à Engine ou à l'application GUI.
 - Point de décision : faire valider le contrat transactionnel avant son implémentation. Après validation, implémenter uniquement l'API technique et ses tests simulés, sans toucher à la base utilisateur ni aux règles métier.
+
+
+83. PREMIÈRE IMPLÉMENTATION DE L'API TRANSACTIONNELLE SQLITE — 30/12/2026
+- Après validation par l'utilisateur du contrat de transaction proposé en section 82, l'API technique a été ajoutée à Modules/Persistence/SQLite/SQLite.psm1.
+- Fonctions exportées ajoutées :
+  - Start-JatSQLiteTransaction : valide le chemin explicite existant, ouvre une connexion dédiée, active PRAGMA foreign_keys et démarre une transaction.
+  - Invoke-JatSQLiteTransactionQuery : exécute un SELECT paramétré sur la connexion et la transaction du contexte.
+  - Invoke-JatSQLiteTransactionNonQuery : exécute une commande paramétrée et retourne le nombre de lignes affectées.
+  - Complete-JatSQLiteTransaction : COMMIT puis libération des ressources.
+  - Undo-JatSQLiteTransaction : ROLLBACK puis libération des ressources.
+- Les commandes transactionnelles sont créées directement par SQLiteConnection.CreateCommand() et affectent explicitement SQLiteCommand.Transaction ; elles ne passent pas par Invoke-SqliteQuery.
+- Les contextes exposent un identifiant, le chemin et l'état ; les objets connexion/transaction restent dans un registre privé au module.
+- Une erreur d'exécution de commande déclenche un rollback de précaution et la libération de la connexion/transaction. Les commandes après COMMIT/ROLLBACK, les doubles validations et les doubles annulations sont refusées.
+- Le service Invoke-JatSQLiteQuery existant reste inchangé dans son comportement.
+- Commit code : 893e35908a1b938e1ee71ece7885d9540821918f ; blob SQLite.psm1 : a55b5bbcd652343029d8efed1650da08b18a87e7.
+
+84. TESTS SIMULÉS DE L'API TRANSACTIONNELLE — EXÉCUTION WINDOWS EN ATTENTE — 30/12/2026
+- Nouveau test : Tests/Architecture/Test-PersistenceSQLite-Transactions.ps1.
+- Le test utilise des doubles .NET simulant connexion, transaction, commandes, paramètres et lecteur ; New-SQLiteConnection est simulé. Le fichier temporaire utilisé est un simple placeholder.
+- Scénarios couverts : refus d'un chemin absent avant ouverture ; création d'une connexion et d'une transaction ; PRAGMA foreign_keys ; liaison des paramètres ; rattachement explicite des commandes à la même transaction ; lecture des résultats ; nombre de lignes affectées ; COMMIT ; ROLLBACK ; libération des ressources ; refus des commandes après fermeture ; refus des doubles opérations ; rollback automatique après erreur.
+- Le test ne charge pas PSSQLite, n'ouvre aucune base SQLite, n'effectue aucune écriture et ne touche ni candidatures_test.db ni candidatures.db.
+- Commit test : dcab04e01982fe624203c87221e0bea3153afe83.
+- Résultat Windows non encore fourni : aucun PASS n'est revendiqué à ce stade.
+- Prochaine action : récupérer les commits, exécuter d'abord le test simulé, puis communiquer toute sortie complète. Si le test passe, effectuer ensuite une revue du code transactionnel avant de proposer un test d'intégration réel.
+- Aucun raccordement à Engine, au registre ou à SuiviCandidatures.ps1 ; aucun changement de règles métier. NeedsLegacyFallback reste activé.
+- Aucun fichier de base de données, archive, configuration locale ou application locale n'a été modifié.
