@@ -578,3 +578,33 @@ Dernière mise à jour : 19/12/2026
 3. Si ces tests passent, reprendre l'audit d'intégration des modules maîtres (Test-RealMasterModules.ps1) uniquement si des changements récents l'ont rendu nécessaire ; son dernier résultat connu reste 14 PASS / 0 FAIL.
 4. Ne pas lancer Test-IsolatedAnalysis-ExternalSource-Persistence.ps1 sans l'avoir migré/inspecté : le script présent sur la branche utilise encore le plan plat Association.ExternalSource et attend NeedsLegacyFallback = false, ce qui contredit l'architecture Schema 2 et la décision actuelle de conserver le fallback.
 5. Conserver NeedsLegacyFallback activé jusqu'à validation de la parité complète et de l'intégration.
+
+
+47. VALIDATION INTERVIEWEB RÉUSSIE — 30/12/2026
+- L'utilisateur a exécuté les deux tests Intervieweb sur Windows et fourni les sorties complètes.
+- Résultats confirmés :
+  - Tests/Test-InterviewebModule.ps1 : 21 PASS / 0 FAIL.
+  - Tests/Test-InterviewebIntegration.ps1 : 15 PASS / 0 FAIL.
+  - Total Intervieweb : 36 PASS / 0 FAIL.
+- Couverture vérifiée par les sorties :
+  - reconnaissance des URL Intervieweb françaises et anglaises ;
+  - identification du tenant REEL, de l'entreprise et de l'identifiant d'offre ;
+  - normalisation de la clé stable identique entre URL FR/EN ;
+  - traitement prudent des tenants inconnus sans inventer d'entreprise ;
+  - rejet des URL non-Intervieweb et des URL absentes ;
+  - contrat Association.Intervieweb ;
+  - coopération Intervieweb / ExternalSource pour confirmer une association REEL exacte ;
+  - refus d'associer deux identifiants d'offre différents ;
+  - comportement de fallback vérifié pour URL absente ou non-Intervieweb ;
+  - exports Invoke-JatModule présents dans les deux modules.
+- À noter : les tests unitaires et d'intégration Intervieweb passent ; cela ne prouve pas à eux seuls que le Master.Association complet et ses interactions avec tous les enfants sont validés.
+- Les modules de production n'ont pas été modifiés dans cette étape.
+- Conserver NeedsLegacyFallback activé pour l'extraction pendant la migration ; ne pas généraliser les assertions locales de fallback des tests Intervieweb à une décision de désactivation globale.
+
+48. PROCHAINES ÉTAPES
+1. Relancer sur Windows le test d'intégration des vrais modules maîtres :
+   pwsh -NoProfile -File .\\Tests\\Architecture\\Test-RealMasterModules.ps1
+2. Transmettre la sortie complète. Le dernier résultat historique connu est 14 PASS / 0 FAIL ; cette nouvelle exécution vérifiera que l'ensemble reste cohérent après les corrections et validations ExternalSource / Intervieweb.
+3. Si le test passe, faire l'inventaire des tests Schema 2 restants et des écarts encore ouverts avant toute modification supplémentaire.
+4. Ne pas exécuter Test-IsolatedAnalysis-ExternalSource-Persistence.ps1 dans son état actuel : il utilise encore un plan plat et des attentes de fallback qui ne correspondent pas à la migration actuelle. Le migrer seulement après inspection ciblée et définition de la stratégie de persistance à tester.
+5. Garder NeedsLegacyFallback activé jusqu'à validation documentée de la parité complète et de l'intégration.
