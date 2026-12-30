@@ -1353,3 +1353,16 @@ D. Sécurité de test et prérequis
 - Prochaine étape : test runtime isolé et contrôlé sur la base TEST existante (aucune écriture métier persistante), comparant BeginTransaction() et BeginTransaction($false), avec deux connexions et vérification de contention/timeout puis rollback/cleanup. Avant ce test, confirmer les paramètres de timeout et les comportements exacts de l'assembly 1.0.112.0. Ne pas modifier le provider ni le module métier avant résultat.
 - La commande BeginTransaction(IsolationLevel, Boolean) est signalée obsolète dans la documentation actuelle ; vérifier l'API appropriée pour cette version précise avant de figer le choix technique.
 - NeedsLegacyFallback reste activé. Aucun code, DB, schéma, archive ou configuration locale n'a été modifié.
+
+
+103. PRÉPARATION DU TEST RUNTIME DE CONTENTION SQLITE — 30/12/2026
+- Après le diagnostic de réflexion (section 102), ajout de Tests/Architecture/Test-PersistenceSQLite-Locking.ps1.
+- Le script impose le nom de fichier candidatures_test.db et exige la version System.Data.SQLite 1.0.112.0 observée sur le poste.
+- Il ouvre deux connexions à la base TEST, compare une première transaction BeginTransaction() avec une première transaction BeginTransaction($false), puis tente de démarrer une seconde transaction BeginTransaction($false).
+- Le timeout de connexion est fixé à une seconde pour rendre la contention observable sans attente longue.
+- Les deux transactions sont systématiquement annulées (Rollback) et les connexions libérées. Le script n'exécute aucune instruction INSERT, UPDATE, DELETE, DDL ou autre modification métier.
+- Le scénario explicite doit constater que la seconde transaction ne peut pas obtenir le verrou pendant que la première BeginTransaction($false) est active. Si elle l'obtient, le script échoue.
+- Le scénario par défaut restitue si la seconde transaction immédiate démarre ou rencontre une contention ; cela permettra de caractériser le comportement effectif de BeginTransaction() sur la version installée.
+- Limite : ce test vérifie l'acquisition du verrou par deux transactions sur deux connexions dans un processus séquentiel ; il ne démontre pas à lui seul l'idempotence concurrente de Save-JatLinkedInExternalEvidence, qui nécessitera ensuite un test métier multi-connexion.
+- Script non exécuté par l'assistant ; aucune base locale n'est accessible depuis le dépôt distant. Attendre la sortie Windows avant toute modification du provider.
+- Aucun code de production, schéma, archive ou configuration locale n'a été modifié. NeedsLegacyFallback reste activé.
