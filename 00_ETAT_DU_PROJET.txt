@@ -668,3 +668,55 @@ Dernière mise à jour : 19/12/2026
 2. Transmettre la sortie complète. À partir de cette liste, classer chaque test : validé, restant à exécuter, obsolète à migrer, ou non pertinent pour la parité Schema 2.
 3. Ne pas lancer le test de persistance ExternalSource obsolète avant sa migration.
 4. Garder NeedsLegacyFallback activé.
+
+
+53. INVENTAIRE DES TESTS TRACKÉS — 30/12/2026
+- L'utilisateur a fourni les sorties de :
+  git ls-files "Tests/*.ps1" "Tests/**/*.ps1"
+  git status --short --branch
+- Le dépôt contient exactement 47 scripts PowerShell suivis sous Tests.
+- Le working tree est propre et la branche est à jour :
+  migration/schema2-integration...origin/migration/schema2-integration
+- Répartition par famille (47 fichiers au total) :
+  1. Architecture : 10 scripts.
+  2. Comparaison LinkedIn dédiée : 1 script.
+  3. Tests AnalysisJob : 2 scripts.
+  4. Tests de modules/extraction/association ciblés : 8 scripts.
+  5. Tests isolés Engine/Persistence : 3 scripts.
+  6. Fondation modulaire / planification : 2 scripts.
+  7. Description HTML, robustesse JSON-LD/structure, parité, performance et profils expérimentaux : 21 scripts.
+- Validations récentes confirmées par sorties Windows :
+  - Test-LinkedInModule.ps1 : 30 PASS / 0 FAIL.
+  - Test-GenericHtmlModule.ps1 : 33 PASS / 0 FAIL.
+  - Test-ExternalSourceModule.ps1 : 39 PASS / 0 FAIL.
+  - Test-ExternalSourceContentAssociation.ps1 : 45 PASS / 0 FAIL.
+  - Test-InterviewebModule.ps1 : 21 PASS / 0 FAIL.
+  - Test-InterviewebIntegration.ps1 : 15 PASS / 0 FAIL.
+  - Architecture/Test-RealMasterModules.ps1 : 14 PASS / 0 FAIL.
+  - Test-LinkedInExternalEvidenceParity.ps1 : 7 scénarios validés.
+  - Test-LinkedInSupplementalParity.ps1 : 16 scénarios ; 9 différences Legacy/Schema 2 diagnostiquées comme attendues, 0 divergence inattendue et 0 échec de politique de localisation.
+  - CaptureMetadata : résultat historique 8/8 PASS ; la commande de test exacte est à reconfirmer si un rerun devient nécessaire.
+- L'inventaire confirme trois scripts isolés Engine/Persistence à traiter avec prudence :
+  - Test-IsolatedAnalysis-ExternalSource-Persistence.ps1 construit un plan plat avec Association.ExternalSource directement, attend un résultat enfant direct et impose RequiresLegacyFallback=false ; il ne valide pas le pipeline Master.Association actuel.
+  - Test-IsolatedAnalysis-Intervieweb.ps1 construit également un plan plat et attend des résultats/fallbacks de l'ancien contrat ; ne pas le lancer avant adaptation.
+  - Test-IsolatedAnalysis-Persistence.ps1 construit un plan plat et ne sélectionne pas les masters Schema 2 ; ne pas le compter comme preuve de persistance du pipeline maître actuel.
+- Les tests AnalysisJob (CaptureNormalization et Intervieweb) appellent Invoke-JatAnalysisJob et sont des candidats pertinents pour la prochaine vague, après les tests du noyau hiérarchique.
+- Test-RecordMergerHierarchical.ps1 contient explicitement des scénarios Schema 2 (agrégats Master.Extraction/Master.Association), compatibilité ExtractedData et maintien du chemin Legacy ; à exécuter.
+- Test-HierarchicalExecutor.ps1 couvre l'exécution hiérarchique et un callback de persistance ; à exécuter.
+- Test-Contracts.ps1, Test-ModuleManager.ps1, Test-ModulePlanner.ps1 (les deux variantes Architecture et racine), Test-AppBootstrap.ps1 et Test-EngineServices.ps1 couvrent les composants d'architecture ; ils restent à exécuter ou à revalider dans cette séquence.
+- Les 21 tests HTML-description sont une famille distincte de tests d'algorithmes, robustesse, parité et performance. Ils ne constituent pas tous des tests d'intégration Schema 2 ; leur ordre de traitement sera décidé après les tests d'architecture et AnalysisJob.
+- Aucun test n'a été exécuté par l'assistant ; les statuts « validé » proviennent exclusivement des sorties Windows communiquées par l'utilisateur ou des validations historiques explicitement consignées.
+- Aucun code de production, base, archive ou configuration locale n'a été modifié.
+
+54. PROCHAINE VAGUE DE TESTS — NOYAU SCHEMA 2
+Lancer dans cet ordre sur Windows :
+1. pwsh -NoProfile -File .\\Tests\\Architecture\\Test-Contracts.ps1
+2. pwsh -NoProfile -File .\\Tests\\Architecture\\Test-ModuleManager.ps1
+3. pwsh -NoProfile -File .\\Tests\\Architecture\\Test-ModulePlanner.ps1
+4. pwsh -NoProfile -File .\\Tests\\Architecture\\Test-HierarchicalExecutor.ps1
+5. pwsh -NoProfile -File .\\Tests\\Architecture\\Test-RecordMergerHierarchical.ps1
+6. pwsh -NoProfile -File .\\Tests\\Architecture\\Test-AppBootstrap.ps1
+Transmettre les sorties complètes. En cas d'échec, arrêter la séquence et envoyer l'erreur avant de poursuivre.
+Ensuite seulement, traiter EngineServices, les tests AnalysisJob et les tests Chrome/metadata pertinents.
+Ne pas lancer les trois tests IsolatedAnalysis/Persistence historiques avant leur migration vers le contrat Schema 2.
+Maintenir NeedsLegacyFallback activé.
