@@ -549,3 +549,32 @@ Dernière mise à jour : 19/12/2026
    - pwsh -NoProfile -File .\\Tests\\Test-ExternalSourceContentAssociation.ps1
 4. Transmettre les sorties complètes. Si l'initialisation du module passe mais qu'une erreur métier apparaît, examiner alors cette nouvelle erreur distinctement.
 5. Conserver NeedsLegacyFallback activé ; ne pas modifier la logique métier, la base, les archives ou l'application locale sans preuve d'un défaut de production.
+
+
+45. VALIDATION EXTERNALSOURCE RÉUSSIE — 30/12/2026
+- L'utilisateur a récupéré le commit 068eb24 ; dépôt propre et branche locale synchronisée avec origin/migration/schema2-integration.
+- Résultats Windows confirmés par les sorties complètes :
+  - Tests/Test-ExternalSourceModule.ps1 : 39 PASS / 0 FAIL.
+  - Tests/Test-ExternalSourceContentAssociation.ps1 : 45 PASS / 0 FAIL.
+- Les scénarios validés couvrent :
+  - correspondance exacte de l'URL externe REEL et clé stable ;
+  - absence de fausse association si URL différente ou absente ;
+  - détection d'un candidat par contenu descriptif sans confirmation automatique ;
+  - rejet des descriptions différentes, trop courtes ou absentes ;
+  - priorité de la correspondance URL exacte sur l'analyse de contenu ;
+  - conservation des deux archives et validation centrale requise ;
+  - absence de création d'application, d'écriture DB ou de persistance dans les tests de module ;
+  - libération des runspaces et absence de fuite du module ExternalSource dans la session kernel.
+- Les deux problèmes successifs de résolution de Get-JatModuleRegistry / ModuleManager sont donc corrigés et les tests passent réellement sur l'environnement Windows de l'utilisateur.
+- Aucun changement de code de production n'a été nécessaire pour corriger ces défauts de test.
+- La validation ExternalSource isolée est terminée. Cela ne valide pas à elle seule toute l'intégration de la chaîne Association ni la persistance réelle.
+- NeedsLegacyFallback reste activé pendant la migration ; ne pas le désactiver sur la base de ces seuls résultats.
+
+46. PROCHAINES ÉTAPES
+1. Poursuivre la validation du second module d'association, Intervieweb, avec :
+   - pwsh -NoProfile -File .\\Tests\\Test-InterviewebModule.ps1
+   - pwsh -NoProfile -File .\\Tests\\Test-InterviewebIntegration.ps1
+2. Transmettre les sorties complètes pour vérifier la compatibilité des tests Intervieweb avec le pipeline Schema 2 et le Master.Association.
+3. Si ces tests passent, reprendre l'audit d'intégration des modules maîtres (Test-RealMasterModules.ps1) uniquement si des changements récents l'ont rendu nécessaire ; son dernier résultat connu reste 14 PASS / 0 FAIL.
+4. Ne pas lancer Test-IsolatedAnalysis-ExternalSource-Persistence.ps1 sans l'avoir migré/inspecté : le script présent sur la branche utilise encore le plan plat Association.ExternalSource et attend NeedsLegacyFallback = false, ce qui contredit l'architecture Schema 2 et la décision actuelle de conserver le fallback.
+5. Conserver NeedsLegacyFallback activé jusqu'à validation de la parité complète et de l'intégration.
