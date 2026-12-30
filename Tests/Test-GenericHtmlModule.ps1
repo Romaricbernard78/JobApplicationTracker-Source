@@ -5,6 +5,7 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 
 $moduleManagerPath = Join-Path $projectRoot 'Core/ModuleManager.psm1'
 $enginePath = Join-Path $projectRoot 'Core/Engine.psm1'
+$modulePlannerPath = Join-Path $projectRoot 'Core/ModulePlanner.psm1'
 $modulePath = Join-Path $projectRoot 'Modules/Extraction/GenericHtml/GenericHtml.psm1'
 $contractsPath = Join-Path $projectRoot 'Core/Contracts.psm1'
 
@@ -60,6 +61,10 @@ Write-JatTestResult `
     -Condition (Test-Path -LiteralPath $contractsPath -PathType Leaf)
 
 Write-JatTestResult `
+    -Name 'ModulePlanner.psm1 exists' `
+    -Condition (Test-Path -LiteralPath $modulePlannerPath -PathType Leaf)
+
+Write-JatTestResult `
     -Name 'GenericHtml.psm1 exists' `
     -Condition (Test-Path -LiteralPath $modulePath -PathType Leaf)
 
@@ -74,8 +79,11 @@ if ($failed -gt 0) {
 # ------------------------------------------------------------
 
 try {
-    Import-Module -Name $moduleManagerPath -Force -ErrorAction Stop
+    # Engine imports ModuleManager with -Force in its own scope.
+    # Load Engine first, then restore the commands needed by the test.
     Import-Module -Name $enginePath -Force -ErrorAction Stop
+    Import-Module -Name $moduleManagerPath -Force -ErrorAction Stop
+    Import-Module -Name $modulePlannerPath -Force -ErrorAction Stop
 
     Write-JatTestResult `
         -Name 'Kernel components loaded' `
@@ -148,11 +156,14 @@ $html = @"
 </html>
 "@
 
+$metadata = Get-JatHtmlMetadata -Html $html
+
 $context = @{
     Html = $html
     SourceUrl = $sourceUrl
     Source = 'ExampleATS'
     CaptureDate = '2026-11-12T09:00:00+01:00'
+    Metadata = $metadata
 }
 
 Write-JatTestResult `
@@ -160,36 +171,49 @@ Write-JatTestResult `
     -Condition ($html.Length -gt 0)
 
 # ------------------------------------------------------------
-# 4. Build the analysis plan
+# 4. Build the Schema 2 hierarchical analysis plan
 # ------------------------------------------------------------
 
-$plan = [PSCustomObject]@{
-    RequiresLegacyFallback = $false
-    Modules = @(
-        [PSCustomObject]@{
-            Id = 'Extraction.GenericHtml'
-        }
-    )
-}
+$registry = Get-JatModuleRegistry -ProjectRoot $projectRoot
+$plan = Get-JatModulePlan `
+    -Metadata $metadata `
+    -ProjectRoot $projectRoot `
+    -Registry $registry
 
 Write-JatTestResult `
-    -Name 'Analysis plan contains GenericHtml module' `
-    -Condition (
-        $plan.Modules.Count -eq 1 -and
-        $plan.Modules[0].Id -eq 'Extraction.GenericHtml'
-    )
+    -Name 'Analysis plan selects extraction master' `
+    -Condition (@($plan.ModuleIds) -contains 'Master.Extraction')
+
+Write-JatTestResult `
+    -Name 'Analysis plan selects GenericHtml child module' `
+    -Condition (@($plan.SelectedChildIds) -contains 'Extraction.GenericHtml')
+
+Write-JatTestResult `
+    -Name 'Analysis plan maps GenericHtml child to extraction master' `
+    -Condition (@($plan.MasterChildMap['Master.Extraction']) -contains 'Extraction.GenericHtml')
+
+Write-JatTestResult `
+    -Name 'Analysis plan does not request legacy fallback before execution' `
+    -Condition ($plan.RequiresLegacyFallback -eq $false)
 
 # ------------------------------------------------------------
 # 5. Execute analysis in an isolated Runspace
 # ------------------------------------------------------------
 
 $analysis = $null
+$script:PersistCalled = $false
+$persistCallback = {
+    param([object[]]$Results)
+    $script:PersistCalled = $true
+    return $true
+}
 
 try {
     $analysis = Invoke-JatIsolatedAnalysis `
         -Plan $plan `
         -Context $context `
-        -ProjectRoot $projectRoot
+        -ProjectRoot $projectRoot `
+        -Persist $persistCallback
 
     Write-JatTestResult `
         -Name 'Isolated analysis completed' `
@@ -231,8 +255,8 @@ else {
         $result = $results[0]
 
         Write-JatTestResult `
-            -Name 'Correct module identifier' `
-            -Condition ($result.ModuleId -eq 'Extraction.GenericHtml')
+            -Name 'Correct master module identifier' `
+            -Condition ($result.ModuleId -eq 'Master.Extraction')
 
         Write-JatTestResult `
             -Name 'Result follows JAT contract version 1' `
@@ -247,6 +271,10 @@ else {
             -Condition ($result.NeedsLegacyFallback -eq $true)
 
         $data = $result.Data
+
+        Write-JatTestResult `
+            -Name 'Master result identifies GenericHtml child module' `
+            -Condition ($data.ExtractionModuleId -eq 'Extraction.GenericHtml')
 
         # ----------------------------------------------------
         # 7. Verify JSON-LD extraction
@@ -328,7 +356,10 @@ else {
 
         Write-JatTestResult `
             -Name 'No persistence performed during fallback' `
-            -Condition ($analysis.Persisted -eq $false)
+            -Condition (
+                $analysis.Persisted -eq $false -and
+                -not $script:PersistCalled
+            )
 
         Write-JatTestResult `
             -Name 'Engine requests legacy fallback' `
