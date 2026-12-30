@@ -79,8 +79,8 @@ $linkedinHtml = @'
 </head>
 <body>
     <h1>Technicien support informatique</h1>
-    <a href="https://inrecruitingfr.intervieweb.it/reel/jobs/12345/it">
-        Consulter l'offre
+    <a href="https://www.linkedin.com/safety/go?url=https%3A%2F%2Finrecruitingfr.intervieweb.it%2Freel%2Fjobs%2F12345%2Fit">
+        Postuler
     </a>
 </body>
 </html>
@@ -257,11 +257,17 @@ function Invoke-JatNormalizationScenario {
 
         Assert-JatTest `
             -Name "$ScenarioName - REEL is the primary source" `
-            -Condition ($externalResult.PrimarySource.Source -eq 'REEL')
+            -Condition (
+                $null -ne $externalResult.PrimarySource -and
+                $externalResult.PrimarySource.Source -eq 'REEL'
+            )
 
         Assert-JatTest `
             -Name "$ScenarioName - LinkedIn is the secondary source" `
-            -Condition ($externalResult.SecondarySource.Source -eq 'LinkedIn')
+            -Condition (
+                $null -ne $externalResult.SecondarySource -and
+                $externalResult.SecondarySource.Source -eq 'LinkedIn'
+            )
 
         Assert-JatTest `
             -Name "$ScenarioName - Both archives must be preserved" `
