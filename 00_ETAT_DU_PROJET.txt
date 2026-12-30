@@ -828,3 +828,19 @@ Maintenir NeedsLegacyFallback activé.
 3. Transmettre la sortie complète. Si le test échoue, arrêter et analyser précisément le premier échec avant toute autre modification.
 4. Si les nouveaux scénarios passent, décider séparément si le contrat doit continuer à accepter un callback qui retourne null / aucune valeur. Ne pas modifier ce comportement implicitement.
 5. Conserver NeedsLegacyFallback activé. Ne pas toucher à l'application locale, à SQLite, à la base de production, aux archives ou à la configuration.
+
+
+63. VALIDATION WINDOWS DU CONTRAT DE PERSISTANCE HIÉRARCHIQUE — 30/12/2026
+- L'utilisateur a récupéré le commit a5635ee0418ff6ba49a5d1afb53471f5f9175710 sur migration/schema2-integration ; git status --short était vide.
+- Exécution Windows communiquée : pwsh -NoProfile -File .\\Tests\\Architecture\\Test-HierarchicalExecutor.ps1.
+- Résultat : 12 PASS / 0 FAIL.
+- Les 12 contrôles couvrent notamment : routage Schema 2, succès de l'analyse hiérarchique, agrégation des seuls résultats maîtres, transmission des résultats maîtres au callback, libération du runspace, callback retournant explicitement false, exception du callback et demande de fallback par un master empêchant la persistance.
+- Les trois scénarios négatifs ajoutés dans le commit 00d071e sont donc validés sur le poste Windows.
+- Cette validation porte sur le contrat d'orchestration et le callback ; elle ne prouve pas une écriture réelle en base SQLite.
+- Aucun code de production, base, archive ou configuration locale n'a été modifié pendant cette validation.
+
+64. PROCHAINE DÉCISION — RETOUR NULL DU CALLBACK PERSIST
+1. Décider si un callback Persist qui retourne $null ou ne retourne aucune valeur doit rester accepté comme succès, ou être considéré comme un échec.
+2. Ne pas modifier le code de production avant cette décision ; si le comportement est conservé, ajouter éventuellement un test explicite de documentation du contrat.
+3. Après clarification de ce point, définir le prochain test de persistance Schema 2 qui vérifie le lien avec la persistance métier réelle, sans confondre callback exécuté et écriture SQLite confirmée.
+4. Maintenir NeedsLegacyFallback activé et préserver l'application locale, la base, les archives et la configuration.
