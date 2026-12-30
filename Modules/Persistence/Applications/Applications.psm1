@@ -441,10 +441,323 @@ VALUES (
     }
 }
 
+
+function Confirm-JatLinkedInEvidenceAssociation {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$DatabasePath,
+        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$ApplicationId,
+        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$AnnouncementLinkId,
+        [Parameter(Mandatory)][object]$LinkedInData,
+        [AllowEmptyString()][string]$LinkedInUrlFallback = '',
+        [Parameter(Mandatory)][bool]$HumanConfirmed
+    )
+
+    if (-not $HumanConfirmed) {
+        throw 'LinkedIn evidence association requires explicit human confirmation.'
+    }
+    Assert-JatApplicationData -Data $LinkedInData
+
+    $linkedinCompany = (Get-JatApplicationDataValue -Data $LinkedInData -Name 'Company').Trim()
+    $linkedinLocation = (Get-JatApplicationDataValue -Data $LinkedInData -Name 'Location').Trim()
+    $linkedinUrl = (Get-JatApplicationDataValue -Data $LinkedInData -Name 'LinkedInUrl').Trim()
+    if ([string]::IsNullOrWhiteSpace($linkedinUrl)) {
+        $linkedinUrl = $LinkedInUrlFallback.Trim()
+    }
+
+    $context = $null
+    try {
+        $context = Start-JatSQLiteTransaction -DatabasePath $DatabasePath
+
+        $applications = @(
+            Invoke-JatSQLiteTransactionQuery -Context $context -Query @'
+SELECT Id, Company, Location, Source, LinkedInUrl
+FROM Applications
+WHERE Id = @id;
+'@ -Parameters @{ id = $ApplicationId }
+        )
+        if ($applications.Count -ne 1) {
+            throw "Application $ApplicationId was not found."
+        }
+
+        $application = $applications[0]
+        $source = ([string]$application.Source).Trim()
+        if ([string]::IsNullOrWhiteSpace($source)) {
+            throw "Application $ApplicationId has no source."
+        }
+        if ($source -ieq 'LinkedIn') {
+            throw "Application $ApplicationId is already a LinkedIn application. Content association is only allowed with external applications."
+        }
+
+        $evidenceRows = @(
+            Invoke-JatSQLiteTransactionQuery -Context $context -Query @'
+SELECT Id, ApplicationId, SecondarySource, RelationshipType, Status
+FROM AnnouncementLinks
+WHERE Id = @id;
+'@ -Parameters @{ id = $AnnouncementLinkId }
+        )
+        if ($evidenceRows.Count -ne 1) {
+            throw "LinkedIn evidence $AnnouncementLinkId was not found."
+        }
+        $evidence = $evidenceRows[0]
+        if ([string]$evidence.SecondarySource -ne 'LinkedIn' -or [string]$evidence.RelationshipType -ne 'ExternalJobListing') {
+            throw "Announcement link $AnnouncementLinkId is not LinkedIn external-job evidence."
+        }
+        if ([string]$evidence.Status -notin @('Pending', 'Linked')) {
+            throw "LinkedIn evidence $AnnouncementLinkId has an unsupported status '$($evidence.Status)'."
+        }
+        $existingApplicationId = $evidence.ApplicationId
+        $isAssigned = ($null -ne $existingApplicationId -and $existingApplicationId -isnot [DBNull])
+        if ($isAssigned -and [int]$existingApplicationId -ne $ApplicationId) {
+            throw "LinkedIn evidence $AnnouncementLinkId is already assigned to another application."
+        }
+
+        $applicationUpdates = @(
+            [PSCustomObject]@{ Name = 'Company'; Column = 'Company'; Value = $linkedinCompany; Parameter = 'company' }
+            [PSCustomObject]@{ Name = 'Location'; Column = 'Location'; Value = $linkedinLocation; Parameter = 'location' }
+            [PSCustomObject]@{ Name = 'LinkedInUrl'; Column = 'LinkedInUrl'; Value = $linkedinUrl; Parameter = 'linkedinUrl' }
+        )
+        $setClauses = [System.Collections.Generic.List[string]]::new()
+        $parameters = @{ id = $ApplicationId }
+        $updatedFields = [System.Collections.Generic.List[string]]::new()
+        foreach ($item in $applicationUpdates) {
+            $property = $application.PSObject.Properties[$item.Column]
+            $currentValue = if ($null -eq $property -or $null -eq $property.Value) {
+                ''
+            }else {
+                ([string]$property.Value).Trim()
+            }
+            if ([string]::IsNullOrWhiteSpace($currentValue) -and -not [string]::IsNullOrWhiteSpace($item.Value)) {
+                $setClauses.Add("$($item.Column) = @$($item.Parameter)")
+                $parameters[$item.Parameter] = $item.Value
+                $updatedFields.Add($item.Name)
+            }
+        }
+
+        if ($updatedFields.Count -gt 0) {
+            $setClauses.Add('UpdatedAt = CURRENT_TIMESTAMP')
+            $updateSql = "UPDATE Applications SET $($setClauses -join ', ') WHERE Id = @id;"
+            $affected = Invoke-JatSQLiteTransactionNonQuery -Context $context -Query $updateSql -Parameters $parameters
+            if ([int]$affected -ne 1) {
+                throw "Application update failed for ID $ApplicationId."
+            }
+        }
+
+        $finalRows = @(
+            Invoke-JatSQLiteTransactionQuery -Context $context -Query @'
+SELECT Company, Source
+FROM Applications
+WHERE Id = @id;
+'@ -Parameters @{ id = $ApplicationId }
+        )
+        if ($finalRows.Count -ne 1) {
+            throw "Application $ApplicationId could not be retrieved after update."
+        }
+        $finalCompany = [string]$finalRows[0].Company
+        $finalSource = [string]$finalRows[0].Source
+
+        $linkParameters = @{
+            applicationId = $ApplicationId
+            primarySource = $finalSource
+            partnerName = $finalCompany
+            evidenceId = $AnnouncementLinkId
+        }
+        $linkAffected = Invoke-JatSQLiteTransactionNonQuery -Context $context -Query @'
+UPDATE AnnouncementLinks
+SET ApplicationId = @applicationId,
+    PrimarySource = @primarySource,
+    PartnerName = @partnerName,
+    Status = 'Linked',
+    UpdatedAt = CURRENT_TIMESTAMP
+WHERE Id = @evidenceId
+  AND SecondarySource = 'LinkedIn'
+  AND RelationshipType = 'ExternalJobListing'
+  AND Status IN ('Pending', 'Linked')
+  AND (ApplicationId IS NULL OR ApplicationId = @applicationId);
+'@ -Parameters $linkParameters
+        if ([int]$linkAffected -ne 1) {
+            throw "LinkedIn evidence $AnnouncementLinkId could not be linked. It may be missing, invalid, or already assigned to another application."
+        }
+
+        Complete-JatSQLiteTransaction -Context $context
+        return [PSCustomObject]@{
+            Success = $true
+            ApplicationId = $ApplicationId
+            AnnouncementLinkId = $AnnouncementLinkId
+            Company = $finalCompany
+            Source = $finalSource
+            UpdatedFields = @($updatedFields.ToArray())
+        }
+    }
+    catch {
+        if ($null -ne $context -and $context.State -eq 'Active') {
+            try { Undo-JatSQLiteTransaction -Context $context } catch {}
+        }
+        throw
+    }
+}
+
+
+function Confirm-JatLinkedInEvidenceAssociation {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$DatabasePath,
+        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$ApplicationId,
+        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$AnnouncementLinkId,
+        [Parameter(Mandatory)][object]$LinkedInData,
+        [AllowEmptyString()][string]$LinkedInUrlFallback = '',
+        [Parameter(Mandatory)][bool]$HumanConfirmed
+    )
+
+    if (-not $HumanConfirmed) {
+        throw 'LinkedIn evidence association requires explicit human confirmation.'
+    }
+    Assert-JatApplicationData -Data $LinkedInData
+
+    $linkedinCompany = (Get-JatApplicationDataValue -Data $LinkedInData -Name 'Company').Trim()
+    $linkedinLocation = (Get-JatApplicationDataValue -Data $LinkedInData -Name 'Location').Trim()
+    $linkedinUrl = (Get-JatApplicationDataValue -Data $LinkedInData -Name 'LinkedInUrl').Trim()
+    if ([string]::IsNullOrWhiteSpace($linkedinUrl)) {
+        $linkedinUrl = $LinkedInUrlFallback.Trim()
+    }
+
+    $context = $null
+    try {
+        $context = Start-JatSQLiteTransaction -DatabasePath $DatabasePath
+
+        $applications = @(
+            Invoke-JatSQLiteTransactionQuery -Context $context -Query @'
+SELECT Id, Company, Location, Source, LinkedInUrl
+FROM Applications
+WHERE Id = @id;
+'@ -Parameters @{ id = $ApplicationId }
+        )
+        if ($applications.Count -ne 1) {
+            throw "Application $ApplicationId was not found."
+        }
+
+        $application = $applications[0]
+        $source = ([string]$application.Source).Trim()
+        if ([string]::IsNullOrWhiteSpace($source)) {
+            throw "Application $ApplicationId has no source."
+        }
+        if ($source -ieq 'LinkedIn') {
+            throw "Application $ApplicationId is already a LinkedIn application. Content association is only allowed with external applications."
+        }
+
+        $evidenceRows = @(
+            Invoke-JatSQLiteTransactionQuery -Context $context -Query @'
+SELECT Id, ApplicationId, SecondarySource, RelationshipType, Status
+FROM AnnouncementLinks
+WHERE Id = @id;
+'@ -Parameters @{ id = $AnnouncementLinkId }
+        )
+        if ($evidenceRows.Count -ne 1) {
+            throw "LinkedIn evidence $AnnouncementLinkId was not found."
+        }
+        $evidence = $evidenceRows[0]
+        if ([string]$evidence.SecondarySource -ne 'LinkedIn' -or [string]$evidence.RelationshipType -ne 'ExternalJobListing') {
+            throw "Announcement link $AnnouncementLinkId is not LinkedIn external-job evidence."
+        }
+        if ([string]$evidence.Status -notin @('Pending', 'Linked')) {
+            throw "LinkedIn evidence $AnnouncementLinkId has an unsupported status '$($evidence.Status)'."
+        }
+        $existingApplicationId = $evidence.ApplicationId
+        $isAssigned = ($null -ne $existingApplicationId -and $existingApplicationId -isnot [DBNull])
+        if ($isAssigned -and [int]$existingApplicationId -ne $ApplicationId) {
+            throw "LinkedIn evidence $AnnouncementLinkId is already assigned to another application."
+        }
+
+        $applicationUpdates = @(
+            [PSCustomObject]@{ Name = 'Company'; Column = 'Company'; Value = $linkedinCompany; Parameter = 'company' }
+            [PSCustomObject]@{ Name = 'Location'; Column = 'Location'; Value = $linkedinLocation; Parameter = 'location' }
+            [PSCustomObject]@{ Name = 'LinkedInUrl'; Column = 'LinkedInUrl'; Value = $linkedinUrl; Parameter = 'linkedinUrl' }
+        )
+        $setClauses = [System.Collections.Generic.List[string]]::new()
+        $parameters = @{ id = $ApplicationId }
+        $updatedFields = [System.Collections.Generic.List[string]]::new()
+        foreach ($item in $applicationUpdates) {
+            $property = $application.PSObject.Properties[$item.Column]
+            $currentValue = if ($null -eq $property -or $null -eq $property.Value) {
+                ''
+            }else {
+                ([string]$property.Value).Trim()
+            }
+            if ([string]::IsNullOrWhiteSpace($currentValue) -and -not [string]::IsNullOrWhiteSpace($item.Value)) {
+                $setClauses.Add("$($item.Column) = @$($item.Parameter)")
+                $parameters[$item.Parameter] = $item.Value
+                $updatedFields.Add($item.Name)
+            }
+        }
+
+        if ($updatedFields.Count -gt 0) {
+            $setClauses.Add('UpdatedAt = CURRENT_TIMESTAMP')
+            $updateSql = "UPDATE Applications SET $($setClauses -join ', ') WHERE Id = @id;"
+            $affected = Invoke-JatSQLiteTransactionNonQuery -Context $context -Query $updateSql -Parameters $parameters
+            if ([int]$affected -ne 1) {
+                throw "Application update failed for ID $ApplicationId."
+            }
+        }
+
+        $finalRows = @(
+            Invoke-JatSQLiteTransactionQuery -Context $context -Query @'
+SELECT Company, Source
+FROM Applications
+WHERE Id = @id;
+'@ -Parameters @{ id = $ApplicationId }
+        )
+        if ($finalRows.Count -ne 1) {
+            throw "Application $ApplicationId could not be retrieved after update."
+        }
+        $finalCompany = [string]$finalRows[0].Company
+        $finalSource = [string]$finalRows[0].Source
+
+        $linkParameters = @{
+            applicationId = $ApplicationId
+            primarySource = $finalSource
+            partnerName = $finalCompany
+            evidenceId = $AnnouncementLinkId
+        }
+        $linkAffected = Invoke-JatSQLiteTransactionNonQuery -Context $context -Query @'
+UPDATE AnnouncementLinks
+SET ApplicationId = @applicationId,
+    PrimarySource = @primarySource,
+    PartnerName = @partnerName,
+    Status = 'Linked',
+    UpdatedAt = CURRENT_TIMESTAMP
+WHERE Id = @evidenceId
+  AND SecondarySource = 'LinkedIn'
+  AND RelationshipType = 'ExternalJobListing'
+  AND Status IN ('Pending', 'Linked')
+  AND (ApplicationId IS NULL OR ApplicationId = @applicationId);
+'@ -Parameters $linkParameters
+        if ([int]$linkAffected -ne 1) {
+            throw "LinkedIn evidence $AnnouncementLinkId could not be linked. It may be missing, invalid, or already assigned to another application."
+        }
+
+        Complete-JatSQLiteTransaction -Context $context
+        return [PSCustomObject]@{
+            Success = $true
+            ApplicationId = $ApplicationId
+            AnnouncementLinkId = $AnnouncementLinkId
+            Company = $finalCompany
+            Source = $finalSource
+            UpdatedFields = @($updatedFields.ToArray())
+        }
+    }
+    catch {
+        if ($null -ne $context -and $context.State -eq 'Active') {
+            try { Undo-JatSQLiteTransaction -Context $context } catch {}
+        }
+        throw
+    }
+}
+
 Export-ModuleMember -Function @(
     'Find-JatApplicationDuplicate',
     'Find-JatPotentialApplicationDuplicate',
     'Add-JatApplication',
     'Update-JatExistingApplication',
-    'Save-JatLinkedInExternalEvidence'
+    'Save-JatLinkedInExternalEvidence',
+    'Confirm-JatLinkedInEvidenceAssociation'
 )
