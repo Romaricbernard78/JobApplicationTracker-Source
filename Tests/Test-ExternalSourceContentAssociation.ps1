@@ -56,22 +56,9 @@ function Invoke-JatAssociationScenario {
 </html>
 "@
 
-    # Resolve the exported command from the imported module object. This
-    # avoids relying on command-name visibility inside this helper function.
-    $moduleManagerModule = Get-Module | Where-Object {
-        $_.Path -eq $moduleManagerPath
-    } | Select-Object -First 1
-
-    if ($null -eq $moduleManagerModule) {
-        throw 'ModuleManager was not found in the current test session.'
-    }
-
-    $registryCommand = $moduleManagerModule.ExportedCommands['Get-JatModuleRegistry']
-    if ($null -eq $registryCommand) {
-        throw 'ModuleManager does not export Get-JatModuleRegistry.'
-    }
-
-    $registry = & $registryCommand -ProjectRoot $projectRoot
+    # Use the ModuleInfo and exported command captured directly from Import-Module.
+    # This avoids a fragile Get-Module path lookup inside the helper function.
+    $registry = & $script:registryCommand -ProjectRoot $projectRoot
     $plan = Get-JatModulePlan -Metadata $metadata -Registry $registry -ProjectRoot $projectRoot -HasExternalSource $true
 
     $engineContext = @{
@@ -145,7 +132,10 @@ if ($failed -gt 0) {
 }
 
 try {
-    Import-Module -Name $moduleManagerPath -Force -ErrorAction Stop
+    $script:moduleManagerModule = Import-Module -Name $moduleManagerPath -Force -PassThru -ErrorAction Stop | Select-Object -First 1
+    if ($null -eq $script:moduleManagerModule) { throw 'Import-Module did not return the ModuleManager module.' }
+    $script:registryCommand = $script:moduleManagerModule.ExportedCommands['Get-JatModuleRegistry']
+    if ($null -eq $script:registryCommand) { throw 'ModuleManager does not export Get-JatModuleRegistry.' }
     Import-Module -Name $modulePlannerPath -Force -ErrorAction Stop
     Import-Module -Name $enginePath -Force -ErrorAction Stop
     Write-JatTestResult -Name 'Kernel components loaded' -Condition $true
