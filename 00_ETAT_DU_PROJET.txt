@@ -1323,3 +1323,19 @@ D. Sécurité de test et prérequis
 - Important : le script a été ajouté au dépôt mais n'a pas été exécuté ici. Je n'ai pas accès au fichier local candidatures_test.db de l'utilisateur. Aucun résultat de doublon ne peut donc être affirmé à ce stade.
 - Prochaine action : l'utilisateur exécute le script en local avec ApplicationRoot D:\programation\JobApplicationTracker et DatabasePath D:\programation\JobApplicationTracker\Database\candidatures_test.db, puis partage la sortie. À partir du résultat, décider si une stratégie de concurrence doit gérer des doublons préexistants avant de coder le module Persistence.Applications.
 - NeedsLegacyFallback reste activé. Aucun code de production modifié.
+
+
+101. RÉSULTAT DE L'AUDIT DES DOUBLONS LinkedIn PartnerUrlKey — 30/12/2026
+- L'utilisateur a exécuté localement Tests/Persistence/Audit-LinkedInPartnerUrlKeyDuplicates.ps1 sur la base D:\\programation\\JobApplicationTracker\\Database\\candidatures_test.db.
+- Sortie fournie :
+  - LinkedIn ExternalJobListing evidence rows : 3.
+  - Distinct non-empty PartnerUrlKey values : 3.
+  - Duplicate key groups : 0.
+  - ReadOnly : True.
+  - Le script confirme explicitement qu'aucun INSERT, UPDATE, DELETE, DDL, archive ou changement de configuration n'a été effectué.
+- Conclusion limitée à la base TEST auditée : aucune clé PartnerUrlKey dupliquée n'a été détectée parmi les 3 preuves LinkedIn ExternalJobListing présentes. Cela ne démontre ni l'absence de doublons dans une autre base (notamment PROD), ni l'absence de course concurrente entre deux écritures.
+- Aucun DDL ni index unique n'est autorisé ou nécessaire à ce stade. Ne pas extrapoler les résultats TEST à PROD.
+- Décision pour la suite : conserver le schéma actuel et ne pas ajouter de contrainte unique sur la seule base de cet audit. Avant implémentation métier, vérifier expérimentalement le verrouillage d'écriture SQLite avec la version PSSQLite/System.Data.SQLite réellement installée, en utilisant uniquement la base TEST et un test contrôlé sans changement persistant de données. Le provider actuel appelle Connection.BeginTransaction() sans option explicite ; ne pas présumer qu'il fournit la sémantique BEGIN IMMEDIATE.
+- Après cette vérification, figer le contrat transactionnel de Save-JatLinkedInExternalEvidence (détection de clé ambiguë, lecture/écriture atomique et comportement en cas de contention), puis créer le module Persistence.Applications en parallèle de l'historique, sans basculer le GUI.
+- Le contrat docs/architecture/persistence-applications-contract.md reste une proposition d'architecture ; ses points ouverts sur concurrence, API de résultat et ordre de chargement restent à traiter.
+- NeedsLegacyFallback reste activé. Aucun code de production, schéma, archive ou configuration locale n'a été modifié.
