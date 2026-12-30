@@ -306,9 +306,145 @@ WHERE Id = @id;
     }
 }
 
+
+function Save-JatLinkedInExternalEvidence {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$DatabasePath,
+        [Parameter(Mandatory)][object]$Evidence,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$ArchivedHtmlPath
+    )
+
+    Assert-JatApplicationData -Data $Evidence
+    $partnerKey = (Get-JatApplicationDataValue -Data $Evidence -Name 'PartnerUrlKey').Trim()
+    $partnerUrl = (Get-JatApplicationDataValue -Data $Evidence -Name 'PartnerUrl').Trim()
+    if ([string]::IsNullOrWhiteSpace($partnerKey)) {
+        throw 'The LinkedIn outbound offer URL could not be normalized safely.'
+    }
+    if ([string]::IsNullOrWhiteSpace($partnerUrl)) {
+        throw 'The LinkedIn outbound offer URL is required.'
+    }
+
+    $secondaryUrl = (Get-JatApplicationDataValue -Data $Evidence -Name 'LinkedInUrl').Trim()
+    $context = $null
+    try {
+        # The provider transaction obtains the SQLite write lock before the key lookup.
+        $context = Start-JatSQLiteTransaction -DatabasePath $DatabasePath
+        $existing = @(
+            Invoke-JatSQLiteTransactionQuery -Context $context -Query @'
+SELECT Id, ApplicationId, PrimarySource, SecondaryUrl, PartnerName, PartnerUrl, PartnerUrlKey,
+       RelationshipType, Status, EvidenceHtmlPath
+FROM AnnouncementLinks
+WHERE PartnerUrlKey = @partnerKey
+  AND SecondarySource = 'LinkedIn'
+  AND RelationshipType = 'ExternalJobListing'
+ORDER BY Id ASC;
+'@ -Parameters @{ partnerKey = $partnerKey }
+        )
+
+        if ($existing.Count -gt 1) {
+            throw "Ambiguous LinkedIn evidence key '$partnerKey': $($existing.Count) matching rows."
+        }
+
+        if ($existing.Count -eq 1) {
+            $row = $existing[0]
+            $applicationId = $row.ApplicationId
+            $isLinked = ($null -ne $applicationId -and $applicationId -isnot [DBNull])
+            if ($isLinked -or [string]$row.Status -ne 'Pending') {
+                Complete-JatSQLiteTransaction -Context $context
+                return [PSCustomObject]@{
+                    Success = $true
+                    Action = 'Unchanged'
+                    AnnouncementLinkId = [int]$row.Id
+                    Status = [string]$row.Status
+                    Reason = if ($isLinked) { 'AlreadyLinked' }else { 'NotPending' }
+                }
+            }
+
+            $updates = @(
+                [PSCustomObject]@{ Column = 'PrimarySource'; Value = 'Company website' }
+                [PSCustomObject]@{ Column = 'SecondaryUrl'; Value = $secondaryUrl }
+                [PSCustomObject]@{ Column = 'PartnerName'; Value = '' }
+                [PSCustomObject]@{ Column = 'PartnerUrl'; Value = $partnerUrl }
+                [PSCustomObject]@{ Column = 'EvidenceHtmlPath'; Value = $ArchivedHtmlPath }
+            )
+            $setClauses = [System.Collections.Generic.List[string]]::new()
+            $parameters = @{ id = [int]$row.Id }
+            $updatedFields = [System.Collections.Generic.List[string]]::new()
+            foreach ($item in $updates) {
+                $currentProperty = $row.PSObject.Properties[$item.Column]
+                $currentValue = if ($null -eq $currentProperty -or $null -eq $currentProperty.Value) {
+                    ''
+                }else {
+                    ([string]$currentProperty.Value).Trim()
+                }
+                if ([string]::IsNullOrWhiteSpace($currentValue) -and -not [string]::IsNullOrWhiteSpace([string]$item.Value)) {
+                    $parameterName = $item.Column.ToLowerInvariant()
+                    $setClauses.Add("$($item.Column) = @$parameterName")
+                    $parameters[$parameterName] = [string]$item.Value
+                    $updatedFields.Add($item.Column)
+                }
+            }
+            if ($updatedFields.Count -gt 0) {
+                $setClauses.Add('UpdatedAt = CURRENT_TIMESTAMP')
+                $query = "UPDATE AnnouncementLinks SET $($setClauses -join ', ') WHERE Id = @id AND ApplicationId IS NULL AND Status = 'Pending';"
+                $affected = Invoke-JatSQLiteTransactionNonQuery -Context $context -Query $query -Parameters $parameters
+                if ([int]$affected -ne 1) {
+                    throw "Pending LinkedIn evidence row $($row.Id) changed during refresh."
+                }
+            }
+            Complete-JatSQLiteTransaction -Context $context
+            return [PSCustomObject]@{
+                Success = $true
+                Action = if ($updatedFields.Count -gt 0) { 'Refreshed' }else { 'Unchanged' }
+                AnnouncementLinkId = [int]$row.Id
+                Status = 'Pending'
+                UpdatedFields = @($updatedFields.ToArray())
+            }
+        }
+
+        $insertParameters = @{
+            primarySource = 'Company website'
+            secondaryUrl = if ([string]::IsNullOrWhiteSpace($secondaryUrl)) { [DBNull]::Value }else { $secondaryUrl }
+            partnerUrl = $partnerUrl
+            partnerKey = $partnerKey
+            evidencePath = $ArchivedHtmlPath
+        }
+        [void](Invoke-JatSQLiteTransactionNonQuery -Context $context -Query @'
+INSERT INTO AnnouncementLinks (
+    ApplicationId, PrimarySource, SecondarySource, SecondaryReference, SecondaryUrl,
+    PartnerName, PartnerUrl, PartnerUrlKey, RelationshipType, Status, EvidenceHtmlPath
+)
+VALUES (
+    NULL, @primarySource, 'LinkedIn', NULL, @secondaryUrl,
+    NULL, @partnerUrl, @partnerKey, 'ExternalJobListing', 'Pending', @evidencePath
+);
+'@ -Parameters $insertParameters)
+        $idRows = @(
+            Invoke-JatSQLiteTransactionQuery -Context $context -Query 'SELECT last_insert_rowid() AS Id;'
+        )
+        $newId = [int]$idRows[0].Id
+        Complete-JatSQLiteTransaction -Context $context
+        return [PSCustomObject]@{
+            Success = $true
+            Action = 'Created'
+            AnnouncementLinkId = $newId
+            Status = 'Pending'
+            UpdatedFields = @()
+        }
+    }
+    catch {
+        if ($null -ne $context -and $context.State -eq 'Active') {
+            try { Undo-JatSQLiteTransaction -Context $context } catch {}
+        }
+        throw
+    }
+}
+
 Export-ModuleMember -Function @(
     'Find-JatApplicationDuplicate',
     'Find-JatPotentialApplicationDuplicate',
     'Add-JatApplication',
-    'Update-JatExistingApplication'
+    'Update-JatExistingApplication',
+    'Save-JatLinkedInExternalEvidence'
 )
