@@ -1019,3 +1019,17 @@ D. Sécurité de test et prérequis
 - Nouveau commit : de0c25848fcc668ed8a424e5ce8009724ac48388.
 - Le chemin attendu d'après l'organisation connue du poste est D:\programation\JobApplicationTracker\Database\candidatures_test.db ; il doit être confirmé par Test-Path sur le poste avant exécution. Le script ne suppose plus que la base se trouve dans le dépôt source.
 - Prochaine action utilisateur : récupérer le commit, vérifier que le chemin TEST existe, puis lancer le test avec -DatabasePath explicite. Aucun test provider réel n'est encore validé.
+
+81. VALIDATION WINDOWS DU PROVIDER PSSQLITE RÉEL — LECTURE SEULE — 30/12/2026
+- L'utilisateur a récupéré la correction du test avec git pull --ff-only origin migration/schema2-integration ; fast-forward de a43f53d vers 11684a4.
+- Vérification fournie sur le poste Windows :
+  - Test-Path "D:\programation\JobApplicationTracker\Database\candidatures_test.db" : True.
+  - Exécution : pwsh -NoProfile -File .\Tests\Architecture\Test-PersistenceSQLite-Provider.ps1 -DatabasePath "D:\programation\JobApplicationTracker\Database\candidatures_test.db".
+  - Résultat : 1 passed, 0 failed.
+  - Message : « Real PSSQLite executes a parameterized read-only query against the explicitly supplied TEST database ».
+  - Version SQLite retournée par le provider : 3.30.1.
+- Conclusion exacte : le vrai provider PSSQLite est chargé et fonctionne avec le service Persistence.SQLite pour une lecture SQL paramétrée sur la base TEST explicitement fournie. Cela valide le chemin DatabasePath, le passage de la requête/paramètre et le retour du provider dans ce scénario.
+- Limites : aucune écriture, transaction, initialisation ou migration de schéma n'a été testée. Ce résultat ne valide pas encore les opérations métier ni la persistance bout-en-bout du GUI.
+- La base candidatures_test.db a été utilisée uniquement pour un SELECT ; aucune modification de données ou de schéma n'est rapportée. La base PROD candidatures.db n'a pas été ciblée.
+- NeedsLegacyFallback reste activé. Aucun raccordement au registre, à Engine ou à SuiviCandidatures.ps1 n'a été effectué dans cette étape.
+- Prochaine étape : examiner le service SQLite actuel et définir une API de transaction explicite, pilotée par l'appelant, sans encore l'activer dans l'application. Présenter le contrat et les tests proposés avant toute écriture SQLite ; aucune écriture sur candidatures_test.db sans autorisation explicite.
