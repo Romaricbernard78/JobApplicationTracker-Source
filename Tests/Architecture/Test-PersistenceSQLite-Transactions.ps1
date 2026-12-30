@@ -14,6 +14,8 @@ $script:Passed = 0
 $script:Failed = 0
 $script:Failures = [System.Collections.Generic.List[string]]::new()
 $module = $null
+$existingFactory = Get-Item -Path Function:\global:New-SQLiteConnection -ErrorAction SilentlyContinue
+$existingFactoryDefinition = if ($null -ne $existingFactory) { $existingFactory.ScriptBlock }else { $null }
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("JAT-SQLite-Transactions-" + [guid]::NewGuid().ToString('N'))
 $databasePath = Join-Path $tempRoot 'transaction-contract.db'
 
@@ -208,7 +210,11 @@ finally {
     if ($null -ne $module) {
         Remove-Module -Name $module.Name -Force -ErrorAction SilentlyContinue
     }
-    Remove-Item -LiteralPath Function:\global:New-SQLiteConnection -Force -ErrorAction SilentlyContinue
+    if ($null -ne $existingFactoryDefinition) {
+        Set-Item -Path Function:\global:New-SQLiteConnection -Value $existingFactoryDefinition -Force
+    }else {
+        Remove-Item -LiteralPath Function:\global:New-SQLiteConnection -Force -ErrorAction SilentlyContinue
+    }
     if (Test-Path -LiteralPath $tempRoot) {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
