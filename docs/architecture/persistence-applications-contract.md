@@ -1,6 +1,6 @@
 # Contrat du module métier Persistence.Applications
 
-**Statut :** proposition d'architecture, à valider avant implémentation  
+**Statut :** contrat de référence pour une implémentation progressive ; première tranche ajoutée, non encore validée à l'exécution Windows  
 **Branche :** `migration/schema2-integration`  
 **Périmètre :** opérations métier Applications et preuves LinkedIn externes  
 **Hors périmètre :** initialisation du schéma, choix TEST/PROD, WPF, archives physiques, extraction et orchestration Engine
@@ -242,3 +242,17 @@ Le test métier existant `Tests/Persistence/Test-PersistenceBusiness.ps1` consti
 - Comportement souhaité si une création de candidature est relancée après un commit réussi mais avant que le GUI ait reçu l'ID (clé d'idempotence applicative éventuelle).
 
 **Aucun code de production n'est modifié par ce document. Aucune base, archive ou configuration locale n'est touchée.**
+
+
+## 10. État de l'implémentation progressive
+
+Première tranche ajoutée à côté du code historique :
+- Find-JatApplicationDuplicate
+- Find-JatPotentialApplicationDuplicate
+- Add-JatApplication
+
+Ces trois commandes sont exposées par Modules/Persistence/Applications/Applications.psm1. Le module importe le provider par chemin relatif, reçoit DatabasePath explicitement et ne sélectionne aucun environnement. Les recherches conservent les comparaisons historiques Trim / OrdinalIgnoreCase et un ordre déterministe Id ASC. La création utilise une transaction provider, détecte la présence éventuelle de la colonne héritée ApplicationDate, puis récupère last_insert_rowid() sur la même connexion avant commit.
+
+Test dédié ajouté : Tests/Persistence/Test-PersistenceApplications-FirstTranche.ps1. Il exige -ExecuteWrites pour lancer les scénarios avec écriture, impose le chemin exact Database/candidatures_test.db, crée une ligne marquée par GUID et ne nettoie que l'ID créé par le test. Il couvre la création/ID, doublon exact, ExcludeId et doublon potentiel. Le test doit encore être exécuté sur Windows avant de considérer cette tranche validée.
+
+Non implémenté dans cette tranche : enrichissement, sauvegarde de preuve LinkedIn, confirmation d'association et tests de parité complets. Les fonctions historiques et le flux GUI restent inchangés.
