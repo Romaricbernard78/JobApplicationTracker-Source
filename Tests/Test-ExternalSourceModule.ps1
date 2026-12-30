@@ -69,8 +69,11 @@ function Invoke-JatAssociationScenario {
 </html>
 "@
 
+    # Resolve the registry in the test script scope and pass it explicitly.
+    # ModulePlanner has its own module scope and must not rely on an imported
+    # ModuleManager command being implicitly visible from inside that module.
     $registry = Get-JatModuleRegistry -ProjectRoot $projectRoot
-    $plan = Get-JatModulePlan -Metadata $metadata -Registry $registry -HasExternalSource $true
+    $plan = Get-JatModulePlan -Metadata $metadata -Registry $registry -ProjectRoot $projectRoot -HasExternalSource $true
 
     $engineContext = @{
         Html = $html
