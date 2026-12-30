@@ -502,3 +502,21 @@ Dernière mise à jour : 19/12/2026
 3. Relancer Test-ExternalSourceModule.ps1 puis Test-ExternalSourceContentAssociation.ps1.
 4. Si une nouvelle erreur apparaît, transmettre les sorties complètes. Ne pas modifier le moteur de production avant d'avoir isolé une défaillance réelle du code métier.
 5. Conserver NeedsLegacyFallback activé.
+
+41. DEUXIÈME CORRECTION DES TESTS EXTERNALSOURCE APRÈS EXÉCUTION WINDOWS — 30/12/2026
+- L'utilisateur a récupéré 4d50555 et a confirmé que les deux tests reproduisaient exactement l'erreur « Get-JatModuleRegistry n'est pas reconnu ».
+- La correction précédente était insuffisante : elle laissait un appel direct à Get-JatModuleRegistry dans la fonction helper du script. Le fait que l'import du module soit réussi au niveau du script n'a pas rendu cette commande résoluble dans ce contexte d'exécution.
+- Nouvelle correction, limitée aux deux tests : retrouver le module chargé par son chemin ($moduleManagerPath), récupérer sa commande exportée via .ExportedCommands['Get-JatModuleRegistry'], vérifier explicitement module et commande, puis invoquer l'objet CommandInfo avec l'opérateur &. Le registre est ensuite transmis à Get-JatModulePlan via -Registry.
+- Commits publiés :
+  - 0394d73d156a65b7703d55544eb5ec201d2db7df — Resolve registry through ModuleManager exported command in test (Test-ExternalSourceModule.ps1).
+  - 8dd774afbca7df14b99aa9dc4a7acbf0c1f52981 — Resolve registry through ModuleManager exported command in test (Test-ExternalSourceContentAssociation.ps1).
+- Vérification GitHub après publication : les deux fichiers contiennent l'accès explicite à ExportedCommands['Get-JatModuleRegistry'] et ne contiennent plus l'appel direct $registry = Get-JatModuleRegistry.
+- Limite : les nouveaux scripts n'ont pas encore été exécutés sous Windows. Aucun résultat PASS après cette correction n'est revendiqué.
+- Aucun code de production, registre, Engine, base de données, archive, capture ou application locale n'a été modifié. NeedsLegacyFallback reste activé.
+
+42. PROCHAINES ÉTAPES
+1. Exécuter git pull --ff-only origin migration/schema2-integration dans le dépôt source.
+2. Vérifier git log -4 --oneline et confirmer les commits 0394d73 et 8dd774a.
+3. Relancer les deux tests ExternalSource dans le même ordre et transmettre les sorties complètes.
+4. Si l'erreur persiste, relever la ligne exacte et la pile d'appel avant toute nouvelle modification ; ne pas multiplier les corrections supposées.
+5. Conserver NeedsLegacyFallback activé.
