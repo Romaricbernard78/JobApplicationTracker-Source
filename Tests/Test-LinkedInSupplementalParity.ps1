@@ -99,6 +99,7 @@ function New-ParityHtml {
         [string]$HeaderLocation = 'Lyon, France',
         [string]$CaptureMeta = '2026-12-22T10:00:00+01:00',
         [string]$JsonLdLocation = '',
+        [switch]$OmitHeaderBlock,
         [switch]$Unavailable,
         [switch]$Clicked
     )
@@ -111,10 +112,15 @@ function New-ParityHtml {
 <meta name="jat-captured-at" content="$CaptureMeta">
 </head>
 <body>
+"@
+
+    if (-not $OmitHeaderBlock) {
+        $html += @"
 <div class="job-details">
 <span>$HeaderLocation</span><span></span> · <span></span><span>$DateText</span>
 </div>
 "@
+    }
     if ($JsonLdLocation) {
         $jsonLd = @{
             '@context' = 'https://schema.org'
@@ -199,6 +205,42 @@ $cases = @(
     [pscustomobject]@{
         Name = 'JSON-LD location versus LinkedIn header location'
         Html = (New-ParityHtml -DateText 'il y a 2 jours' -HeaderLocation 'Lyon, France' -JsonLdLocation 'Paris')
+        CaptureDate = '2026-12-22T10:00:00+01:00'
+        ExpectedDivergence = $true
+    },
+    [pscustomobject]@{
+        Name = 'JSON-LD and header locations identical'
+        Html = (New-ParityHtml -DateText 'il y a 2 jours' -HeaderLocation 'Lyon, France' -JsonLdLocation 'Lyon')
+        CaptureDate = '2026-12-22T10:00:00+01:00'
+        ExpectedDivergence = $false
+    },
+    [pscustomobject]@{
+        Name = 'JSON-LD location absent with recognized header date'
+        Html = (New-ParityHtml -DateText 'il y a 2 jours' -HeaderLocation 'Lyon, France')
+        CaptureDate = '2026-12-22T10:00:00+01:00'
+        ExpectedDivergence = $false
+    },
+    [pscustomobject]@{
+        Name = 'Header date absent with JSON-LD location'
+        Html = (New-ParityHtml -HeaderLocation 'Lyon, France' -JsonLdLocation 'Paris')
+        CaptureDate = '2026-12-22T10:00:00+01:00'
+        ExpectedDivergence = $true
+    },
+    [pscustomobject]@{
+        Name = 'Header date unrecognized with JSON-LD location'
+        Html = (New-ParityHtml -DateText 'Publié récemment' -HeaderLocation 'Lyon, France' -JsonLdLocation 'Paris')
+        CaptureDate = '2026-12-22T10:00:00+01:00'
+        ExpectedDivergence = $true
+    },
+    [pscustomobject]@{
+        Name = 'Header location absent with JSON-LD location'
+        Html = (New-ParityHtml -DateText 'il y a 2 jours' -OmitHeaderBlock -JsonLdLocation 'Paris')
+        CaptureDate = '2026-12-22T10:00:00+01:00'
+        ExpectedDivergence = $true
+    },
+    [pscustomobject]@{
+        Name = 'Header location empty with JSON-LD location'
+        Html = (New-ParityHtml -DateText 'il y a 2 jours' -HeaderLocation '' -JsonLdLocation 'Paris')
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $true
     },
