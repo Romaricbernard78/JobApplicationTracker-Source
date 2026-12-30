@@ -112,7 +112,7 @@ Utiliser l'ID SQLite généré sur la même connexion (par exemple `last_insert_
 
 Compléter uniquement les champs actuellement vides : `Company`, `Location`, `Reference`, `PublishedDate`, `ApplyUrl`, `LinkedInUrl`. Pour chacun, NULL ou chaîne vide après Trim est considéré vide. Une valeur déjà renseignée ne doit jamais être remplacée.
 
-Ne pas changer JobTitle, Source, CandidateDate, Status, ImportMethod ou HtmlFilePath par cette opération. Retourner les champs effectivement complétés. Une candidature inexistante provoque une erreur explicite.
+Ne pas changer JobTitle, Source, CandidateDate, Status, ImportMethod ou HtmlFilePath par cette opération. Retourner un objet `Success`, `ApplicationId`, `Updated` et `UpdatedFields` (liste des seuls champs effectivement complétés). Si aucun champ n'est complété, retourner `Updated=false` et une liste vide sans modifier `UpdatedAt`. Une candidature inexistante provoque une erreur explicite. L'ensemble lecture/enrichissement est exécuté dans une transaction provider afin de ne pas séparer la vérification des champs vides de leur mise à jour.
 
 ### 4.5 Enregistrement de la preuve LinkedIn en attente
 
@@ -256,3 +256,10 @@ Ces trois commandes sont exposées par Modules/Persistence/Applications/Applicat
 Test dédié ajouté : Tests/Persistence/Test-PersistenceApplications-FirstTranche.ps1. Il exige -ExecuteWrites pour lancer les scénarios avec écriture, impose le chemin exact Database/candidatures_test.db, crée une ligne marquée par GUID et ne nettoie que l'ID créé par le test. Il couvre la création/ID, doublon exact, ExcludeId et doublon potentiel. Le test doit encore être exécuté sur Windows avant de considérer cette tranche validée.
 
 Non implémenté dans cette tranche : enrichissement, sauvegarde de preuve LinkedIn, confirmation d'association et tests de parité complets. Les fonctions historiques et le flux GUI restent inchangés.
+
+
+### 10.1 Deuxième tranche : enrichissement d'une candidature existante
+
+La commande `Update-JatExistingApplication` est maintenant implémentée dans `Modules/Persistence/Applications/Applications.psm1`, à côté des trois commandes de la première tranche. Elle reçoit `DatabasePath`, `ApplicationId` et `Data`, ouvre une transaction, vérifie l'existence de la cible, puis ne met à jour que les champs autorisés qui sont vides en base et non vides dans les données entrantes. Les valeurs entrantes sont Trim. Si aucun champ n'est à compléter, aucune instruction UPDATE n'est exécutée.
+
+Le test dédié `Tests/Persistence/Test-PersistenceApplications-Update.ps1` impose le fichier TEST existant, refuse PROD et exige `-ExecuteWrites`. Il crée une fixture unique, vérifie l'enrichissement sélectif, la préservation des champs existants et non ciblés, l'idempotence séquentielle, le rejet d'un ID inexistant, puis supprime uniquement sa fixture. Ce test n'a pas encore été exécuté sur le poste Windows ; aucune validation runtime de cette deuxième tranche n'est revendiquée.
