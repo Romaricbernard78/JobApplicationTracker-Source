@@ -1366,3 +1366,17 @@ D. Sécurité de test et prérequis
 - Limite : ce test vérifie l'acquisition du verrou par deux transactions sur deux connexions dans un processus séquentiel ; il ne démontre pas à lui seul l'idempotence concurrente de Save-JatLinkedInExternalEvidence, qui nécessitera ensuite un test métier multi-connexion.
 - Script non exécuté par l'assistant ; aucune base locale n'est accessible depuis le dépôt distant. Attendre la sortie Windows avant toute modification du provider.
 - Aucun code de production, schéma, archive ou configuration locale n'a été modifié. NeedsLegacyFallback reste activé.
+
+
+104. RÉSULTAT DU TEST RUNTIME DE CONTENTION SQLITE — 30/12/2026
+- L'utilisateur a synchronisé la branche jusqu'au commit da3dbcc puis exécuté Tests/Architecture/Test-PersistenceSQLite-Locking.ps1 sur Database/candidatures_test.db.
+- Version vérifiée par le script : System.Data.SQLite 1.0.112.0.
+- Scénario A : première transaction BeginTransaction() ; seconde connexion BeginTransaction(false). Résultat SecondAcquired=False, erreur « database is locked ».
+- Scénario B : première transaction BeginTransaction(false) ; seconde connexion BeginTransaction(false). Résultat SecondAcquired=False, erreur « database is locked ».
+- Les deux transactions ont été annulées et les connexions libérées selon la sortie du script. Aucun DML ni DDL n'a été exécuté.
+- Interprétation : sur l'installation testée, BeginTransaction() se comporte comme une transaction qui réserve immédiatement le verrou d'écriture, puisque la seconde transaction immédiate ne peut pas démarrer alors que la première n'a exécuté aucune requête métier. Le résultat concorde avec BeginTransaction(false). Cette observation runtime est plus forte que la seule présence de surcharge dans la réflexion.
+- Limite : ce test séquentiel prouve la contention au démarrage de deux transactions concurrentes sur deux connexions, pas l'idempotence de la logique métier ni le comportement de reprise après SQLITE_BUSY.
+- Décision provisoire : le provider actuel appelle déjà BeginTransaction() et obtient le comportement de verrouillage immédiat observé. Ne pas modifier le provider simplement pour remplacer cet appel par BeginTransaction(false) sans bénéfice démontré. On peut documenter ce comportement et, si une explicitation est jugée utile, l'isoler dans un changement minimal avec tests.
+- La stratégie de Save-JatLinkedInExternalEvidence doit encore traiter les erreurs de contention (timeout / SQLITE_BUSY) de manière explicite et ne jamais retenter aveuglément une mutation non idempotente. Le verrou sérialise les transactions qui l'utilisent, mais n'ajoute pas une contrainte UNIQUE et ne protège pas les écrivains qui ne suivent pas ce protocole transactionnel.
+- Prochaine étape : compléter les tests provider sur la contention en passant par Start-JatSQLiteTransaction lui-même, puis figer le comportement d'erreur/rollback en cas de contention. Ensuite seulement, implémenter Persistence.Applications en parallèle de l'historique.
+- Aucun code de production, schéma, archive ou configuration locale n'a été modifié. NeedsLegacyFallback reste activé.
