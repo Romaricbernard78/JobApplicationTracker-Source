@@ -489,6 +489,7 @@ function Get-JatLinkedInRelativePublicationDate {
     $result = [ordered]@{
         PublishedDate = ''
         Republished = $false
+        Location = ''
     }
 
     # Read the date only from the adjacent location/date header.
@@ -503,6 +504,14 @@ function Get-JatLinkedInRelativePublicationDate {
     $dateText = [System.Net.WebUtility]::HtmlDecode(
         $match.Groups['date'].Value
     ).Trim()
+
+    # The visible location is authoritative only when the adjacent French
+    # relative-date header is recognized, matching the legacy evidence rule.
+    if ($dateText -match '(?i)^(?:(?:Re)?[Pp]ublication\\s+)?il\\s+y\\s+a\\s+\\d+\\s+(?:minute|heure|jour|semaine|mois|an)s?') {
+        $result.Location = [System.Net.WebUtility]::HtmlDecode(
+            $match.Groups['location'].Value
+        ).Trim()
+    }
 
     $result.Republished = (
         $dateText -match '(?i)^(?:Republication|Reposted|Republiée)\s+'
@@ -1029,18 +1038,8 @@ function Invoke-JatModule {
             $publishedDate = $relativeDate.PublishedDate
         }
 
-        if (-not $location) {
-
-            $headerMatch = [regex]::Match(
-                $html,
-                '(?is)<span[^>]*>(?<location>[^<]+)</span><span[^>]*>\s*</span>\s*·'
-            )
-
-            if ($headerMatch.Success) {
-                $location = [System.Net.WebUtility]::HtmlDecode(
-                    $headerMatch.Groups['location'].Value
-                ).Trim()
-            }
+        if (-not [string]::IsNullOrWhiteSpace([string]$relativeDate.Location)) {
+            $location = [string]$relativeDate.Location
         }
 
         # --------------------------------------------------------------------
