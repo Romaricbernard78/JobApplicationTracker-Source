@@ -120,7 +120,11 @@ try {
         Clic_postuler = $false
     }
     $created = & $add -DatabasePath $resolvedPath -Data $applicationData
-    if ($null -ne $created -and $created.Success) { $createdApplicationId = [int]$created.ApplicationId }
+    if ($null -ne $created -and $created.Success -and $created.Created -and [int]$created.ApplicationId -gt 0) {
+        $createdApplicationId = [int]$created.ApplicationId
+    }else {
+        throw 'The linked-evidence test fixture application could not be created.'
+    }
 
     Assert-JatLinkedInEvidenceTest -Name 'A new LinkedIn external evidence row is created as Pending and unassigned' -Test {
         $evidence = [PSCustomObject]@{
@@ -206,6 +210,8 @@ finally {
             }
             if ($createdApplicationId -gt 0) {
                 & $invokeQuery -DatabasePath $resolvedPath -Query 'DELETE FROM Applications WHERE Id = @id AND JobTitle = @jobTitle AND ImportMethod = @importMethod;' -Parameters @{ id = $createdApplicationId; jobTitle = $marker; importMethod = 'Persistence.Applications evidence test' } | Out-Null
+            }else {
+                & $invokeQuery -DatabasePath $resolvedPath -Query 'DELETE FROM Applications WHERE JobTitle = @jobTitle AND ImportMethod = @importMethod;' -Parameters @{ jobTitle = $marker; importMethod = 'Persistence.Applications evidence test' } | Out-Null
             }
             Write-Host '[CLEANUP] Removed only uniquely marked evidence/application fixture rows created by this test run, if any.'
         }catch {
