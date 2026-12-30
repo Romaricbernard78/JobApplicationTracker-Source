@@ -117,7 +117,16 @@ VALUES (
         status = $Status
         evidencePath = "$key.html"
     } | Out-Null
-    $rows = @(& $script:invokeQuery -DatabasePath $script:resolvedPath -Query 'SELECT last_insert_rowid() AS Id;')
+    $rows = @(& $script:invokeQuery -DatabasePath $script:resolvedPath -Query @'
+SELECT Id
+FROM AnnouncementLinks
+WHERE PartnerUrlKey = @partnerKey
+  AND SecondarySource = @secondarySource
+  AND RelationshipType = @relationshipType
+ORDER BY Id DESC
+LIMIT 1;
+'@ -Parameters @{ partnerKey = $key; secondarySource = $SecondarySource; relationshipType = $RelationshipType })
+    if ($rows.Count -ne 1) { throw "Could not retrieve the evidence fixture ID for key '$key'." }
     $id = [int]$rows[0].Id
     $script:evidenceIds.Add($id)
     return $id
