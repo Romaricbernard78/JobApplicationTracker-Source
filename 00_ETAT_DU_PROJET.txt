@@ -778,3 +778,32 @@ Maintenir NeedsLegacyFallback activé.
 3. Vérifier notamment le contenu transmis au callback Persist, le comportement si un master demande le fallback, la libération du runspace et l'indicateur Persisted.
 4. Distinguer clairement persistance du résultat d'analyse et éventuelle écriture métier en base : ne pas prétendre valider l'écriture SQLite tant qu'un test contrôlé dédié ne la couvre pas.
 5. Conserver NeedsLegacyFallback activé ; ne pas modifier la production, la base, les archives ou la configuration locale pendant cette phase d'audit.
+
+59. AUDIT DU CALLBACK DE PERSISTANCE SCHEMA 2 — 30/12/2026
+- Relecture directe de Core/AnalysisJob.psm1, Core/Engine.psm1, Core/HierarchicalExecutor.psm1 et Tests/Architecture/Test-HierarchicalExecutor.ps1 sur la branche migration/schema2-integration.
+- Contrat confirmé dans AnalysisJob :
+  - le callback reçu par Invoke-JatAnalysisJob est encapsulé dans un scriptblock fermé ;
+  - AnalysisJob transmet ce callback à Invoke-JatIsolatedAnalysis ;
+  - Engine transmet ensuite le callback à Invoke-JatHierarchicalAnalysis lorsque le registre est Schema 2.
+- Contrat confirmé dans HierarchicalExecutor :
+  - le callback est appelé avec le paramètre nommé -Results ;
+  - il reçoit la liste de résultats maîtres agrégés, pas une liste plate de résultats enfants ;
+  - le callback n'est pas appelé si au moins un résultat maître porte NeedsLegacyFallback=true ou Status=Failed ;
+  - Persisted devient true lorsque le callback est appelé et ne retourne pas explicitement false ;
+  - un retour false ou une exception du callback déclenche le catch global : Success=false, RequiresLegacyFallback=true et Persisted=false ;
+  - le résultat final expose Success, RequiresLegacyFallback, Persisted, RunspaceReleased, Results et Error.
+- Point de vigilance contractuel : un callback qui retourne null (ou ne retourne aucune valeur) est actuellement considéré comme réussi, car seul le booléen false explicite est rejeté. Ce comportement est celui du code ; sa pertinence doit être décidée avant de modifier le contrat.
+- Test-HierarchicalExecutor.ps1 est déjà un test Schema 2 pertinent et valide le chemin positif : callback appelé, deux résultats maîtres reçus, Persisted=true et RunspaceReleased=true. Il ne couvre pas encore les cas callback retournant false, callback levant une exception, ni le blocage du callback lorsqu'un master demande le fallback.
+- Le fichier utilisateur Suivi des candidatures (137).txt confirme une validation isolée 12/12 d'un scénario Association.Intervieweb avec callback Persist exécuté et runspace libéré. Il ne contient pas la commande ni le nom exact du script exécuté ; ne pas attribuer cette sortie à un fichier précis sans preuve supplémentaire. Cette validation ne remplace pas la couverture des agrégats maîtres Schema 2.
+- Aucun test n'a été exécuté par l'assistant. Aucun code de production ou test n'a été modifié dans cette étape.
+- Décision : conserver le test existant comme preuve du chemin positif et compléter la couverture du contrat par des scénarios négatifs ciblés, sans toucher à SQLite ni à la base de production.
+
+60. PROCHAINE ÉTAPE — COUVERTURE DES CAS NÉGATIFS DE PERSISTANCE
+1. Ajouter des scénarios ciblés au test d'architecture Schema 2, en réutilisant ses fixtures de masters/enfants :
+   - callback non appelé et Persisted=false lorsqu'un master demande NeedsLegacyFallback ;
+   - callback retournant explicitement false : Success=false, Persisted=false, erreur présente et runspace libéré ;
+   - callback levant une exception : mêmes contrôles de résultat et libération.
+2. Vérifier si le comportement actuel qui accepte un retour null du callback est voulu ; ne pas changer le contrat sans décision explicite et test dédié.
+3. Ne pas assimiler l'échec du callback à une preuve d'écriture SQLite ; cette phase valide uniquement le contrat d'orchestration de persistance.
+4. Avant modification, relire la version et le blob SHA du test ciblé ; modifier ce seul fichier, puis le relire après commit.
+5. Conserver NeedsLegacyFallback activé et ne modifier ni l'application locale, ni la base de production, ni les archives ou la configuration.
