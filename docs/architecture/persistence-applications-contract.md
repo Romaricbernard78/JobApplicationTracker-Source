@@ -116,7 +116,7 @@ Ne pas changer JobTitle, Source, CandidateDate, Status, ImportMethod ou HtmlFile
 
 ### 4.5 Enregistrement de la preuve LinkedIn en attente
 
-Cette commande ne fait qu'enregistrer ou rafraîchir une preuve. Elle ne lie jamais une preuve à une candidature et ne reçoit donc pas de paramètre `Application`.
+Cette commande `Save-JatLinkedInExternalEvidence` ne fait qu'enregistrer ou rafraîchir une preuve. Son API reçoit `DatabasePath`, `Evidence` et `ArchivedHtmlPath`. Elle ne lie jamais une preuve à une candidature et ne reçoit donc pas de paramètre `Application`.
 
 Règles :
 - `SecondarySource='LinkedIn'`;
@@ -130,7 +130,7 @@ Règles :
 
 Le traitement d'une clé qui correspond à plusieurs lignes existantes doit être explicite : retourner un conflit et ne modifier aucune ligne, plutôt que choisir arbitrairement une ligne. Ajouter un test de données ambiguës.
 
-**Concurrence non résolue à ce stade :** le schéma actuel possède un index non unique sur `PartnerUrlKey`. Une transaction simple avec lecture puis insertion ne suffit pas à démontrer l'absence de doublon sous concurrence. Avant d'annoncer l'idempotence concurrente, il faudra choisir et tester un verrouillage d'écriture adapté (par exemple transaction immédiate réellement supportée par le provider) ou auditer les données historiques puis ajouter une contrainte unique compatible avec les règles multi-sources. Ne pas ajouter de contrainte ni exécuter de DDL dans ce chantier sans audit et validation distincts.
+**Concurrence :** l'opération démarre une transaction avec `Start-JatSQLiteTransaction` avant la lecture de la clé. Le comportement de verrouillage immédiat de `BeginTransaction()` a été observé et validé par le test provider de contention. Cela sérialise les écritures concurrentes avant le couple SELECT/INSERT dans le provider actuel. L'index de schéma reste non unique ; aucune contrainte ni DDL n'est ajoutée ici. Le test métier vérifie l'ambiguïté historique en retournant un conflit sans mutation.
 
 ### 4.6 Confirmation de l'association LinkedIn
 
@@ -263,3 +263,10 @@ Non implémenté dans cette tranche : enrichissement, sauvegarde de preuve Linke
 La commande `Update-JatExistingApplication` est maintenant implémentée dans `Modules/Persistence/Applications/Applications.psm1`, à côté des trois commandes de la première tranche. Elle reçoit `DatabasePath`, `ApplicationId` et `Data`, ouvre une transaction, vérifie l'existence de la cible, puis ne met à jour que les champs autorisés qui sont vides en base et non vides dans les données entrantes. Les valeurs entrantes sont Trim. Si aucun champ n'est à compléter, aucune instruction UPDATE n'est exécutée.
 
 Le test dédié `Tests/Persistence/Test-PersistenceApplications-Update.ps1` impose le fichier TEST existant, refuse PROD et exige `-ExecuteWrites`. Il crée une fixture unique, vérifie l'enrichissement sélectif, la préservation des champs existants et non ciblés, l'idempotence séquentielle, le rejet d'un ID inexistant, puis supprime uniquement sa fixture. Ce test n'a pas encore été exécuté sur le poste Windows ; aucune validation runtime de cette deuxième tranche n'est revendiquée.
+
+
+### 10.2 Troisième tranche : preuve LinkedIn en attente
+
+La commande `Save-JatLinkedInExternalEvidence` est ajoutée au module. Elle exige une clé normalisée et une PartnerUrl, démarre la transaction provider avant la recherche, et limite les lignes candidates à `SecondarySource='LinkedIn'` et `RelationshipType='ExternalJobListing'`. Une clé ambiguë (plus d'une ligne) provoque une exception et un rollback. Une ligne déjà liée ou non Pending est laissée intacte. Une seule ligne Pending non attribuée peut être complétée avec les métadonnées manquantes ; les valeurs existantes et le premier EvidenceHtmlPath sont préservés. Si aucune ligne n'existe, une ligne Pending non attribuée est insérée et son ID est récupéré dans la même transaction. Aucun fichier archive n'est créé ou modifié par cette commande.
+
+Test dédié : `Tests/Persistence/Test-PersistenceApplications-LinkedInEvidence.ps1`. Il vérifie la création Pending, le rafraîchissement sélectif, la protection des preuves liées/non Pending et le conflit sur clé ambiguë. Le test n'a pas encore été exécuté sur Windows.
