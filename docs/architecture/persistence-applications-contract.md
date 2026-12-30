@@ -134,7 +134,7 @@ Le traitement d'une clé qui correspond à plusieurs lignes existantes doit êtr
 
 ### 4.6 Confirmation de l'association LinkedIn
 
-Cette opération est appelée uniquement après une réponse positive explicite de l'utilisateur dans le workflow. Le paramètre obligatoire `-HumanConfirmed` est une garde contre un appel accidentel ; il ne remplace pas la confirmation UI et ne constitue pas un mécanisme de sécurité autonome.
+Cette opération `Confirm-JatLinkedInEvidenceAssociation` reçoit `DatabasePath`, `ApplicationId`, `AnnouncementLinkId`, `LinkedInData`, `LinkedInUrlFallback` facultatif et `HumanConfirmed` obligatoire. Elle est appelée uniquement après une réponse positive explicite de l'utilisateur dans le workflow. Le paramètre obligatoire `-HumanConfirmed` est une garde contre un appel accidentel ; il ne remplace pas la confirmation UI et ne constitue pas un mécanisme de sécurité autonome.
 
 Dans une seule transaction :
 1. vérifier que la candidature cible existe ;
@@ -270,3 +270,10 @@ Le test dédié `Tests/Persistence/Test-PersistenceApplications-Update.ps1` impo
 La commande `Save-JatLinkedInExternalEvidence` est ajoutée au module. Elle exige une clé normalisée et une PartnerUrl, démarre la transaction provider avant la recherche, et limite les lignes candidates à `SecondarySource='LinkedIn'` et `RelationshipType='ExternalJobListing'`. Une clé ambiguë (plus d'une ligne) provoque une exception et un rollback. Une ligne déjà liée ou non Pending est laissée intacte. Une seule ligne Pending non attribuée peut être complétée avec les métadonnées manquantes ; les valeurs existantes et le premier EvidenceHtmlPath sont préservés. Si aucune ligne n'existe, une ligne Pending non attribuée est insérée et son ID est récupéré dans la même transaction. Aucun fichier archive n'est créé ou modifié par cette commande.
 
 Test dédié : `Tests/Persistence/Test-PersistenceApplications-LinkedInEvidence.ps1`. Il vérifie la création Pending, le rafraîchissement sélectif, la protection des preuves liées/non Pending et le conflit sur clé ambiguë. Le test n'a pas encore été exécuté sur Windows.
+
+
+### 10.3 Quatrième tranche : confirmation d'association
+
+La commande `Confirm-JatLinkedInEvidenceAssociation` est ajoutée au module. Elle exige `HumanConfirmed=true`, ouvre une transaction provider, vérifie la candidature (existence, source non vide et différente de LinkedIn), vérifie l'évidence par ID (source LinkedIn, relation ExternalJobListing, statut Pending ou Linked, non attribuée ou déjà attribuée à la même candidature), puis complète uniquement Company, Location et LinkedInUrl vides. Elle relit Company/Source finaux et lie l'évidence en une seule transaction. Une cible ou évidence invalide provoque rollback complet. Une répétition sur la même candidature reste permise et idempotente pour les champs métier.
+
+Test ajouté : `Tests/Persistence/Test-PersistenceApplications-Association.ps1`. Il vérifie la garde de confirmation, la liaison réussie, la préservation des champs déjà renseignés, l'idempotence, le rejet d'une candidature LinkedIn, d'une preuve attribuée ailleurs, d'une source/relation/statut incorrects, le rollback des enrichissements si la validation de preuve échoue et les identifiants absents. Test non encore exécuté sur Windows.
