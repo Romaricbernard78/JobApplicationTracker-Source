@@ -1250,3 +1250,24 @@ D. Sécurité de test et prérequis
 - Prochaine étape : git pull --ff-only origin migration/schema2-integration, puis relancer le même harness avec -ExecuteWrites sur candidatures_test.db et transmettre la sortie complète. Le nettoyage ciblé doit à nouveau confirmer l'absence de lignes résiduelles.
 - Ne pas modifier Update-ExistingApplication en production sur la base de cet échec : l'évidence actuelle indique un défaut du test fixture, pas un défaut SQL métier.
 - candidatures.db PROD, archives, configuration locale et application locale restent hors périmètre. NeedsLegacyFallback reste activé.
+
+
+97. TESTS MÉTIER SQLITE VALIDÉS — 9/9 PASS — 30/12/2026
+- Après synchronisation de la correction du fixture, l'utilisateur a relancé Tests/Persistence/Test-PersistenceBusiness.ps1 avec -ExecuteWrites sur la seule base D:\\programation\\JobApplicationTracker\\Database\\candidatures_test.db.
+- Sortie Windows fournie : préflight explicite TEST et schéma PASS ; Legacy ApplicationDate column=False ; aucune initialisation WPF, aucun Initialize-Database, aucune DDL, aucun fichier archive créé/supprimé, aucun accès au chemin PROD.
+- Résultat des scénarios métier : 9 PASS, 0 FAIL.
+- Scénarios validés sur le vrai provider SQLite et la base TEST :
+  1. Add-Application crée une candidature marquée et retourne un ID.
+  2. Find-ApplicationDuplicate détecte le doublon exact et respecte ExcludeId.
+  3. Find-PotentialApplicationDuplicate détecte un doublon potentiel lorsque l'identité est incomplète.
+  4. Update-ExistingApplication remplit les champs vides et préserve les champs déjà renseignés, y compris ApplyUrl et LinkedInUrl. Le scénario avait été corrigé pour démarrer avec ApplyUrl vide ; aucune modification de production n'a été nécessaire.
+  5. Save-LinkedInExternalEvidence crée une preuve Pending et le rafraîchissement séquentiel est idempotent.
+  6. Une association refusée par l'utilisateur laisse la preuve Pending et non affectée.
+  7. Confirm-LinkedInContentAssociation associe la preuve, complète les champs autorisés et conserve les deux références d'archives.
+  8. Confirm-LinkedInContentAssociation refuse une candidature LinkedIn comme cible.
+  9. Une association incohérente déclenche le rollback de l'enrichissement.
+- Nettoyage final PASS : toutes les lignes créées par cette exécution ont été supprimées à partir du marqueur propre à l'exécution ; aucun fichier archive n'a été créé ou supprimé.
+- Conclusion : la tranche métier testée de persistance SQLite est validée sur candidatures_test.db pour les scénarios couverts. Cela ne prouve pas encore la sûreté en concurrence (notamment SELECT puis INSERT de Save-LinkedInExternalEvidence), ni l'intégration complète du service Modules/Persistence/SQLite dans le flux GUI/Engine.
+- Aucun code de production modifié lors de cette validation. candidatures.db PROD, archives et configuration locale sont restés hors périmètre.
+- Prochaine étape : auditer la conception du raccordement du service SQLite aux fonctions métier existantes, en conservant les contrats et la confirmation humaine. Distinguer les opérations atomiques/transactionnelles des séquences actuelles non atomiques ; préparer un plan de refactor et tests avant toute modification de production.
+- NeedsLegacyFallback reste activé ; aucune bascule Schema 2/legacy ne doit être faite sur la seule base de ces tests.
