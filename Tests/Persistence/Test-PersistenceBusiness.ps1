@@ -168,6 +168,9 @@ try {
 
     # 2. Incomplete identity details should produce a potential-duplicate warning.
     $script:incompleteData = New-JatBusinessApplicationData -Suffix 'INCOMPLETE'
+    # This fixture must start with an empty ApplyUrl so the first enrichment
+    # proves that Update-ExistingApplication fills it before the preservation check.
+    $script:incompleteData.ApplyUrl = ''
     Invoke-JatBusinessTest -Name 'Find-PotentialApplicationDuplicate warns on same title/source with incomplete identity fields' -Test {
         $script:incompleteApplicationId = Add-Application -Data $script:incompleteData
         Assert-JatBusinessCondition -Condition ($script:incompleteApplicationId -gt 0) -Message 'Incomplete test application was not created.'
