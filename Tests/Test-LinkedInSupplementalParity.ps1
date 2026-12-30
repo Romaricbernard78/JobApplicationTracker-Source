@@ -309,7 +309,7 @@ try {
         $locationPolicyOk = ($actualLocation -ceq $expectedLocation)
         if (-not $locationPolicyOk) {
             $locationPolicyFailures++
-            Write-Host ("       LOCATION POLICY FAIL: expected \"{0}\" / actual \"{1}\"" -f $expectedLocation,$actualLocation) -ForegroundColor Red
+            Write-Host ('       LOCATION POLICY FAIL: expected "{0}" / actual "{1}"' -f $expectedLocation,$actualLocation) -ForegroundColor Red
         }
 
         if ($caseDivergences.Count -eq 0) {
