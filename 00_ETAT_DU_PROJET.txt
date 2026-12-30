@@ -457,3 +457,26 @@ Dernière mise à jour : 19/12/2026
 4. Si ces deux tests passent, exécuter Tests/Test-InterviewebModule.ps1 puis Tests/Test-InterviewebIntegration.ps1 pour vérifier la coopération des deux modules d'association.
 5. Conserver NeedsLegacyFallback activé. Ne pas synchroniser l'application locale et ne pas modifier la base ou les archives.
 
+37. MISE À NIVEAU DES TESTS EXTERNALSOURCE POUR SCHEMA 2 — 30/12/2026
+- À la suite des exécutions Windows, les deux tests ExternalSource échouaient avant l'appel métier avec « The hierarchical plan does not contain MasterChildMap ».
+- Cause confirmée par lecture des scripts : ils construisaient encore un plan plat contenant directement Association.ExternalSource, alors que le registre courant est SchemaVersion 2 et que l'Engine attend des maîtres et leur MasterChildMap.
+- Corrections limitées aux tests, publiées sur migration/schema2-integration :
+  - Tests/Test-ExternalSourceModule.ps1 : chargement de ModulePlanner, construction du plan réel via Get-JatModulePlan, métadonnées LinkedIn et fixture de lien Postuler au format LinkedIn /safety/go, transmission des captures via le contexte Engine ; assertions dirigées vers Master.Association.Data.ExternalAssociation.
+  - Tests/Test-ExternalSourceContentAssociation.ps1 : même planification hiérarchique réelle ; conservation des fixtures de description LinkedIn/externe ; assertions sur l'agrégat Master.Association et son ExternalAssociation.
+- Commits :
+  - 47dc2b0bb077e44abf50ef9a3ceb1312be42142d — Align ExternalSource module test with Schema 2 hierarchy.
+  - 7cc870d2a72969f2ee45c6a0d458cfcb765da1fb — Align ExternalSource content test with Schema 2 hierarchy.
+- Les deux fichiers ont été relus après publication : ils utilisent Get-JatModulePlan et ne construisent plus de plan plat Association.ExternalSource.
+- Limite de validation : les scripts n'ont pas été exécutés dans l'environnement Windows de l'utilisateur après ces modifications. Aucun résultat PASS n'est revendiqué ; des ajustements peuvent encore être nécessaires à partir des sorties réelles.
+- Aucun module de production, registre, Engine, base de données, archive, capture ou application locale n'a été modifié. NeedsLegacyFallback reste activé.
+
+38. PROCHAINES ÉTAPES IMMÉDIATES
+1. Sur Windows, vérifier git status --short --branch dans D:\programation\Github\JobApplicationTracker-Source.
+2. Si le working tree est propre, exécuter git pull --ff-only origin migration/schema2-integration.
+3. Vérifier git log -3 --oneline et confirmer les commits 47dc2b0 et 7cc870d.
+4. Exécuter dans cet ordre :
+   - pwsh -NoProfile -File .\Tests\Test-ExternalSourceModule.ps1
+   - pwsh -NoProfile -File .\Tests\Test-ExternalSourceContentAssociation.ps1
+5. Transmettre les sorties complètes, y compris les premières assertions en échec. Corriger ensuite sur la base des résultats Windows, sans modifier la logique métier avant preuve.
+6. Si les deux tests passent, exécuter Tests/Test-InterviewebModule.ps1 puis Tests/Test-InterviewebIntegration.ps1.
+7. Conserver NeedsLegacyFallback activé ; ne pas synchroniser l'application locale et ne pas modifier la base ou les archives.
