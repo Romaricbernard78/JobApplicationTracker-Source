@@ -401,3 +401,31 @@ Dernière mise à jour : 19/12/2026
 4. Si le test passe, exécuter Tests/Architecture/Test-RealMasterModules.ps1 pour vérifier ensemble les maîtres réels, la propagation du fallback et le maintien de la persistance bloquée.
 5. Ensuite, auditer les tests de comparaison GenericHtml / Legacy et les cas d'échec/HTML incomplet ; ne pas modifier le comportement de production avant d'avoir des résultats observés.
 6. Ne pas désactiver NeedsLegacyFallback ni synchroniser l'application locale avant validation des extractions, des associations, de la fusion et des scénarios Windows.
+
+33. VALIDATION WINDOWS DES MAÎTRES RÉELS — 30/12/2026
+- L'utilisateur a récupéré le commit b9973f4 et exécuté Tests/Architecture/Test-RealMasterModules.ps1.
+- Résultat : 13 PASS / 1 FAIL.
+- Les validations suivantes passent :
+  - sélection et exécution de Master.Extraction et Master.Association ;
+  - agrégation de la preuve LinkedIn et correspondance exacte Intervieweb ;
+  - identification du tenant REEL ;
+  - capture Intervieweb autonome sans fallback d'association ;
+  - conservation de la validation manuelle et des deux archives ;
+  - candidat de rapprochement par contenu ;
+  - propagation du fallback, libération du runspace et transfert générique ModuleResults dans le plan plat.
+- L'unique échec concerne le scénario ContactRH.
+- Cause démontrée dans le test : après conversion du lien de candidature en URL LinkedIn /safety/go avec destination encodée, le scénario ContactRH continuait à remplacer l'ancienne URL brute. La chaîne brute n'existait plus dans le HTML ; le fixture conservait donc la destination Intervieweb au lieu de devenir ContactRH. Ce défaut était dans la construction du scénario synthétique, pas une preuve d'un défaut du module d'association.
+- Correction limitée au test : remplacement de la destination encodée par [uri]::EscapeDataString($contactRhUrl), en conservant le wrapper LinkedIn /safety/go.
+- Commit GitHub : 14e19683c3b36cd0d0e4303163fd4f93348d2228 (« Fix ContactRH encoded redirect fixture replacement »).
+- Aucun module de production, Engine, registre, base, archive ou application locale n'a été modifié.
+- Le correctif n'a pas encore été exécuté sur Windows ; le test complet des maîtres réels reste en attente.
+- NeedsLegacyFallback reste activé.
+
+34. PROCHAINES ÉTAPES IMMÉDIATES
+1. Sur Windows, vérifier git status --short --branch dans D:\programation\Github\JobApplicationTracker-Source.
+2. Si le working tree est propre, exécuter git pull --ff-only origin migration/schema2-integration.
+3. Vérifier git log -3 --oneline et confirmer le commit 14e1968.
+4. Relancer pwsh -NoProfile -File .\Tests\Architecture\Test-RealMasterModules.ps1 et transmettre la sortie complète.
+5. Si les 14 assertions passent, poursuivre l'audit des tests de parité ExternalSource / Legacy et des cas d'échec d'association ; ne pas conclure à une validation complète de la chaîne avant ces essais.
+6. Conserver NeedsLegacyFallback activé et ne pas synchroniser l'application locale.
+
