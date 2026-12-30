@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $moduleManagerPath = Join-Path $projectRoot 'Core/ModuleManager.psm1'
+$modulePlannerPath = Join-Path $projectRoot 'Core/ModulePlanner.psm1'
 $enginePath = Join-Path $projectRoot 'Core/Engine.psm1'
 $modulePath = Join-Path $projectRoot 'Modules/Association/ExternalSource.psm1'
 $passed = 0
@@ -28,11 +29,45 @@ function Write-JatTestResult {
 
 function Invoke-JatAssociationScenario {
     param([Parameter(Mandatory)][hashtable]$Context)
-    $plan = [PSCustomObject]@{
-        RequiresLegacyFallback = $false
-        Modules = @([PSCustomObject]@{ Id = 'Association.ExternalSource' })
+
+    $metadata = @{
+        'jat-capture-source' = 'linkedin'
+        'jat-extraction-hint' = 'linkedin'
+        'jat-association-hint' = 'external-source'
+        'jat-source-url' = [string]$Context.LinkedInSource.SourceUrl
     }
-    return Invoke-JatIsolatedAnalysis -Plan $plan -Context $Context -ProjectRoot $projectRoot
+
+    $partnerUrl = [string]$Context.LinkedInSource.PartnerUrl
+    $applyLink = ''
+    if (-not [string]::IsNullOrWhiteSpace($partnerUrl)) {
+        $encodedPartnerUrl = [uri]::EscapeDataString($partnerUrl)
+        $applyLink = "<a href=`"https://www.linkedin.com/safety/go?url=$encodedPartnerUrl`">Postuler</a>"
+    }
+
+    $bodyHtml = [string]$Context.Html
+    $html = @"
+<html>
+<head>
+<meta name="jat-capture-source" content="linkedin">
+<meta name="jat-source-url" content="$($metadata['jat-source-url'])">
+<meta name="jat-association-hint" content="external-source">
+</head>
+<body>$applyLink$bodyHtml</body>
+</html>
+"@
+
+    $registry = Get-JatModuleRegistry -ProjectRoot $projectRoot
+    $plan = Get-JatModulePlan -Metadata $metadata -Registry $registry -HasExternalSource $true
+
+    $engineContext = @{
+        Html = $html
+        SourcePath = [string]$Context.LinkedInSource.ArchivePath
+        SourceUrl = [string]$Context.LinkedInSource.SourceUrl
+        Metadata = $metadata
+        ExternalSource = $Context.ExternalSource
+    }
+
+    return Invoke-JatIsolatedAnalysis -Plan $plan -Context $engineContext -ProjectRoot $projectRoot
 }
 
 function New-JatLinkedInHtml {
@@ -96,6 +131,7 @@ if ($failed -gt 0) {
 
 try {
     Import-Module -Name $moduleManagerPath -Force -ErrorAction Stop
+    Import-Module -Name $modulePlannerPath -Force -ErrorAction Stop
     Import-Module -Name $enginePath -Force -ErrorAction Stop
     Write-JatTestResult -Name 'Kernel components loaded' -Condition $true
 } catch {
@@ -117,12 +153,12 @@ try {
     Write-JatTestResult -Name 'Scenario 1 isolated analysis completed' -Condition $false -Details $_.Exception.Message
 }
 if ($null -ne $scenario1 -and $scenario1.Success) {
-    $results1 = @($scenario1.Results)
-    Write-JatTestResult -Name 'Scenario 1 returns one module result' -Condition ($results1.Count -eq 1)
+    $results1 = @($scenario1.Results | Where-Object { $_.ModuleId -eq 'Master.Association' })
+    Write-JatTestResult -Name 'Scenario 1 returns one Master.Association result' -Condition ($results1.Count -eq 1)
     if ($results1.Count -eq 1) {
         $result1 = $results1[0]
-        $data1 = $result1.Data
-        Write-JatTestResult -Name 'Scenario 1 correct module identifier' -Condition ($result1.ModuleId -eq 'Association.ExternalSource')
+        $data1 = $result1.Data.ExternalAssociation
+        Write-JatTestResult -Name 'Scenario 1 correct module identifier' -Condition ($result1.ModuleId -eq 'Master.Association')
         Write-JatTestResult -Name 'Scenario 1 Partial status' -Condition ($result1.Status -eq 'Partial')
         Write-JatTestResult -Name 'Scenario 1 classified as content candidate' -Condition ($data1.Decision -eq 'ContentMatchCandidate') -Details "Actual decision: $($data1.Decision)"
         Write-JatTestResult -Name 'Scenario 1 not automatically confirmed' -Condition ($data1.IsMatch -eq $false)
@@ -149,9 +185,9 @@ try {
     Write-JatTestResult -Name 'Scenario 2 isolated analysis completed' -Condition $false -Details $_.Exception.Message
 }
 if ($null -ne $scenario2 -and $scenario2.Success) {
-    $results2 = @($scenario2.Results)
+    $results2 = @($scenario2.Results | Where-Object { $_.ModuleId -eq 'Master.Association' })
     if ($results2.Count -eq 1) {
-        $data2 = $results2[0].Data
+        $data2 = $results2[0].Data.ExternalAssociation
         Write-JatTestResult -Name 'Scenario 2 no association candidate' -Condition ($data2.Decision -eq 'NoAssociationCandidate') -Details "Actual decision: $($data2.Decision)"
         Write-JatTestResult -Name 'Scenario 2 no match confirmed' -Condition ($data2.IsMatch -eq $false)
         Write-JatTestResult -Name 'Scenario 2 no primary source' -Condition ($null -eq $data2.PrimarySource)
@@ -159,7 +195,7 @@ if ($null -ne $scenario2 -and $scenario2.Success) {
         Write-JatTestResult -Name 'Scenario 2 archives not marked for association' -Condition ($data2.PreserveBothArchives -eq $false)
         Write-JatTestResult -Name 'Scenario 2 no common passages' -Condition (@($data2.CommonPassages).Count -eq 0)
     } else {
-        Write-JatTestResult -Name 'Scenario 2 returns one module result' -Condition $false -Details "Actual result count: $($results2.Count)"
+        Write-JatTestResult -Name 'Scenario 2 returns one Master.Association result' -Condition $false -Details "Actual result count: $($results2.Count)"
     }
     Write-JatTestResult -Name 'Scenario 2 runspace released' -Condition ($scenario2.RunspaceReleased -eq $true)
 }
@@ -174,14 +210,14 @@ try {
     Write-JatTestResult -Name 'Scenario 3 isolated analysis completed' -Condition $false -Details $_.Exception.Message
 }
 if ($null -ne $scenario3 -and $scenario3.Success) {
-    $results3 = @($scenario3.Results)
+    $results3 = @($scenario3.Results | Where-Object { $_.ModuleId -eq 'Master.Association' })
     if ($results3.Count -eq 1) {
-        $data3 = $results3[0].Data
+        $data3 = $results3[0].Data.ExternalAssociation
         Write-JatTestResult -Name 'Scenario 3 short passage does not create candidate' -Condition ($data3.Decision -eq 'NoAssociationCandidate') -Details "Actual decision: $($data3.Decision)"
         Write-JatTestResult -Name 'Scenario 3 no match confirmed' -Condition ($data3.IsMatch -eq $false)
         Write-JatTestResult -Name 'Scenario 3 no primary source' -Condition ($null -eq $data3.PrimarySource)
     } else {
-        Write-JatTestResult -Name 'Scenario 3 returns one module result' -Condition $false -Details "Actual result count: $($results3.Count)"
+        Write-JatTestResult -Name 'Scenario 3 returns one Master.Association result' -Condition $false -Details "Actual result count: $($results3.Count)"
     }
     Write-JatTestResult -Name 'Scenario 3 runspace released' -Condition ($scenario3.RunspaceReleased -eq $true)
 }
@@ -196,14 +232,14 @@ try {
     Write-JatTestResult -Name 'Scenario 4 isolated analysis completed' -Condition $false -Details $_.Exception.Message
 }
 if ($null -ne $scenario4 -and $scenario4.Success) {
-    $results4 = @($scenario4.Results)
+    $results4 = @($scenario4.Results | Where-Object { $_.ModuleId -eq 'Master.Association' })
     if ($results4.Count -eq 1) {
-        $data4 = $results4[0].Data
+        $data4 = $results4[0].Data.ExternalAssociation
         Write-JatTestResult -Name 'Scenario 4 missing descriptions produce no candidate' -Condition ($data4.Decision -eq 'NoAssociationCandidate') -Details "Actual decision: $($data4.Decision)"
         Write-JatTestResult -Name 'Scenario 4 no match confirmed' -Condition ($data4.IsMatch -eq $false)
         Write-JatTestResult -Name 'Scenario 4 no common passages' -Condition (@($data4.CommonPassages).Count -eq 0)
     } else {
-        Write-JatTestResult -Name 'Scenario 4 returns one module result' -Condition $false -Details "Actual result count: $($results4.Count)"
+        Write-JatTestResult -Name 'Scenario 4 returns one Master.Association result' -Condition $false -Details "Actual result count: $($results4.Count)"
     }
     Write-JatTestResult -Name 'Scenario 4 runspace released' -Condition ($scenario4.RunspaceReleased -eq $true)
 }
@@ -218,15 +254,15 @@ try {
     Write-JatTestResult -Name 'Scenario 5 isolated analysis completed' -Condition $false -Details $_.Exception.Message
 }
 if ($null -ne $scenario5 -and $scenario5.Success) {
-    $results5 = @($scenario5.Results)
+    $results5 = @($scenario5.Results | Where-Object { $_.ModuleId -eq 'Master.Association' })
     if ($results5.Count -eq 1) {
-        $data5 = $results5[0].Data
+        $data5 = $results5[0].Data.ExternalAssociation
         Write-JatTestResult -Name 'Scenario 5 exact URL match confirmed' -Condition ($data5.Decision -eq 'ExplicitExternalMatch') -Details "Actual decision: $($data5.Decision)"
         Write-JatTestResult -Name 'Scenario 5 is an explicit match' -Condition ($data5.IsMatch -eq $true)
         Write-JatTestResult -Name 'Scenario 5 stable URL match method' -Condition ($data5.MatchMethod -eq 'ExactStableExternalUrl')
         Write-JatTestResult -Name 'Scenario 5 both archives preserved' -Condition ($data5.PreserveBothArchives -eq $true)
     } else {
-        Write-JatTestResult -Name 'Scenario 5 returns one module result' -Condition $false -Details "Actual result count: $($results5.Count)"
+        Write-JatTestResult -Name 'Scenario 5 returns one Master.Association result' -Condition $false -Details "Actual result count: $($results5.Count)"
     }
     Write-JatTestResult -Name 'Scenario 5 runspace released' -Condition ($scenario5.RunspaceReleased -eq $true)
 }
