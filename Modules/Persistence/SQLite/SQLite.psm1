@@ -1,8 +1,6 @@
 Set-StrictMode -Version Latest
 
-if ($null -eq $script:JatSQLiteTransactions) {
-    $script:JatSQLiteTransactions = @{}
-}
+$script:JatSQLiteTransactions = @{}
 
 function Assert-JatSQLiteDatabasePath {
     [CmdletBinding()]
