@@ -274,6 +274,85 @@ Export-ModuleMember -Function 'Invoke-JatModule'
             throw 'Runspace was not released.'
         }
     }
+
+    $persistFalseAnalysis = & $invokeCommand -Plan $plan -Context @{ CaptureSource = 'Test' } -ProjectRoot $tempRoot -Persist {
+        param($Results)
+        return $false
+    }
+
+    Assert-JatHierarchyTest -Name 'An explicit false persistence result is treated as a failure' -Test {
+        if ($persistFalseAnalysis.Success) {
+            throw 'Analysis unexpectedly succeeded after persistence returned false.'
+        }
+        if ($persistFalseAnalysis.Persisted) {
+            throw 'Persistence was marked successful after the callback returned false.'
+        }
+        if (-not $persistFalseAnalysis.RequiresLegacyFallback) {
+            throw 'Legacy fallback was not requested after persistence failed.'
+        }
+        if ([string]::IsNullOrWhiteSpace([string]$persistFalseAnalysis.Error)) {
+            throw 'No error was reported after persistence returned false.'
+        }
+        if (-not $persistFalseAnalysis.RunspaceReleased) {
+            throw 'Runspace was not released after persistence returned false.'
+        }
+    }
+
+    $persistThrowAnalysis = & $invokeCommand -Plan $plan -Context @{ CaptureSource = 'Test' } -ProjectRoot $tempRoot -Persist {
+        param($Results)
+        throw 'Simulated persistence exception.'
+    }
+
+    Assert-JatHierarchyTest -Name 'A persistence callback exception is handled and releases the runspace' -Test {
+        if ($persistThrowAnalysis.Success) {
+            throw 'Analysis unexpectedly succeeded after the persistence callback threw.'
+        }
+        if ($persistThrowAnalysis.Persisted) {
+            throw 'Persistence was marked successful after the callback threw.'
+        }
+        if (-not $persistThrowAnalysis.RequiresLegacyFallback) {
+            throw 'Legacy fallback was not requested after the callback threw.'
+        }
+        if ([string]::IsNullOrWhiteSpace([string]$persistThrowAnalysis.Error)) {
+            throw 'No error was reported after the callback threw.'
+        }
+        if (-not $persistThrowAnalysis.RunspaceReleased) {
+            throw 'Runspace was not released after the callback threw.'
+        }
+    }
+
+    @'
+function Invoke-JatModule {
+    param([hashtable]$Context)
+    return New-JatModuleResult -ModuleId 'Master.Association' -Data @{ Marker = 'fallback-required' } -NeedsLegacyFallback $true
+}
+Export-ModuleMember -Function 'Invoke-JatModule'
+'@ | Set-Content -LiteralPath $associationMasterPath -Encoding UTF8
+
+    $script:PersistCalled = $false
+    $fallbackAnalysis = & $invokeCommand -Plan $plan -Context @{ CaptureSource = 'Test' } -ProjectRoot $tempRoot -Persist {
+        param($Results)
+        $script:PersistCalled = $true
+        return $true
+    }
+
+    Assert-JatHierarchyTest -Name 'A master legacy fallback request prevents persistence' -Test {
+        if (-not $fallbackAnalysis.Success) {
+            throw ('Analysis failed unexpectedly: ' + $fallbackAnalysis.Error)
+        }
+        if (-not $fallbackAnalysis.RequiresLegacyFallback) {
+            throw 'The master legacy fallback request was not propagated.'
+        }
+        if ($script:PersistCalled) {
+            throw 'Persistence callback was called despite a master fallback request.'
+        }
+        if ($fallbackAnalysis.Persisted) {
+            throw 'Persistence was marked successful despite a master fallback request.'
+        }
+        if (-not $fallbackAnalysis.RunspaceReleased) {
+            throw 'Runspace was not released after a master fallback request.'
+        }
+    }
 }
 finally {
     if ($null -ne $engine) {
