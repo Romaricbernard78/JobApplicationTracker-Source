@@ -1236,3 +1236,17 @@ D. Sécurité de test et prérequis
   pwsh -NoProfile -File .\Tests\Persistence\Test-PersistenceBusiness.ps1 -ApplicationRoot "D:\programation\JobApplicationTracker" -DatabasePath "D:\programation\JobApplicationTracker\Database\candidatures_test.db" -ExecuteWrites
 - Si les tests échouent ou si le nettoyage signale une erreur, conserver le marqueur GUID affiché et ne lancer aucune suppression manuelle avant analyse ciblée.
 - candidatures.db PROD, archives, configurations et application locale restent hors périmètre. NeedsLegacyFallback reste activé ; aucun code de production modifié.
+
+
+96. PREMIÈRE EXÉCUTION DES TESTS MÉTIER SQLITE — CORRECTION DU FIXTURE — 30/12/2026
+- L'utilisateur a exécuté Tests/Persistence/Test-PersistenceBusiness.ps1 avec -ExecuteWrites sur la seule base D:\\programation\\JobApplicationTracker\\Database\\candidatures_test.db.
+- Résultat fourni : 8 scénarios PASS, 1 FAIL. Le seul échec est « Update-ExistingApplication fills empty fields without overwriting populated fields » avec le message « Existing ApplyUrl was overwritten ». Les huit autres scénarios métier sont PASS, y compris création, détection de doublons, Pending/idempotence, refus humain, association confirmée, refus d'une cible LinkedIn et rollback.
+- Le nettoyage a réussi : toutes les lignes créées par cette exécution ont été supprimées à partir du marqueur propre à l'exécution ; aucun fichier archive n'a été créé ou supprimé.
+- Diagnostic vérifié dans le code : la fonction de production Update-ExistingApplication utilise bien CASE WHEN ApplyUrl IS NULL OR TRIM(ApplyUrl) = '' THEN NULLIF(@applyUrl, '') ELSE ApplyUrl END. Elle préserve donc une ApplyUrl déjà renseignée.
+- L'échec venait du fixture du harness : New-JatBusinessApplicationData attribue systématiquement une ApplyUrl de test non vide. Le scénario d'enrichissement attendait à tort que cette valeur soit remplacée par l'URL enrichie, ce qui contredisait le contrat métier « ne remplir que les champs vides ».
+- Correction limitée au harness, sans modification de production : avant Add-Application, le fixture INCOMPLETE force désormais ApplyUrl à une chaîne vide. Le premier appel doit donc la remplir ; le second doit préserver la valeur nouvellement renseignée.
+- Commit de correction du harness : 4f8912fc01605635f4158d1a626e0d6cc50a2d37 ; blob : bdfe637f9cdfe611977a26281e05c77e5a27b1aa.
+- La correction n'a pas encore été exécutée sous PowerShell Windows. Aucune nouvelle écriture SQLite n'a été faite par l'assistant.
+- Prochaine étape : git pull --ff-only origin migration/schema2-integration, puis relancer le même harness avec -ExecuteWrites sur candidatures_test.db et transmettre la sortie complète. Le nettoyage ciblé doit à nouveau confirmer l'absence de lignes résiduelles.
+- Ne pas modifier Update-ExistingApplication en production sur la base de cet échec : l'évidence actuelle indique un défaut du test fixture, pas un défaut SQL métier.
+- candidatures.db PROD, archives, configuration locale et application locale restent hors périmètre. NeedsLegacyFallback reste activé.
