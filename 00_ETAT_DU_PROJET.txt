@@ -963,3 +963,24 @@ D. Sécurité de test et prérequis
 - La mention d'un fichier temporaire générique dans la proposition précédente ne remplace pas cette contrainte. Le futur service devra accepter un chemin explicite, mais le test d'intégration métier de ce projet ciblera Database/candidatures_test.db uniquement.
 - Ne pas supprimer/recréer/réinitialiser candidatures_test.db et ne pas lancer Initialize-Database dessus sans autorisation explicite. Avant toute écriture, prévoir des données de test identifiables, des assertions avant/après et un nettoyage limité aux seules lignes créées par le test ; préserver les archives existantes.
 - Database/candidatures.db, EnvProdHomol.json, les archives PROD et les captures utilisateur restent hors périmètre.
+
+
+75. PREMIÈRE TRANCHE PERSISTENCE.SQLITE — ADAPTATEUR TECHNIQUE AJOUTÉ — 30/12/2026
+- Nouveau fichier : Modules/Persistence/SQLite/SQLite.psm1 (blob SHA 7657f4dede52bc1e5549d0aa0a60bdb28786a6c2).
+- API initiale limitée à Assert-JatSQLiteDatabasePath et Invoke-JatSQLiteQuery.
+- Le chemin DatabasePath est obligatoire et normalisé ; le fichier doit déjà exister. Le module refuse de créer implicitement une base, pour éviter qu'une faute de chemin ouvre une nouvelle DB vide.
+- Invoke-JatSQLiteQuery conserve le comportement actuel : PRAGMA foreign_keys = ON avant chaque requête, Invoke-SqliteQuery avec DataSource explicite, SqlParameters transmis uniquement si présents, ErrorAction Stop.
+- Le module ne choisit aucun chemin, ne bascule pas TEST/PROD, ne crée aucune DB, n'initialise aucun schéma, ne gère pas encore les transactions et ne contient aucune règle métier.
+- Le module n'est pas encore enregistré dans Core/module-registry.json et n'est pas raccordé au démarrage Engine ou à SuiviCandidatures.ps1. C'est volontaire : valider d'abord son contrat sans modifier le cycle de vie de l'application.
+
+76. TESTS DE CONTRAT AJOUTÉS — EXÉCUTION UTILISATEUR EN ATTENTE
+- Nouveau fichier : Tests/Architecture/Test-PersistenceSQLite.ps1 (blob SHA ae432eafd2db68eaf27ed778e8be5e6100c7b36d).
+- Cinq scénarios couvrent : chemin explicite existant ; refus d'un fichier absent sans création ; propagation de la base et des paramètres ; PRAGMA foreign_keys ; requête sans paramètres ; rejet d'une requête vide.
+- Le test utilise un fichier placeholder temporaire et un faux Invoke-SqliteQuery ; il n'ouvre aucune base SQLite, ne touche pas Database/candidatures_test.db et ne prétend donc pas valider l'intégration PSSQLite réelle.
+- Exécution Windows non effectuée par l'assistant. Résultat utilisateur requis avant toute étape suivante.
+
+77. ÉTAT DE SÉCURITÉ ET PROCHAINE ACTION
+- Aucun changement à SuiviCandidatures.ps1, Core/Engine.psm1, Core/module-registry.json, Config/schema.json ni aux bases utilisateur.
+- NeedsLegacyFallback reste activé.
+- Après validation des cinq tests de contrat, prochaine tranche : confirmer l'API PSSQLite réelle et ajouter la gestion de transaction explicitement pilotée par l'appelant ; puis seulement après, concevoir l'intégration contrôlée au registre/service Engine.
+- Les tests SQLite réels continueront d'utiliser exclusivement Database/candidatures_test.db ; aucune réinitialisation ni écriture sur cette base sans autorisation explicite. La base PROD demeure exclue.
