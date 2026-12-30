@@ -1311,3 +1311,15 @@ D. Sécurité de test et prérequis
 - La suite de migration proposée est progressive : nouveau module en parallèle, tests dédiés, parité avec les 9 scénarios métier validés, comparaison nouveau/ancien, bascule opération par opération, puis retrait des anciennes fonctions uniquement après preuve de parité.
 - NeedsLegacyFallback reste activé. Aucun test d'exécution n'a été lancé pour ce document de conception.
 - Prochaine étape : revue des points ouverts du contrat, puis implémentation du module métier en parallèle des fonctions historiques et tests de contrat avant toute modification du flux GUI.
+
+
+100. AUDIT READ-ONLY DES DOUBLONS LinkedIn PartnerUrlKey — SCRIPT PRÉPARÉ, EXÉCUTION EN ATTENTE
+- Suite à l'accord utilisateur, ajout du script Tests/Persistence/Audit-LinkedInPartnerUrlKeyDuplicates.ps1.
+- Commit du script : 907eee8c20395a29ebdcef07599387f489594fbe.
+- Le script impose le chemin exact Database/candidatures_test.db sous ApplicationRoot, refuse explicitement candidatures.db et refuse un fichier absent.
+- Il ouvre une connexion System.Data.SQLite explicitement ReadOnly=True et FailIfMissing=True, active PRAGMA query_only=ON, puis exécute uniquement deux SELECT sur AnnouncementLinks pour SecondarySource='LinkedIn' et RelationshipType='ExternalJobListing'.
+- Il restitue le nombre total de preuves, le nombre de PartnerUrlKey distinctes et les groupes ayant plusieurs lignes (IDs, statuts et ApplicationIds). Aucune URL complète n'est nécessaire à l'audit.
+- Le script n'importe pas le point d'entrée de l'application, n'appelle pas Initialize-Database et ne modifie ni données, ni schéma, ni archives, ni configuration.
+- Important : le script a été ajouté au dépôt mais n'a pas été exécuté ici. Je n'ai pas accès au fichier local candidatures_test.db de l'utilisateur. Aucun résultat de doublon ne peut donc être affirmé à ce stade.
+- Prochaine action : l'utilisateur exécute le script en local avec ApplicationRoot D:\programation\JobApplicationTracker et DatabasePath D:\programation\JobApplicationTracker\Database\candidatures_test.db, puis partage la sortie. À partir du résultat, décider si une stratégie de concurrence doit gérer des doublons préexistants avant de coder le module Persistence.Applications.
+- NeedsLegacyFallback reste activé. Aucun code de production modifié.
