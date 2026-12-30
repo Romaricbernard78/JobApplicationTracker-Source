@@ -1214,3 +1214,15 @@ D. Sécurité de test et prérequis
 - Nettoyage en finally : suppression des seules lignes AnnouncementLinks dont PartnerUrlKey/EvidenceHtmlPath commencent par le marqueur GUID unique de cette exécution, puis des seules lignes Applications dont HtmlFilePath commence par ce marqueur ; vérification qu'il ne reste aucune ligne correspondante. En cas d'échec de nettoyage, le marqueur est affiché pour permettre une intervention ciblée.
 - Aucun test de ce harness n'a été exécuté ; aucun DML n'a été lancé sur candidatures_test.db. Le script n'a pas encore été validé syntaxiquement par PowerShell Windows. La première étape prévue est une exécution sans -ExecuteWrites (prévalidation read-only) après synchronisation locale. Les tests DML restent suspendus jusqu'à autorisation explicite.
 - Aucun code de production modifié. NeedsLegacyFallback reste activé.
+
+94. PRÉVALIDATION WINDOWS DU HARNESS MÉTIER SQLITE — 30/12/2026
+- L'utilisateur a récupéré la branche migration/schema2-integration par git pull --ff-only ; fast-forward de 1528ae0 vers dd3a6556ce37c14d3cd5dac50d3f24a4a34d984b. Deux fichiers reçus : 00_ETAT_DU_PROJET.txt et Tests/Persistence/Test-PersistenceBusiness.ps1.
+- Exécution Windows fournie par l'utilisateur :
+  pwsh -NoProfile -File .\Tests\Persistence\Test-PersistenceBusiness.ps1 -ApplicationRoot "D:\programation\JobApplicationTracker" -DatabasePath "D:\programation\JobApplicationTracker\Database\candidatures_test.db"
+- Résultat : [PASS] Explicit TEST database path and schema preflight ; [READY] Read-only preflight complete.
+- La base ciblée est exclusivement Database\candidatures_test.db. Le contrôle indique Legacy ApplicationDate column: False.
+- Le harness confirme qu'il n'a lancé ni WPF, ni Initialize-Database, ni DDL, ni création de fichier d'archive, ni accès au chemin de production.
+- Aucun INSERT, UPDATE ou DELETE n'a été exécuté. La suite DML n'a pas encore été lancée ; l'option -ExecuteWrites est explicitement requise.
+- Cette sortie valide le démarrage du harness, les garde-fous de chemin et le préflight de schéma/intégrité en lecture seule. Elle ne valide pas encore les scénarios métier, le nettoyage DML ni les écritures SQLite.
+- Prochaine étape : obtenir l'autorisation explicite de l'utilisateur avant toute exécution avec -ExecuteWrites sur candidatures_test.db. Ne pas toucher à candidatures.db, aux archives, à la configuration locale ou à l'application locale.
+- NeedsLegacyFallback reste activé. Aucun code de production modifié.
