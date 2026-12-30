@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 
 $moduleManagerPath = Join-Path $projectRoot 'Core/ModuleManager.psm1'
+$modulePlannerPath = Join-Path $projectRoot 'Core/ModulePlanner.psm1'
 $enginePath = Join-Path $projectRoot 'Core/Engine.psm1'
 $contractsPath = Join-Path $projectRoot 'Core/Contracts.psm1'
 $modulePath = Join-Path $projectRoot 'Modules/Association/ExternalSource.psm1'
@@ -43,19 +44,43 @@ function Invoke-JatAssociationScenario {
         [hashtable]$Context
     )
 
-    $plan = [PSCustomObject]@{
-        RequiresLegacyFallback = $false
-        Modules = @(
-            [PSCustomObject]@{
-                Id = 'Association.ExternalSource'
-            }
-        )
+    $metadata = @{
+        'jat-capture-source' = 'linkedin'
+        'jat-extraction-hint' = 'linkedin'
+        'jat-association-hint' = 'external-source'
+        'jat-source-url' = [string]$Context.LinkedInSource.SourceUrl
     }
 
-    return Invoke-JatIsolatedAnalysis `
-        -Plan $plan `
-        -Context $Context `
-        -ProjectRoot $projectRoot
+    $partnerUrl = [string]$Context.LinkedInSource.PartnerUrl
+    $applyLink = ''
+    if (-not [string]::IsNullOrWhiteSpace($partnerUrl)) {
+        $encodedPartnerUrl = [uri]::EscapeDataString($partnerUrl)
+        $applyLink = "<a href=`"https://www.linkedin.com/safety/go?url=$encodedPartnerUrl`">Postuler</a>"
+    }
+
+    $html = @"
+<html>
+<head>
+<meta name="jat-capture-source" content="linkedin">
+<meta name="jat-source-url" content="$($metadata['jat-source-url'])">
+<meta name="jat-association-hint" content="external-source">
+</head>
+<body>$applyLink</body>
+</html>
+"@
+
+    $registry = Get-JatModuleRegistry -ProjectRoot $projectRoot
+    $plan = Get-JatModulePlan -Metadata $metadata -Registry $registry -HasExternalSource $true
+
+    $engineContext = @{
+        Html = $html
+        SourcePath = [string]$Context.LinkedInSource.ArchivePath
+        SourceUrl = [string]$Context.LinkedInSource.SourceUrl
+        Metadata = $metadata
+        ExternalSource = $Context.ExternalSource
+    }
+
+    return Invoke-JatIsolatedAnalysis -Plan $plan -Context $engineContext -ProjectRoot $projectRoot
 }
 
 Write-Host ''
@@ -96,6 +121,7 @@ if ($failed -gt 0) {
 
 try {
     Import-Module -Name $moduleManagerPath -Force -ErrorAction Stop
+    Import-Module -Name $modulePlannerPath -Force -ErrorAction Stop
     Import-Module -Name $enginePath -Force -ErrorAction Stop
 
     Write-JatTestResult `
@@ -186,17 +212,18 @@ catch {
 if ($null -ne $scenario1 -and $scenario1.Success) {
     $results1 = @($scenario1.Results)
 
+    $associationResults1 = @($results1 | Where-Object { $_.ModuleId -eq 'Master.Association' })
     Write-JatTestResult `
-        -Name 'Scenario 1 returns one result' `
-        -Condition ($results1.Count -eq 1)
+        -Name 'Scenario 1 returns one Master.Association result' `
+        -Condition ($associationResults1.Count -eq 1)
 
-    if ($results1.Count -eq 1) {
-        $result1 = $results1[0]
-        $data1 = $result1.Data
+    if ($associationResults1.Count -eq 1) {
+        $result1 = $associationResults1[0]
+        $data1 = $result1.Data.ExternalAssociation
 
         Write-JatTestResult `
             -Name 'Scenario 1 correct module identifier' `
-            -Condition ($result1.ModuleId -eq 'Association.ExternalSource')
+            -Condition ($result1.ModuleId -eq 'Master.Association')
 
         Write-JatTestResult `
             -Name 'Scenario 1 follows JAT contract' `
@@ -304,9 +331,10 @@ catch {
 if ($null -ne $scenario2 -and $scenario2.Success) {
     $results2 = @($scenario2.Results)
 
-    if ($results2.Count -eq 1) {
-        $result2 = $results2[0]
-        $data2 = $result2.Data
+    $associationResults2 = @($results2 | Where-Object { $_.ModuleId -eq 'Master.Association' })
+    if ($associationResults2.Count -eq 1) {
+        $result2 = $associationResults2[0]
+        $data2 = $result2.Data.ExternalAssociation
 
         Write-JatTestResult `
             -Name 'Scenario 2 no false association' `
@@ -338,7 +366,7 @@ if ($null -ne $scenario2 -and $scenario2.Success) {
     }
     else {
         Write-JatTestResult `
-            -Name 'Scenario 2 returns one result' `
+            -Name 'Scenario 2 returns one Master.Association result' `
             -Condition $false
     }
 
@@ -396,9 +424,10 @@ catch {
 if ($null -ne $scenario3 -and $scenario3.Success) {
     $results3 = @($scenario3.Results)
 
-    if ($results3.Count -eq 1) {
-        $result3 = $results3[0]
-        $data3 = $result3.Data
+    $associationResults3 = @($results3 | Where-Object { $_.ModuleId -eq 'Master.Association' })
+    if ($associationResults3.Count -eq 1) {
+        $result3 = $associationResults3[0]
+        $data3 = $result3.Data.ExternalAssociation
 
         Write-JatTestResult `
             -Name 'Scenario 3 returned Partial status' `
@@ -422,7 +451,7 @@ if ($null -ne $scenario3 -and $scenario3.Success) {
     }
     else {
         Write-JatTestResult `
-            -Name 'Scenario 3 returns one result' `
+            -Name 'Scenario 3 returns one Master.Association result' `
             -Condition $false
     }
 
