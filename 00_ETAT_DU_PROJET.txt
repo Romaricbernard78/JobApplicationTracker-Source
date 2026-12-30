@@ -480,3 +480,25 @@ Dernière mise à jour : 19/12/2026
 5. Transmettre les sorties complètes, y compris les premières assertions en échec. Corriger ensuite sur la base des résultats Windows, sans modifier la logique métier avant preuve.
 6. Si les deux tests passent, exécuter Tests/Test-InterviewebModule.ps1 puis Tests/Test-InterviewebIntegration.ps1.
 7. Conserver NeedsLegacyFallback activé ; ne pas synchroniser l'application locale et ne pas modifier la base ou les archives.
+
+39. AJUSTEMENT APRÈS PREMIÈRE EXÉCUTION WINDOWS DES TESTS EXTERNALSOURCE — 30/12/2026
+- L'utilisateur a récupéré les commits 47dc2b0, 7cc870d et 843d2b1 ; le fast-forward local vers 843d2b1 est confirmé.
+- Première exécution réelle après migration Schema 2 :
+  - Test-ExternalSourceModule.ps1 : 7 PASS / 3 FAIL.
+  - Test-ExternalSourceContentAssociation.ps1 : 5 PASS / 5 FAIL.
+  - Tous les scénarios d'analyse s'arrêtaient sur « Get-JatModuleRegistry n'est pas reconnu ».
+- Cause établie à partir des sources : Get-JatModuleRegistry est exporté par ModuleManager, tandis que Get-JatModulePlan s'exécute dans le scope du module ModulePlanner. Le planner tentait de résoudre implicitement la fonction importée depuis ModuleManager lorsque le paramètre Registry n'était pas fourni. Les tests appelaient le planner sans fournir Registry, malgré l'import de ModuleManager dans le script appelant.
+- Correction limitée aux deux scripts de test : résoudre le registre explicitement dans le scope du script avec Get-JatModuleRegistry, puis transmettre -Registry $registry et -ProjectRoot $projectRoot à Get-JatModulePlan. Aucun changement de production n'est justifié à ce stade.
+- Commits publiés :
+  - bd7be0a5faf20fc72096fbd9a4541a40a9c6397c — Pass module registry explicitly to Schema 2 planner (Test-ExternalSourceModule.ps1).
+  - e92af2e08242d74b128c31402322bad53b3a257d — Pass module registry explicitly to Schema 2 planner (Test-ExternalSourceContentAssociation.ps1).
+- Les deux fichiers ont été relus après publication et contiennent l'injection explicite du registre.
+- Validation restante : ces nouveaux commits n'ont pas encore été exécutés sur Windows. Aucun résultat de test après correction n'est revendiqué.
+- Aucun module de production, registre, Engine, base de données, archive, capture ou application locale n'a été modifié. NeedsLegacyFallback reste activé.
+
+40. PROCHAINES ÉTAPES
+1. Dans le dépôt source, vérifier git status --short --branch ; si le working tree est propre, lancer git pull --ff-only origin migration/schema2-integration.
+2. Vérifier git log -4 --oneline et confirmer les commits bd7be0a et e92af2e.
+3. Relancer Test-ExternalSourceModule.ps1 puis Test-ExternalSourceContentAssociation.ps1.
+4. Si une nouvelle erreur apparaît, transmettre les sorties complètes. Ne pas modifier le moteur de production avant d'avoir isolé une défaillance réelle du code métier.
+5. Conserver NeedsLegacyFallback activé.
