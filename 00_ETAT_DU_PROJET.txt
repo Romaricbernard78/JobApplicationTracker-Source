@@ -1089,3 +1089,17 @@ D. Sécurité de test et prérequis
 - Aucun test n'est considéré comme PASS à ce stade. Le test provider réel n'a pas encore été communiqué.
 - Prochaine action : pull, relancer les deux tests ayant échoué, puis le test provider PSSQLite. Les tests restent sans écriture sur les bases utilisateur.
 - Aucun changement des règles métier, du registre de modules, de Engine ou du script principal. NeedsLegacyFallback reste activé.
+
+
+86. VALIDATION WINDOWS API TRANSACTIONNELLE SIMULÉE ET PROVIDER PSSQLITE — 30/12/2026
+- Après correction StrictMode du commit bbebedfdaafc0cf880ed57c784fbe1bc6783c686, l'utilisateur a exécuté les trois tests sur Windows.
+- Tests confirmés par sorties complètes :
+  - Tests/Architecture/Test-PersistenceSQLite.ps1 : 5 passed, 0 failed.
+  - Tests/Architecture/Test-PersistenceSQLite-Transactions.ps1 : 6 passed, 0 failed.
+  - Tests/Architecture/Test-PersistenceSQLite-Provider.ps1 sur D:\programation\JobApplicationTracker\Database\candidatures_test.db : 1 passed, 0 failed ; SQLite 3.30.1.
+- Le test transactionnel reste entièrement simulé : il prouve le contrat de l'API, le rattachement des commandes à la même transaction, les paramètres, COMMIT/ROLLBACK, la libération des ressources et le rollback après erreur. Il ne prouve pas encore l'interopérabilité réelle ADO.NET/SQLite sur le provider.
+- Le test provider réel précédent prouve seulement une requête SELECT paramétrée via Invoke-SqliteQuery ; il ne valide pas encore Start-JatSQLiteTransaction.
+- Aucun test n'a écrit dans candidatures_test.db ni candidatures.db. Aucune modification locale de base.
+- Prochaine étape proposée : ajouter un test d'intégration transactionnel strictement en lecture seule sur la base TEST explicitement fournie. Il ouvrira une connexion réelle PSSQLite, exécutera un SELECT dans une transaction réelle, puis testera COMMIT et ROLLBACK sans INSERT/UPDATE/DELETE/DDL. Cela vérifiera l'API transactionnelle réelle sans modifier les données.
+- Avant ce test, revue statique ciblée de SQLite.psm1 et du comportement New-SQLiteConnection / SQLiteCommand pour s'assurer que le contrat utilisé correspond bien à PSSQLite 1.1.0.
+- Pas de raccordement Engine/GUI/registre ni de règles métier. NeedsLegacyFallback reste activé.
