@@ -1341,3 +1341,15 @@ D. Sécurité de test et prérequis
 - NeedsLegacyFallback reste activé. Aucun code de production, schéma, archive ou configuration locale n'a été modifié.
 - Synchronisation locale après le résultat de l'audit : l'utilisateur a exécuté `git pull --ff-only origin migration/schema2-integration`. Sortie fournie : fast-forward de 6d30a80 vers a84e9ea, seul fichier modifié 00_ETAT_DU_PROJET.txt (+16 lignes). Cette sortie confirme la récupération du commit de suivi ; un `git status` post-pull n'a pas encore été fourni.
 
+
+
+102. DIAGNOSTIC DES SURCHARGES DE TRANSACTION SYSTEM.DATA.SQLITE — 30/12/2026
+- L'utilisateur a exécuté le diagnostic de réflexion après Import-Module PSSQLite.
+- Assembly réellement chargée : System.Data.SQLite, Version=1.0.112.0, PublicKeyToken=db937bc2d44ff139.
+- Surcharges publiques observées : BeginTransaction(IsolationLevel, Boolean), BeginTransaction(Boolean), BeginTransaction(IsolationLevel), BeginTransaction(), ainsi que les versions DbConnection.
+- La surcharge booléenne existe donc dans l'assembly installée. La documentation System.Data.SQLite décrit le booléen historique deferredLock : TRUE diffère le verrou d'écriture ; FALSE demande le verrou immédiatement. Référence documentaire consultée : https://system.data.sqlite.org/home/doc/ad79758d0cf4e60f/System.Data.SQLite/SQLiteConnection.cs ; la documentation indique également Default IsolationLevel = Serializable, mais l'implémentation et le comportement exacts doivent être confirmés sur l'assembly 1.0.112.0.
+- La sortie de BeginDbTransaction est vide. Cela ne démontre pas l'absence de méthode : GetMethods() sans BindingFlags ne retourne pas les méthodes protégées. Aucun résultat de réflexion sur les méthodes non publiques n'a été fourni.
+- Conclusion provisoire : le provider installé expose bien une API pour demander explicitement un verrou immédiat ; on ne doit pas encore affirmer que le module actuel utilise ce mode ni que la concurrence métier est entièrement résolue. Le code actuel utilise BeginTransaction() sans booléen explicite.
+- Prochaine étape : test runtime isolé et contrôlé sur la base TEST existante (aucune écriture métier persistante), comparant BeginTransaction() et BeginTransaction($false), avec deux connexions et vérification de contention/timeout puis rollback/cleanup. Avant ce test, confirmer les paramètres de timeout et les comportements exacts de l'assembly 1.0.112.0. Ne pas modifier le provider ni le module métier avant résultat.
+- La commande BeginTransaction(IsolationLevel, Boolean) est signalée obsolète dans la documentation actuelle ; vérifier l'API appropriée pour cette version précise avant de figer le choix technique.
+- NeedsLegacyFallback reste activé. Aucun code, DB, schéma, archive ou configuration locale n'a été modifié.
