@@ -188,95 +188,90 @@ function Invoke-JatNormalizationScenario {
         -Name "$ScenarioName - Runspace was released" `
         -Condition ($result.RunspaceReleased -eq $true)
 
-    # LinkedIn must be selected as the extraction module.
+    # Schema 2 exposes master modules to the Engine; child outputs are
+    # available only inside their corresponding aggregate result.
     Assert-JatTest `
-        -Name "$ScenarioName - LinkedIn extraction module selected" `
+        -Name "$ScenarioName - Master.Extraction selected" `
         -Condition (
-            @($result.ModuleIds | Where-Object {
-                $_ -ieq 'Extraction.LinkedIn'
-            }).Count -eq 1
-        )
-
-    # Both association modules must be selected.
-    Assert-JatTest `
-        -Name "$ScenarioName - ExternalSource association module selected" `
-        -Condition (
-            @($result.ModuleIds | Where-Object {
-                $_ -ieq 'Association.ExternalSource'
-            }).Count -eq 1
+            @($result.ModuleIds | Where-Object { $_ -ieq 'Master.Extraction' }).Count -eq 1
         )
 
     Assert-JatTest `
-        -Name "$ScenarioName - Intervieweb association module selected" `
+        -Name "$ScenarioName - Master.Association selected" `
         -Condition (
-            @($result.ModuleIds | Where-Object {
-                $_ -ieq 'Association.Intervieweb'
-            }).Count -eq 1
+            @($result.ModuleIds | Where-Object { $_ -ieq 'Master.Association' }).Count -eq 1
         )
 
-    # Retrieve module results.
-    $linkedinResult = Get-JatTestModuleResult `
-        -AnalysisResult $result `
-        -ModuleId 'Extraction.LinkedIn'
+    Assert-JatTest `
+        -Name "$ScenarioName - Engine receives only the two master modules" `
+        -Condition (
+            @($result.ModuleIds).Count -eq 2 -and
+            @($result.ModuleIds | Where-Object { $_ -in @('Extraction.LinkedIn', 'Association.ExternalSource', 'Association.Intervieweb') }).Count -eq 0
+        )
 
-    $externalResult = Get-JatTestModuleResult `
-        -AnalysisResult $result `
-        -ModuleId 'Association.ExternalSource'
-
-    $interviewebResult = Get-JatTestModuleResult `
-        -AnalysisResult $result `
-        -ModuleId 'Association.Intervieweb'
+    $extractionResult = Get-JatTestModuleResult -AnalysisResult $result -ModuleId 'Master.Extraction'
+    $associationResult = Get-JatTestModuleResult -AnalysisResult $result -ModuleId 'Master.Association'
 
     Assert-JatTest `
-        -Name "$ScenarioName - LinkedIn result returned" `
+        -Name "$ScenarioName - Master.Extraction aggregate returned" `
+        -Condition ($null -ne $extractionResult)
+
+    Assert-JatTest `
+        -Name "$ScenarioName - Master.Association aggregate returned" `
+        -Condition ($null -ne $associationResult)
+
+    $linkedinResult = $null
+    if ($null -ne $extractionResult -and $null -ne $extractionResult.Data) {
+        $linkedinResult = $extractionResult.Data.LinkedIn
+        if ($null -eq $linkedinResult) {
+            $linkedinResult = $extractionResult.Data.ExtractedData
+        }
+    }
+
+    $externalResult = $null
+    $interviewebResult = $null
+    if ($null -ne $associationResult -and $null -ne $associationResult.Data) {
+        $externalResult = $associationResult.Data.ExternalAssociation
+        $interviewebResult = $associationResult.Data.Intervieweb
+    }
+
+    Assert-JatTest `
+        -Name "$ScenarioName - LinkedIn child output preserved in extraction aggregate" `
         -Condition ($null -ne $linkedinResult)
 
     Assert-JatTest `
-        -Name "$ScenarioName - ExternalSource result returned" `
+        -Name "$ScenarioName - ExternalSource child output preserved in association aggregate" `
         -Condition ($null -ne $externalResult)
 
     Assert-JatTest `
-        -Name "$ScenarioName - Intervieweb result returned" `
+        -Name "$ScenarioName - Intervieweb child output preserved in association aggregate" `
         -Condition ($null -ne $interviewebResult)
 
-        if ($null -ne $externalResult) {
-
+    if ($null -ne $externalResult) {
         Assert-JatTest `
             -Name "$ScenarioName - Explicit REEL association confirmed" `
             -Condition (
-                $externalResult.Data.Decision -eq 'ExplicitExternalMatch' -and
-                $externalResult.Data.IsMatch -eq $true
+                $externalResult.Decision -eq 'ExplicitExternalMatch' -and
+                $externalResult.IsMatch -eq $true
             )
-		Write-Host "`n[DEBUG] ExternalSource Data:"
-		$externalResult.Data | Format-List * -Force | Out-String | Write-Host
-		Write-Host "[DEBUG] PrimarySource:"
-		$externalResult.Data.PrimarySource | Format-List * -Force | Out-String | Write-Host
+
         Assert-JatTest `
-		    -Name "$ScenarioName - REEL is the primary source" `
-            -Condition (
-                $externalResult.Data.PrimarySource.Source -eq 'REEL'
-            )
+            -Name "$ScenarioName - REEL is the primary source" `
+            -Condition ($externalResult.PrimarySource.Source -eq 'REEL')
 
         Assert-JatTest `
             -Name "$ScenarioName - LinkedIn is the secondary source" `
-            -Condition (
-                $externalResult.Data.SecondarySource.Source -eq 'LinkedIn'
-            )
+            -Condition ($externalResult.SecondarySource.Source -eq 'LinkedIn')
 
         Assert-JatTest `
             -Name "$ScenarioName - Both archives must be preserved" `
-            -Condition (
-                $externalResult.Data.PreserveBothArchives -eq $true
-            )
+            -Condition ($externalResult.PreserveBothArchives -eq $true)
     }
 
     if ($null -ne $interviewebResult) {
-
         Assert-JatTest `
             -Name "$ScenarioName - Intervieweb identifies the REEL tenant" `
-            -Condition (
-                $interviewebResult.Data.Tenant -eq 'reel'
-            )
+            -Condition ($interviewebResult.Tenant -eq 'reel')
     }
 
     Assert-JatTest `
