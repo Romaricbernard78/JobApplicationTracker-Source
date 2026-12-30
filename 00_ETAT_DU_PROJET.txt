@@ -1339,3 +1339,5 @@ D. Sécurité de test et prérequis
 - Après cette vérification, figer le contrat transactionnel de Save-JatLinkedInExternalEvidence (détection de clé ambiguë, lecture/écriture atomique et comportement en cas de contention), puis créer le module Persistence.Applications en parallèle de l'historique, sans basculer le GUI.
 - Le contrat docs/architecture/persistence-applications-contract.md reste une proposition d'architecture ; ses points ouverts sur concurrence, API de résultat et ordre de chargement restent à traiter.
 - NeedsLegacyFallback reste activé. Aucun code de production, schéma, archive ou configuration locale n'a été modifié.
+- Synchronisation locale après le résultat de l'audit : l'utilisateur a exécuté `git pull --ff-only origin migration/schema2-integration`. Sortie fournie : fast-forward de 6d30a80 vers a84e9ea, seul fichier modifié 00_ETAT_DU_PROJET.txt (+16 lignes). Cette sortie confirme la récupération du commit de suivi ; un `git status` post-pull n'a pas encore été fourni.
+
