@@ -1132,3 +1132,16 @@ D. Sécurité de test et prérequis
 - Prochaine étape technique proposée : compléter la couverture du vrai provider avec un test d'erreur SQL volontairement en lecture seule (SELECT sur une table inexistante) afin de vérifier que l'API effectue bien le rollback automatique, met le contexte à RolledBack et libère la connexion. Ce scénario ne doit effectuer aucune écriture.
 - Après cela, préparer le plan de test d'écriture métier isolé et demander une autorisation explicite avant toute exécution qui modifierait candidatures_test.db. PROD reste strictement hors périmètre.
 - Aucun raccordement Engine/GUI/registry, aucun changement de règles métier. NeedsLegacyFallback reste activé.
+
+
+89. EXTENSION TEST ROLLBACK AUTOMATIQUE SUR VRAI PROVIDER — EN ATTENTE — 30/12/2026
+- À la suite du succès 4/4 du test transactionnel réel, extension de Tests/Architecture/Test-PersistenceSQLite-TransactionProvider.ps1.
+- Ajout de deux scénarios strictement en lecture seule :
+  1. Déclencher volontairement une erreur SQL par SELECT sur une table inexistante ; vérifier que le contexte passe à RolledBack et qu'une commande ultérieure sur ce contexte est refusée.
+  2. Ouvrir une nouvelle transaction réelle après le rollback automatique, exécuter SELECT 1 puis COMMIT ; ce contrôle vérifie que le provider reste utilisable après le nettoyage de la transaction fautive.
+- Aucune instruction DML/DDL ajoutée. Pas d'INSERT/UPDATE/DELETE/CREATE/DROP/ALTER et aucune modification attendue de candidatures_test.db.
+- Commit du test étendu : ec36d0cbf7e256286a8656d2edb87747bab32be4.
+- Validation Windows en attente ; aucun PASS revendiqué pour les nouveaux scénarios.
+- Exécuter uniquement sur D:\programation\JobApplicationTracker\Database\candidatures_test.db, après pull. En cas d'échec, transmettre la sortie complète et ne pas tenter de correction locale.
+- Les validations précédentes restent acquises : 5/5 adaptateur, 6/6 transaction simulée, 1/1 provider Invoke-SqliteQuery et 4/4 transaction réelle de base (ouverture, SELECT, COMMIT, ROLLBACK).
+- Aucun test d'écriture métier autorisé ou exécuté. Aucun raccordement à l'application, Engine ou registre. NeedsLegacyFallback reste activé.
