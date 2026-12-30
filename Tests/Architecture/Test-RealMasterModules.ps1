@@ -152,7 +152,7 @@ try {
 <meta name="jat-captured-at" content="2026-11-16T10:00:00+01:00">
 </head>
 <body>
-<a href="https://inrecruitingfr.intervieweb.it/reel/jobs/44574408/fr">Postuler</a>
+<a href="https://www.linkedin.com/safety/go?url=https%3A%2F%2Finrecruitingfr.intervieweb.it%2Freel%2Fjobs%2F44574408%2Ffr">Postuler</a>
 </body>
 </html>
 '@
