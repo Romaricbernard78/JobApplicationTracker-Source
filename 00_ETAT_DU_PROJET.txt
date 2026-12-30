@@ -345,3 +345,25 @@ Dernière mise à jour : 19/12/2026
 5. Si les assertions de politique de localisation échouent, examiner les valeurs exactes et corriger le test ou le parseur selon la structure HTML démontrée ; ne pas assouplir les assertions sans justification.
 6. Exécuter ensuite pwsh -NoProfile -File .\Tests\Test-LinkedInModule.ps1 pour vérifier que l'extraction générale reste intacte.
 7. Conserver NeedsLegacyFallback à true jusqu'à validation des tests et des scénarios réels.
+
+29. VALIDATION WINDOWS DE LA POLITIQUE DE LOCALISATION ET DU MODULE LINKEDIN — 30/12/2026
+- L'utilisateur a synchronisé la branche migration/schema2-integration jusqu'au commit e1df04a (fast-forward depuis 8a64e2d). Le dépôt local était propre avant le pull.
+- Exécution Windows de Tests/Test-LinkedInSupplementalParity.ps1 après les commits de politique hybride :
+  - Scénarios vérifiés : 16.
+  - Scénarios présentant une différence Legacy / Schema 2 : 9.
+  - Divergences inattendues : 0.
+  - Échecs de politique de localisation : 0.
+  - Les 9 différences restantes sont diagnostiques et prévues : dates anglaises, marqueurs de republication, conservation JSON-LD sans en-tête/date exploitable, scénario synthétique CaptureDate / jat-captured-at, langue du warning.
+- Conclusion : la politique hybride de localisation est validée sur les 16 scénarios du harness. L'en-tête reconnu par une date relative française prévaut sur JSON-LD ; en l'absence de preuve d'en-tête suffisante, JSON-LD est conservé.
+- Exécution Windows de Tests/Test-LinkedInModule.ps1 :
+  - Résultat : 30 PASS / 0 FAIL.
+  - Validations confirmées : chargement kernel, plan hiérarchique Master.Extraction / Extraction.LinkedIn, contrat v1, extraction synthétique titre/entreprise/ID/URL, détection du clic Postuler, extraction URL ATS et hôte, clé Intervieweb stable, libération du runspace, absence de persistance pendant le fallback legacy, demande effective de fallback par Engine et absence de fuite du module dans la session kernel.
+- Ces résultats valident les deux harnesses ciblés, mais ne démontrent pas encore la parité complète sur des captures LinkedIn réelles ni la possibilité de désactiver le fallback.
+- Aucun changement de code n'a été effectué à la suite de ces deux exécutions. Aucun changement de l'application locale, base de données, archive ou capture.
+- NeedsLegacyFallback reste activé.
+
+30. PROCHAINES ÉTAPES
+1. Poursuivre l'audit des autres chemins d'extraction LinkedIn et GenericHtml, en identifiant précisément les cas où Schema 2 retourne Partial/Failed et ceux où Engine déclenche le fallback legacy.
+2. Examiner les frontières AnalysisJob / RecordMerger et les garanties de non-persistance avant validation complète.
+3. Étendre les tests sur des captures réelles anonymisées et représentatives, sans modifier les archives d'origine ; comparer les résultats Legacy et Schema 2 champ par champ.
+4. Ne pas désactiver NeedsLegacyFallback et ne pas synchroniser l'application locale tant que la couverture d'extraction, les associations, la fusion et les scénarios d'intégration Windows ne sont pas validés.
