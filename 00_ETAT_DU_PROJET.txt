@@ -292,3 +292,29 @@ Dernière mise à jour : 19/12/2026
 3. Exécuter pwsh -NoProfile -File .\Tests\Test-LinkedInSupplementalParity.ps1 et transmettre la sortie complète.
 4. Analyser les divergences observées avant de décider si elles sont des régressions ou des évolutions voulues. Ne modifier aucun comportement de production sans décision explicite.
 5. Conserver NeedsLegacyFallback à true jusqu'à validation complète de la parité et des tests d'intégration.
+
+25. EXTENSION DU HARNESS DE PARITÉ DE LOCALISATION LINKEDIN — 30/12/2026
+- Modification de Tests/Test-LinkedInSupplementalParity.ps1 sur la branche migration/schema2-integration.
+- Le constructeur New-ParityHtml accepte maintenant -OmitHeaderBlock afin de simuler une capture sans bloc d'en-tête LinkedIn.
+- Six scénarios supplémentaires ajoutés :
+  - JSON-LD et en-tête indiquant la même localisation ;
+  - JSON-LD absent avec date d'en-tête reconnue ;
+  - date d'en-tête absente avec localisation JSON-LD ;
+  - date d'en-tête non reconnue avec localisation JSON-LD ;
+  - bloc d'en-tête absent avec localisation JSON-LD ;
+  - localisation d'en-tête vide avec localisation JSON-LD.
+- Les dix scénarios existants sont conservés. Le harnais comporte désormais 16 scénarios.
+- Commit GitHub : 512c3117a65b767761508842086a0811f7368383 (« Expand LinkedIn location parity scenarios »).
+- La modification a été poussée directement sur origin/migration/schema2-integration via l'API GitHub.
+- Important : le test n'a pas encore été exécuté sur le poste Windows. Aucune validation d'exécution ni conclusion de parité n'est revendiquée.
+- Aucun module de production, base de données, archive, capture ou application locale n'a été modifié.
+- NeedsLegacyFallback reste activé.
+
+26. PROCHAINES ÉTAPES IMMÉDIATES
+1. Sur le poste Windows, vérifier git status --short --branch dans D:\programation\Github\JobApplicationTracker-Source.
+2. Si le working tree est propre, exécuter git pull --ff-only origin migration/schema2-integration.
+3. Vérifier git log -3 --oneline et git status --short --branch.
+4. Exécuter pwsh -NoProfile -File .\Tests\Test-LinkedInSupplementalParity.ps1 et transmettre la sortie complète.
+5. Examiner les 16 scénarios, en particulier les résultats de priorité de localisation et les divergences inattendues.
+6. Ne modifier LinkedIn.psm1 qu'après analyse des résultats et décision explicite ; conserver le fallback legacy.
+
