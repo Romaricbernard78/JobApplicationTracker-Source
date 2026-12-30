@@ -1009,3 +1009,13 @@ D. Sécurité de test et prérequis
 - Commande :
   pwsh -NoProfile -File .\Tests\Architecture\Test-PersistenceSQLite-Provider.ps1
 - En cas de succès, prochaine étape : concevoir l'API de transaction sans l'activer dans l'application, puis faire valider le périmètre avant tout test d'écriture sur la base TEST.
+
+
+80. CORRECTION DU CHEMIN DU TEST PSSQLITE — 30/12/2026
+- Premier lancement Windows de Test-PersistenceSQLite-Provider.ps1 interrompu à la garde de prérequis : le script cherchait candidatures_test.db sous le dépôt source D:\programation\Github\JobApplicationTracker-Source\Database, où ce fichier n'existe pas.
+- Cette hypothèse de chemin était erronée : le dépôt source et le dossier de l'application locale sont distincts. L'échec s'est produit avant Import-Module PSSQLite et avant toute connexion SQLite ; aucune base n'a été ouverte ni modifiée.
+- Correction : le test reçoit maintenant -DatabasePath explicitement. Il vérifie que le nom du fichier est exactement candidatures_test.db et que le fichier existe avant de charger PSSQLite. La base PROD candidatures.db est rejetée par cette garde.
+- Le test reste strictement en lecture seule : un SELECT paramétré, aucun changement de données ou de schéma.
+- Nouveau commit : de0c25848fcc668ed8a424e5ce8009724ac48388.
+- Le chemin attendu d'après l'organisation connue du poste est D:\programation\JobApplicationTracker\Database\candidatures_test.db ; il doit être confirmé par Test-Path sur le poste avant exécution. Le script ne suppose plus que la base se trouve dans le dépôt source.
+- Prochaine action utilisateur : récupérer le commit, vérifier que le chemin TEST existe, puis lancer le test avec -DatabasePath explicite. Aucun test provider réel n'est encore validé.
