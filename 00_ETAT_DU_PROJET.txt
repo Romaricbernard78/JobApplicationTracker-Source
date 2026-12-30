@@ -996,3 +996,16 @@ D. Sécurité de test et prérequis
 - Aucun changement de base de données, d'archive, de configuration locale ou de code de production n'est rapporté.
 - NeedsLegacyFallback reste activé.
 - Prochaine étape : ajouter un test d'intégration en lecture seule utilisant le vrai PSSQLite et exclusivement Database/candidatures_test.db. Le test vérifiera la requête SQL paramétrée et la réponse du provider, sans INSERT/UPDATE/DELETE, sans initialisation, sans réinitialisation et sans toucher à la base PROD. Toute écriture SQLite restera soumise à une autorisation explicite.
+
+
+79. TEST D'INTÉGRATION RÉELLE PSSQLITE — LECTURE SEULE — 30/12/2026
+- Nouveau fichier : Tests/Architecture/Test-PersistenceSQLite-Provider.ps1.
+- Commit : d9fc626d81b36a150dfccb247e9d991d8b2722b6.
+- Ce test importe le vrai module PSSQLite, puis le service Persistence.SQLite, et appelle Invoke-JatSQLiteQuery sur le chemin explicite Database/candidatures_test.db.
+- L'unique requête métier est un SELECT paramétré retournant la valeur liée et sqlite_version(). Le test vérifie la présence des colonnes et la valeur réellement retournée.
+- Aucune commande INSERT, UPDATE, DELETE, CREATE, DROP, VACUUM ou initialisation de schéma n'est exécutée. Le test ne supprime, ne recrée et ne réinitialise pas la base.
+- La base PROD n'est jamais référencée par le script.
+- Le test est en attente d'exécution sur le poste Windows. Il valide l'intégration réelle du provider pour une lecture paramétrée, pas encore les transactions ni les écritures métier.
+- Commande :
+  pwsh -NoProfile -File .\Tests\Architecture\Test-PersistenceSQLite-Provider.ps1
+- En cas de succès, prochaine étape : concevoir l'API de transaction sans l'activer dans l'application, puis faire valider le périmètre avant tout test d'écriture sur la base TEST.
