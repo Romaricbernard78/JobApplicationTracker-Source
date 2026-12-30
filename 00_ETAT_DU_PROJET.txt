@@ -1103,3 +1103,15 @@ D. Sécurité de test et prérequis
 - Prochaine étape proposée : ajouter un test d'intégration transactionnel strictement en lecture seule sur la base TEST explicitement fournie. Il ouvrira une connexion réelle PSSQLite, exécutera un SELECT dans une transaction réelle, puis testera COMMIT et ROLLBACK sans INSERT/UPDATE/DELETE/DDL. Cela vérifiera l'API transactionnelle réelle sans modifier les données.
 - Avant ce test, revue statique ciblée de SQLite.psm1 et du comportement New-SQLiteConnection / SQLiteCommand pour s'assurer que le contrat utilisé correspond bien à PSSQLite 1.1.0.
 - Pas de raccordement Engine/GUI/registre ni de règles métier. NeedsLegacyFallback reste activé.
+
+
+87. TEST D'INTÉGRATION TRANSACTIONNELLE RÉELLE PSSQLITE — EN ATTENTE — 30/12/2026
+- Après les résultats Windows 5/5 pour le contrat SQLite, 6/6 pour les transactions simulées et 1/1 pour le provider en lecture, ajout d'un test d'intégration dédié : Tests/Architecture/Test-PersistenceSQLite-TransactionProvider.ps1.
+- Le test exige un chemin explicite dont le nom de fichier est exactement candidatures_test.db et vérifie que le fichier existe avant de charger PSSQLite.
+- Il utilise le vrai New-SQLiteConnection / SQLiteConnection / SQLiteTransaction via les fonctions du module.
+- Opérations prévues : ouverture transactionnelle ; SELECT paramétré retournant une valeur témoin et sqlite_version ; vérification PRAGMA foreign_keys sur la connexion de transaction ; COMMIT après lecture seule ; nouvelle transaction et SELECT en lecture seule suivi de ROLLBACK.
+- Le test ne contient aucune instruction INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, VACUUM ou autre DDL/DML. Il ne doit modifier aucune donnée.
+- Commit : c2b4e7653f34c6966eee0c2a1d84316c9c817b3c.
+- Résultat Windows non encore fourni ; aucun PASS revendiqué.
+- Prochaine action : pull puis exécuter ce test sur la base TEST uniquement. Si une erreur survient, arrêter et transmettre la sortie complète ; ne pas tenter de contournement ni de test d'écriture.
+- Le test ne valide pas encore les écritures métier, les transactions de persistance applicative ou le service SQLite raccordé au reste de l'application. NeedsLegacyFallback reste activé.
