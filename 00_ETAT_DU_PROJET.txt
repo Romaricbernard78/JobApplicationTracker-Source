@@ -956,3 +956,10 @@ D. Sécurité de test et prérequis
 73. POINT D'ARRÊT AVANT MODIFICATION
 - Le périmètre et les dépendances sont maintenant cartographiés. La prochaine action proposée est de créer uniquement le service technique Persistence.SQLite et ses tests unitaires d'accès, sans déplacer encore les fonctions métier.
 - Aucun fichier de production n'a été modifié dans cette étape. La refactorisation et toute écriture SQLite restent suspendues jusqu'à validation explicite du plan et du chemin de base de test.
+
+
+74. PRÉCISION SUR LE PÉRIMÈTRE DE BASE DE TEST — 30/12/2026
+- Rappel de la contrainte utilisateur antérieure : les tests SQLite du projet doivent utiliser exclusivement Database/candidatures_test.db ; la base Database/candidatures.db de production est strictement exclue.
+- La mention d'un fichier temporaire générique dans la proposition précédente ne remplace pas cette contrainte. Le futur service devra accepter un chemin explicite, mais le test d'intégration métier de ce projet ciblera Database/candidatures_test.db uniquement.
+- Ne pas supprimer/recréer/réinitialiser candidatures_test.db et ne pas lancer Initialize-Database dessus sans autorisation explicite. Avant toute écriture, prévoir des données de test identifiables, des assertions avant/après et un nettoyage limité aux seules lignes créées par le test ; préserver les archives existantes.
+- Database/candidatures.db, EnvProdHomol.json, les archives PROD et les captures utilisateur restent hors périmètre.
