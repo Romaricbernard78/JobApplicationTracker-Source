@@ -507,7 +507,7 @@ function Get-JatLinkedInRelativePublicationDate {
 
     # The visible location is authoritative only when the adjacent French
     # relative-date header is recognized, matching the legacy evidence rule.
-    if ($dateText -match '(?i)^(?:(?:Re)?[Pp]ublication\\s+)?il\\s+y\\s+a\\s+\\d+\\s+(?:minute|heure|jour|semaine|mois|an)s?') {
+    if ($dateText -match '(?i)^(?:(?:Re)?[Pp]ublication\s+)?il\s+y\s+a\s+\d+\s+(?:minute|heure|jour|semaine|mois|an)s?') {
         $result.Location = [System.Net.WebUtility]::HtmlDecode(
             $match.Groups['location'].Value
         ).Trim()
