@@ -861,3 +861,21 @@ Maintenir NeedsLegacyFallback activé.
 3. Transmettre la sortie complète. Le test doit maintenant afficher 13 assertions ; ne considérer le scénario null comme validé qu'après sortie Windows.
 4. Si tout passe, poursuivre la conception d'un test Schema 2 de persistance métier contrôlée. Distinguer callback exécuté, résultat Persisted et écriture SQLite effectivement vérifiée.
 5. Conserver NeedsLegacyFallback activé et ne modifier ni l'application locale, ni la base de production, ni les archives ou la configuration.
+
+
+67. VALIDATION WINDOWS DU CONTRAT COMPLET DU CALLBACK PERSIST — 30/12/2026
+- L'utilisateur a récupéré les commits jusqu'à 314716938b553d614cec5dcd062ff36da436b7d2 avec git pull --ff-only ; le fast-forward local va de a5635ee à 3147169.
+- git status --short avant le pull n'a affiché aucune modification locale.
+- Exécution Windows communiquée : pwsh -NoProfile -File .\\Tests\\Architecture\\Test-HierarchicalExecutor.ps1.
+- Résultat : 13 PASS / 0 FAIL.
+- Les quatre comportements de retour du callback sont désormais couverts et validés : callback sans retour explicite/$null accepté comme succès ; retour explicite $false traité comme échec ; exception traitée comme échec ; callback non appelé si un master demande NeedsLegacyFallback.
+- Les assertions confirment également la réception des deux résultats maîtres et la libération du runspace dans les chemins testés.
+- Le contrat d'orchestration du callback est validé sur Windows. Cela ne démontre toujours pas une écriture SQLite effective ni la persistance métier de bout en bout.
+- Aucun code de production, DB, archive ou configuration locale n'a été modifié.
+
+68. PROCHAINE PHASE — CONCEPTION DU TEST DE PERSISTANCE MÉTIER SCHEMA 2
+1. Auditer le chemin réel entre les résultats agrégés Master.Extraction/Master.Association et la fonction métier qui effectue les insertions/mises à jour en base.
+2. Examiner les anciens tests de persistance et les fonctions de merge/persist utilisées par l'application ; distinguer les tests obsolètes à plan plat des composants métier réutilisables.
+3. Identifier une stratégie de test isolée utilisant exclusivement une base SQLite temporaire dédiée au test, jamais la base TEST/PROD de l'utilisateur.
+4. Définir les scénarios : nouvelle candidature, association LinkedIn + source ATS, conservation des deux archives, enrichissement limité aux champs vides, absence de doublon, fallback empêchant toute persistance.
+5. Avant toute modification, présenter le contrat et le périmètre du test proposé. Ne pas écrire ni exécuter contre une base réelle, et ne pas désactiver NeedsLegacyFallback.
