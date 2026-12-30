@@ -1145,3 +1145,35 @@ D. Sécurité de test et prérequis
 - Exécuter uniquement sur D:\programation\JobApplicationTracker\Database\candidatures_test.db, après pull. En cas d'échec, transmettre la sortie complète et ne pas tenter de correction locale.
 - Les validations précédentes restent acquises : 5/5 adaptateur, 6/6 transaction simulée, 1/1 provider Invoke-SqliteQuery et 4/4 transaction réelle de base (ouverture, SELECT, COMMIT, ROLLBACK).
 - Aucun test d'écriture métier autorisé ou exécuté. Aucun raccordement à l'application, Engine ou registre. NeedsLegacyFallback reste activé.
+
+
+90. ROLLBACK AUTOMATIQUE VALIDÉ SUR VRAI PROVIDER — 30/12/2026
+- L'utilisateur a exécuté après pull le test étendu Tests/Architecture/Test-PersistenceSQLite-TransactionProvider.ps1 sur D:\programation\JobApplicationTracker\Database\candidatures_test.db.
+- Résultat confirmé : 6 passed, 0 failed.
+- Scénarios validés sur PSSQLite / SQLite 3.30.1 :
+  - ouverture de transaction explicite ;
+  - SELECT paramétré dans la transaction et foreign_keys=ON ;
+  - COMMIT réel ;
+  - ROLLBACK explicite réel ;
+  - erreur SQL volontaire sur table inexistante : rollback automatique, contexte RolledBack, réutilisation refusée ;
+  - nouvelle transaction réussie après l'erreur, SELECT 1 et COMMIT.
+- Le comportement de rollback automatique est maintenant prouvé sur le vrai provider, et pas seulement simulé.
+- Ensemble des validations de la couche SQLite actuellement confirmées : adaptateur 5/5 ; tests transactionnels simulés 6/6 ; provider Invoke-SqliteQuery 1/1 ; transactions réelles initiales 4/4 ; test réel étendu 6/6.
+- Toujours aucune écriture de données, aucune DDL/DML, aucun changement de candidatures_test.db ou candidatures.db.
+
+91. PRÉPARATION DES TESTS MÉTIER DE PERSISTANCE — AUCUNE ÉCRITURE AUTORISÉE À CE STADE
+- Revue du schéma courant Config/schema.json : Applications contient notamment Company, JobTitle, Location, Reference, PublishedDate, CandidateDate obligatoire, Source, Status par défaut To review, HtmlFilePath, ApplyUrl, LinkedInUrl. AnnouncementLinks contient ApplicationId nullable, PartnerUrl et PartnerUrlKey obligatoires, RelationshipType, Status, EvidenceHtmlPath et FK vers Applications avec ON DELETE SET NULL. L'index PartnerUrlKey n'est pas UNIQUE.
+- Les premiers tests métier doivent couvrir uniquement le périmètre validé précédemment :
+  1. création d'une candidature avec valeurs minimales valides et récupération de son ID ;
+  2. détection de doublon avant insertion (la logique métier de doublon doit être vérifiée, pas présumée garantie par une contrainte SQL) ;
+  3. enrichissement d'une candidature existante uniquement sur les champs autorisés qui sont vides ;
+  4. création d'une preuve LinkedIn en Pending, puis répétition de l'opération pour vérifier l'idempotence séquentielle ;
+  5. association confirmée par l'humain, complétion limitée aux champs vides et liaison AnnouncementLinks.ApplicationId ;
+  6. refus d'association laissant la preuve Pending ;
+  7. refus d'associer une candidature LinkedIn comme cible ;
+  8. conservation des deux chemins d'archives HTML ;
+  9. rollback d'une association transactionnelle en cas d'erreur, sans laisser de lien partiellement associé.
+- Les tests ne doivent pas appeler Initialize-Database, ne doivent pas dot-source SuiviCandidatures.ps1 et ne doivent ni supprimer ni réinitialiser la base. Les données de test devront être identifiables par un préfixe unique et seules les lignes créées par la suite de test pourront être nettoyées.
+- Avant de figer le script, effectuer une revue ciblée et actuelle des fonctions métier (Add-Application, Find-ApplicationDuplicate, Find-PotentialApplicationDuplicate, Update-ExistingApplication, Save-LinkedInExternalEvidence, Confirm-LinkedInContentAssociation) et de leurs dépendances, pour s'assurer que le test appelle le bon contrat sans lancer WPF ni toucher aux chemins locaux.
+- Toute exécution qui insère/modifie/supprime des lignes dans candidatures_test.db requiert l'accord explicite de l'utilisateur. Aucune écriture n'a été exécutée ou autorisée dans cette étape.
+- PROD, candidatures.db, archives PROD, configuration locale et application locale restent hors périmètre. NeedsLegacyFallback reste activé ; aucun raccordement Engine/GUI/registry effectué.
