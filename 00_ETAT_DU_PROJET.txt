@@ -1435,3 +1435,21 @@ D. Sécurité de test et prérequis
 - Le nouveau test n'a pas été exécuté par l'assistant. La deuxième tranche n'est donc pas encore validée runtime. Aucun test contre PROD.
 - Aucun changement au GUI, à SuiviCandidatures.ps1, au schéma, aux archives, à la configuration ou au workflow Engine. Les fonctions historiques restent présentes. NeedsLegacyFallback reste activé.
 - Prochaine action : synchroniser la branche et exécuter Test-PersistenceApplications-Update.ps1 avec -ExecuteWrites sur candidatures_test.db ; analyser la sortie avant de passer à Save-JatLinkedInExternalEvidence.
+
+
+109. VALIDATION DE LA DEUXIÈME TRANCHE ET AJOUT DE LA PREUVE LINKEDIN — 30/12/2026
+- L'utilisateur a synchronisé la branche migration/schema2-integration jusqu'au commit f8373e4.
+- Sortie fournie pour Tests/Persistence/Test-PersistenceApplications-Update.ps1 sur D:\programation\JobApplicationTracker\Database\candidatures_test.db avec -ExecuteWrites :
+  - 5 PASS, 0 FAIL.
+  - Création de la fixture avec ID valide.
+  - Enrichissement des seuls champs vides et liste UpdatedFields exacte.
+  - Préservation des valeurs existantes et des champs hors contrat.
+  - Deuxième enrichissement idempotent, Updated=false et aucun champ signalé.
+  - Rejet explicite d'un ApplicationId inexistant.
+  - Nettoyage annoncé des lignes de fixture identifiées.
+- Conclusion : Update-JatExistingApplication est validée runtime sur la base TEST existante. Avec la première tranche, les quatre opérations doublons/création/enrichissement sont validées dans le nouveau module. L'intégration GUI et la parité bout-en-bout avec l'ancien flux restent non validées.
+- Troisième tranche ajoutée à côté de l'historique : Save-JatLinkedInExternalEvidence. Elle exige PartnerUrlKey et PartnerUrl, ne prend aucun paramètre Application, démarre une transaction provider avant le SELECT, filtre SecondarySource=LinkedIn et RelationshipType=ExternalJobListing, refuse les clés ambiguës, ne modifie pas une preuve déjà liée ou non Pending, complète seulement les métadonnées manquantes d'une preuve Pending non attribuée et conserve le premier EvidenceHtmlPath. En absence de ligne, crée une preuve Pending avec ApplicationId NULL et récupère l'ID dans la transaction.
+- Test ajouté : Tests/Persistence/Test-PersistenceApplications-LinkedInEvidence.ps1. Il couvre création Pending, refresh sans écrasement du premier chemin d'archive, protection d'une preuve liée, protection d'une preuve non Pending, et conflit sans mutation si plusieurs lignes correspondent à la clé.
+- Le test de la troisième tranche n'a pas encore été exécuté par l'utilisateur. Aucune validation runtime revendiquée. Le test utilise uniquement candidatures_test.db, exige -ExecuteWrites et supprime ses fixtures par PartnerUrlKey unique + marqueurs. Il crée également une candidature fixture temporaire afin de vérifier la preuve déjà liée.
+- Aucun changement au GUI, au point d'entrée, au schéma, aux archives physiques, à la configuration ou au workflow Engine. Les fonctions historiques restent présentes. NeedsLegacyFallback reste activé.
+- Prochaine action : synchroniser puis exécuter Test-PersistenceApplications-LinkedInEvidence.ps1 sur la base TEST ; examiner la sortie avant d'implémenter Confirm-JatLinkedInEvidenceAssociation.
