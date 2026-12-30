@@ -1,24 +1,26 @@
 [CmdletBinding()]
-param()
+param(
+    [Parameter(Mandatory)]
+    [ValidateNotNullOrEmpty()]
+    [string]$DatabasePath
+)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $sourceRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $modulePath = Join-Path $sourceRoot 'Modules/Persistence/SQLite/SQLite.psm1'
-$databasePath = Join-Path $sourceRoot 'Database/candidatures_test.db'
 
 if (-not (Test-Path -LiteralPath $modulePath -PathType Leaf)) {
     throw "SQLite module not found: $modulePath"
 }
-if (-not (Test-Path -LiteralPath $databasePath -PathType Leaf)) {
-    throw "The designated TEST database does not exist: $databasePath"
-}
 
-$resolvedDatabasePath = [System.IO.Path]::GetFullPath($databasePath)
-$expectedDatabasePath = [System.IO.Path]::GetFullPath((Join-Path $sourceRoot 'Database/candidatures_test.db'))
-if ($resolvedDatabasePath -ne $expectedDatabasePath) {
-    throw 'The resolved database path does not match the designated TEST database.'
+$resolvedDatabasePath = [System.IO.Path]::GetFullPath($DatabasePath)
+if ([System.IO.Path]::GetFileName($resolvedDatabasePath) -ine 'candidatures_test.db') {
+    throw 'Safety check failed: DatabasePath must identify candidatures_test.db.'
+}
+if (-not (Test-Path -LiteralPath $resolvedDatabasePath -PathType Leaf)) {
+    throw "The explicitly supplied TEST database does not exist: $resolvedDatabasePath"
 }
 
 $passed = 0
@@ -51,7 +53,8 @@ try {
         }
 
         $passed++
-        Write-Host '[PASS] Real PSSQLite executes a parameterized read-only query against candidatures_test.db' -ForegroundColor Green
+        Write-Host '[PASS] Real PSSQLite executes a parameterized read-only query against the explicitly supplied TEST database' -ForegroundColor Green
+        Write-Host "[INFO] Database: $resolvedDatabasePath"
         Write-Host "[INFO] SQLite version: $($row.SQLiteVersion)"
     }
     catch {
