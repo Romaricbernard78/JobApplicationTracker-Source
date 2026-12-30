@@ -229,8 +229,86 @@ VALUES
     }
 }
 
+
+function Update-JatExistingApplication {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$DatabasePath,
+        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$ApplicationId,
+        [Parameter(Mandatory)][object]$Data
+    )
+
+    Assert-JatApplicationData -Data $Data
+
+    $fieldDefinitions = @(
+        [PSCustomObject]@{ Name = 'Company'; Column = 'Company'; Parameter = 'company' }
+        [PSCustomObject]@{ Name = 'Location'; Column = 'Location'; Parameter = 'location' }
+        [PSCustomObject]@{ Name = 'Reference'; Column = 'Reference'; Parameter = 'reference' }
+        [PSCustomObject]@{ Name = 'PublishedDate'; Column = 'PublishedDate'; Parameter = 'publishedDate' }
+        [PSCustomObject]@{ Name = 'ApplyUrl'; Column = 'ApplyUrl'; Parameter = 'applyUrl' }
+        [PSCustomObject]@{ Name = 'LinkedInUrl'; Column = 'LinkedInUrl'; Parameter = 'linkedInUrl' }
+    )
+
+    $context = $null
+    try {
+        $context = Start-JatSQLiteTransaction -DatabasePath $DatabasePath
+        $rows = @(
+            Invoke-JatSQLiteTransactionQuery -Context $context -Query @'
+SELECT Id, Company, Location, Reference, PublishedDate, ApplyUrl, LinkedInUrl
+FROM Applications
+WHERE Id = @id;
+'@ -Parameters @{ id = $ApplicationId }
+        )
+        if ($rows.Count -ne 1) {
+            throw "Application ID $ApplicationId was not found."
+        }
+
+        $existing = $rows[0]
+        $updatedFields = [System.Collections.Generic.List[string]]::new()
+        $setClauses = [System.Collections.Generic.List[string]]::new()
+        $parameters = @{ id = $ApplicationId }
+
+        foreach ($field in $fieldDefinitions) {
+            $existingProperty = $existing.PSObject.Properties[$field.Column]
+            $existingValue = if ($null -eq $existingProperty -or $null -eq $existingProperty.Value) {
+                ''
+            }else {
+                ([string]$existingProperty.Value).Trim()
+            }
+            $incomingValue = (Get-JatApplicationDataValue -Data $Data -Name $field.Name).Trim()
+
+            if ([string]::IsNullOrWhiteSpace($existingValue) -and -not [string]::IsNullOrWhiteSpace($incomingValue)) {
+                $updatedFields.Add($field.Name)
+                $setClauses.Add("$($field.Column) = @$($field.Parameter)")
+                $parameters[$field.Parameter] = $incomingValue
+            }
+        }
+
+        if ($updatedFields.Count -gt 0) {
+            $setClauses.Add('UpdatedAt = CURRENT_TIMESTAMP')
+            $updateQuery = "UPDATE Applications SET $($setClauses -join ', ') WHERE Id = @id;"
+            [void](Invoke-JatSQLiteTransactionNonQuery -Context $context -Query $updateQuery -Parameters $parameters)
+        }
+
+        Complete-JatSQLiteTransaction -Context $context
+        return [PSCustomObject]@{
+            Success = $true
+            ApplicationId = $ApplicationId
+            Updated = ($updatedFields.Count -gt 0)
+            UpdatedFields = @($updatedFields.ToArray())
+        }
+    }
+    catch {
+        if ($null -ne $context -and $context.State -eq 'Active') {
+            try { Undo-JatSQLiteTransaction -Context $context } catch {}
+        }
+        throw
+    }
+}
+
 Export-ModuleMember -Function @(
     'Find-JatApplicationDuplicate',
     'Find-JatPotentialApplicationDuplicate',
-    'Add-JatApplication'
+    'Add-JatApplication',
+    'Update-JatExistingApplication'
 )
