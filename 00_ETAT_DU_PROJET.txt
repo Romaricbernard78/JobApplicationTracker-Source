@@ -1390,3 +1390,13 @@ D. Sécurité de test et prérequis
 - Correction de suivi : le commit e5c5229 a supprimé par inadvertance le script de diagnostic Test-PersistenceSQLite-Locking.ps1, car son arbre Git avait été construit à partir d'un arbre parent antérieur. Ce script de diagnostic est restauré dans ce commit pour garder l'historique de validation disponible. La suppression n'a affecté que le fichier de test versionné, pas le poste ni la base de l'utilisateur.
 - Aucun code de production, schéma, archive ou configuration locale n'a été modifié. Les nouveaux tests ne sont pas exécutés par l'assistant ; attendre la sortie Windows.
 - NeedsLegacyFallback reste activé.
+
+
+106. RÉSULTAT DU TEST DE CONTENTION VIA L'API PROVIDER — 30/12/2026
+- L'utilisateur a synchronisé la branche jusqu'au commit 2a25371 et exécuté Tests/Architecture/Test-PersistenceSQLite-ProviderContention.ps1 sur D:\\programation\\JobApplicationTracker\\Database\\candidatures_test.db.
+- Résultats fournis : première transaction provider Active ; deuxième Start-JatSQLiteTransaction refusé avec « database is locked » ; rollback de la première transaction ; une transaction neuve démarre et termine ensuite normalement.
+- Aucun DML ni DDL exécuté, conformément à l'en-tête et à la sortie du script. Base utilisée : candidatures_test.db.
+- La contention réelle à travers l'API du provider est donc observée et le nettoyage/libération du verrou après rollback est validé.
+- Relecture du test après réception du résultat : une assertion complémentaire est ajoutée pour vérifier explicitement que le premier contexte reste Active et exécutable après l'échec du second démarrage. La sortie utilisateur actuelle ne couvre pas encore cette assertion supplémentaire ; demander une nouvelle exécution avant de clore entièrement la validation.
+- Aucun code de production, schéma, archive ou configuration locale n'a été modifié. NeedsLegacyFallback reste activé.
+- Étape suivante après cette assertion : commencer l'implémentation progressive de Modules/Persistence/Applications/Applications.psm1, strictement selon docs/architecture/persistence-applications-contract.md, avec tests dédiés et comparaison aux 9 scénarios métier déjà validés. Garder les fonctions historiques et le flux GUI inchangés jusqu'à parité démontrée.

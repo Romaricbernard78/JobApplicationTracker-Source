@@ -27,6 +27,7 @@ $module = Import-Module -Name $modulePath -Force -PassThru -ErrorAction Stop
 $commands = $module.ExportedCommands
 $start = $commands['Start-JatSQLiteTransaction']
 $undo = $commands['Undo-JatSQLiteTransaction']
+$query = $commands['Invoke-JatSQLiteTransactionQuery']
 $complete = $commands['Complete-JatSQLiteTransaction']
 
 $firstContext = $null
@@ -67,6 +68,15 @@ try {
     if (-not $secondStartFailedAsExpected) {
         throw 'Second provider transaction did not report a SQLite locked/busy error.'
     }
+
+    if ($firstContext.State -ne 'Active') {
+        throw "The first transaction was not left active after the second start failed (state: $($firstContext.State))."
+    }
+    $probeRows = @(& $query -Context $firstContext -Query 'SELECT 1 AS StillUsable;')
+    if ($probeRows.Count -ne 1 -or [int]$probeRows[0].StillUsable -ne 1) {
+        throw 'The first transaction could not execute a read-only query after the second start failed.'
+    }
+    Write-Host '[PASS] First transaction remains active and usable after the competing start fails.'
 
     & $undo -Context $firstContext
     if ($firstContext.State -ne 'RolledBack') {
