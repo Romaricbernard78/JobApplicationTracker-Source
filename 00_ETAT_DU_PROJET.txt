@@ -520,3 +520,32 @@ Dernière mise à jour : 19/12/2026
 3. Relancer les deux tests ExternalSource dans le même ordre et transmettre les sorties complètes.
 4. Si l'erreur persiste, relever la ligne exacte et la pile d'appel avant toute nouvelle modification ; ne pas multiplier les corrections supposées.
 5. Conserver NeedsLegacyFallback activé.
+
+
+43. TROISIÈME DIAGNOSTIC DES ÉCHECS EXTERNALSOURCE — 30/12/2026
+- L'utilisateur a récupéré le commit 645e835 puis relancé les deux tests ExternalSource.
+- Nouveaux résultats :
+  - Test-ExternalSourceModule.ps1 : 7 PASS / 3 FAIL.
+  - Test-ExternalSourceContentAssociation.ps1 : 5 PASS / 5 FAIL.
+  - Les scénarios échouent désormais avec « ModuleManager was not found in the current test session. » ; le message n'est plus « Get-JatModuleRegistry n'est pas reconnu ».
+- Lecture des deux scripts sur GitHub : le défaut provenait du nouveau mécanisme de résolution lui-même. Il tentait de retrouver le module avec Get-Module et une égalité sur .Path depuis la fonction auxiliaire ; cette recherche ne retrouvait pas le module dans le contexte effectif du test.
+- Nouvelle correction limitée aux deux scripts :
+  - capturer directement l'objet ModuleInfo retourné par Import-Module -PassThru pendant le chargement du kernel ;
+  - récupérer une seule fois la commande exportée Get-JatModuleRegistry depuis cet objet ;
+  - vérifier la présence du module et de la commande pendant l'initialisation ;
+  - réutiliser la commande capturée via $script:registryCommand dans la fonction auxiliaire, sans refaire de recherche Get-Module.
+- Commits publiés :
+  - 532459ee31cbb91c97a9dec673eb5243ef24f9c0 — Capture ModuleManager command directly during test setup (Test-ExternalSourceModule.ps1).
+  - 77bc92db70cf7cf958117ce0c4e26f3f98a58eb3 — Capture ModuleManager command directly during test setup (Test-ExternalSourceContentAssociation.ps1).
+- Vérification GitHub après écriture : les deux fichiers contiennent Import-Module -PassThru, utilisent $script:registryCommand et ne contiennent plus la recherche fragile Get-Module | Where-Object sur le chemin.
+- Ces corrections n'ont pas encore été exécutées sur Windows. Aucun résultat PASS après correction n'est revendiqué.
+- Aucun module de production, registre, Engine, base de données, archive, capture ou application locale n'a été modifié. NeedsLegacyFallback reste activé.
+
+44. PROCHAINES ÉTAPES
+1. Dans le dépôt source, vérifier git status --short --branch ; si le working tree est propre, lancer git pull --ff-only origin migration/schema2-integration.
+2. Vérifier git log -4 --oneline et confirmer les commits 532459e et 77bc92d.
+3. Relancer dans cet ordre :
+   - pwsh -NoProfile -File .\\Tests\\Test-ExternalSourceModule.ps1
+   - pwsh -NoProfile -File .\\Tests\\Test-ExternalSourceContentAssociation.ps1
+4. Transmettre les sorties complètes. Si l'initialisation du module passe mais qu'une erreur métier apparaît, examiner alors cette nouvelle erreur distinctement.
+5. Conserver NeedsLegacyFallback activé ; ne pas modifier la logique métier, la base, les archives ou l'application locale sans preuve d'un défaut de production.
