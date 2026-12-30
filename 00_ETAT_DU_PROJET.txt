@@ -429,3 +429,31 @@ Dernière mise à jour : 19/12/2026
 5. Si les 14 assertions passent, poursuivre l'audit des tests de parité ExternalSource / Legacy et des cas d'échec d'association ; ne pas conclure à une validation complète de la chaîne avant ces essais.
 6. Conserver NeedsLegacyFallback activé et ne pas synchroniser l'application locale.
 
+35. VALIDATION WINDOWS DES MAÎTRES RÉELS — 30/12/2026
+- L'utilisateur a récupéré les commits jusqu'à 46590ef et exécuté Tests/Architecture/Test-RealMasterModules.ps1.
+- Résultat Windows communiqué : 14 PASS / 0 FAIL.
+- Les 14 assertions couvrent notamment :
+  - sélection des maîtres Master.Extraction et Master.Association ;
+  - agrégation de la preuve LinkedIn et détection de la destination externe exacte ;
+  - identification du tenant Intervieweb REEL ;
+  - capture Intervieweb autonome et skip attendu des plateformes non-Intervieweb ;
+  - correspondance exacte ContactRH malgré le skip Intervieweb ;
+  - conservation des archives et confirmation manuelle obligatoire ;
+  - conservation des candidats de rapprochement par contenu ;
+  - propagation du fallback, non-persistance en mode fallback, libération du runspace ;
+  - appel AnalysisJob → Engine et handoff générique ModuleResults pour le plan legacy plat.
+- Le scénario ContactRH est désormais validé après correction de son fixture encodé (commit 14e1968).
+- Conclusion limitée : l'intégration des deux maîtres réels passe sur les scénarios synthétiques de ce harnais. Cela ne démontre pas encore la parité complète ExternalSource/Legacy, ni l'intégration WPF réelle, ni l'autorisation de désactiver le fallback.
+- Aucun changement de production, de registre, de base, d'archive ou d'application locale n'a été effectué pendant cette validation.
+- NeedsLegacyFallback reste activé.
+
+36. PROCHAINES ÉTAPES IMMÉDIATES — AUDIT EXTERNALSOURCE
+- Lecture du dépôt sur migration/schema2-integration : les tests dédiés existants sont Tests/Test-ExternalSourceModule.ps1 et Tests/Test-ExternalSourceContentAssociation.ps1. Ils utilisent l'Engine en analyse isolée et couvrent des scénarios différents ; le premier porte surtout sur la correspondance URL et les descripteurs de sources, le second sur la comparaison de descriptions, les candidats de contenu, les descriptions absentes et la priorité de l'URL exacte.
+1. Sur Windows, vérifier git status --short --branch ; le dernier commit connu est 46590ef.
+2. Si le working tree est propre, lancer dans cet ordre :
+   - pwsh -NoProfile -File .\Tests\Test-ExternalSourceModule.ps1
+   - pwsh -NoProfile -File .\Tests\Test-ExternalSourceContentAssociation.ps1
+3. Transmettre les sorties complètes. Examiner tout écart avec les résultats des maîtres réels avant de modifier un module ou un test.
+4. Si ces deux tests passent, exécuter Tests/Test-InterviewebModule.ps1 puis Tests/Test-InterviewebIntegration.ps1 pour vérifier la coopération des deux modules d'association.
+5. Conserver NeedsLegacyFallback activé. Ne pas synchroniser l'application locale et ne pas modifier la base ou les archives.
+
