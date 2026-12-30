@@ -1033,3 +1033,23 @@ D. Sécurité de test et prérequis
 - La base candidatures_test.db a été utilisée uniquement pour un SELECT ; aucune modification de données ou de schéma n'est rapportée. La base PROD candidatures.db n'a pas été ciblée.
 - NeedsLegacyFallback reste activé. Aucun raccordement au registre, à Engine ou à SuiviCandidatures.ps1 n'a été effectué dans cette étape.
 - Prochaine étape : examiner le service SQLite actuel et définir une API de transaction explicite, pilotée par l'appelant, sans encore l'activer dans l'application. Présenter le contrat et les tests proposés avant toute écriture SQLite ; aucune écriture sur candidatures_test.db sans autorisation explicite.
+
+82. AUDIT DU CONTRAT DE TRANSACTION PSSQLITE — 30/12/2026
+- Relecture du service actuel Modules/Persistence/SQLite/SQLite.psm1 (blob SHA 7657f4dede52bc1e5549d0aa0a60bdb28786a6c2) et des deux tests existants. Aucun code n'a été modifié.
+- Vérification de la documentation et du script source PSSQLite 1.1.0 :
+  - Invoke-SqliteQuery accepte un objet SQLiteConnection existant et précise qu'il ne ferme pas cette connexion après la requête.
+  - Il accepte SqlParameters, mais son API n'expose aucun paramètre Transaction.
+  - Son implémentation crée un SQLiteCommand via Connection.CreateCommand(), affecte CommandText et les paramètres, puis exécute un SQLiteDataAdapter ; elle ne renseigne pas Command.Transaction.
+  - New-SQLiteConnection crée et ouvre une System.Data.SQLite.SQLiteConnection à partir du chemin fourni.
+- Conséquence : il ne faut pas supposer que le simple passage d'une connexion ouverte à Invoke-SqliteQuery garantit l'enrôlement explicite de chaque commande dans une transaction ADO.NET. Le service transactionnel doit créer les commandes et leur affecter explicitement l'objet SQLiteTransaction.
+- Contrat proposé, non implémenté :
+  1. Start-JatSQLiteTransaction -DatabasePath : vérifie et normalise le chemin existant, ouvre une connexion dédiée et démarre une transaction ; retourne un contexte opaque contenant connexion, transaction et état.
+  2. Invoke-JatSQLiteTransactionQuery : exécute un SELECT paramétré sur ce contexte, avec SQLiteCommand.Transaction affecté explicitement.
+  3. Invoke-JatSQLiteTransactionNonQuery : exécute INSERT/UPDATE/DELETE paramétrés sur le même contexte et retourne le nombre de lignes affectées.
+  4. Complete-JatSQLiteTransaction : commit, puis libère transaction et connexion.
+  5. Undo-JatSQLiteTransaction : rollback si la transaction est active, puis libère transaction et connexion.
+- Règles du contrat à tester : chemin obligatoire et existant ; aucune création implicite ; paramètres liés sans concaténation SQL ; une seule connexion pour toutes les commandes du contexte ; refus d'une commande après commit/rollback ; rollback automatique et libération en cas d'erreur ; pas de double commit/rollback ; état final observable.
+- Les tests d'architecture pourront d'abord simuler les objets ADO.NET pour vérifier le contrat sans ouvrir de base. Un test d'intégration transactionnel réel devra ensuite prouver commit et rollback sur la base candidatures_test.db, avec données dédiées et nettoyage ciblé. Ce test implique des commandes d'écriture, même si les données sont ensuite annulées/nettoyées : il nécessitera donc une autorisation explicite préalable.
+- Aucun test transactionnel réel n'a été lancé ; aucune écriture SQLite n'a eu lieu. Les bases TEST et PROD restent inchangées selon les éléments disponibles.
+- NeedsLegacyFallback reste activé ; le service n'est toujours pas raccordé au registre, à Engine ou à l'application GUI.
+- Point de décision : faire valider le contrat transactionnel avant son implémentation. Après validation, implémenter uniquement l'API technique et ses tests simulés, sans toucher à la base utilisateur ni aux règles métier.
