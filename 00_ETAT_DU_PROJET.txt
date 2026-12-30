@@ -754,3 +754,27 @@ Maintenir NeedsLegacyFallback activé.
 3. En cas d'échec, arrêter la séquence et analyser la sortie avant de continuer.
 4. Ensuite, examiner les résultats et le contrat de persistance du pipeline Master.Association ; ne pas assimiler le test isolé Intervieweb à une preuve complète de persistance Schema 2.
 5. Conserver NeedsLegacyFallback activé jusqu'à validation documentée de la parité complète.
+
+
+57. VALIDATION ANALYSISJOB / NORMALISATION ET INTERVIEWEB — 30/12/2026
+- L'utilisateur a récupéré le commit 8c09209 et exécuté les deux tests AnalysisJob sur Windows.
+- Résultats confirmés :
+  - Tests/Test-AnalysisJob-CaptureNormalization.ps1 : 35 PASS / 0 FAIL.
+  - Tests/Test-AnalysisJob-Intervieweb.ps1 : 21 PASS / 0 FAIL.
+  - Total de cette vague : 56 PASS / 0 FAIL.
+- CaptureNormalization confirme les deux ordres LinkedIn/REEL :
+  - LinkedIn suivi de REEL ;
+  - REEL suivi de LinkedIn, avec normalisation de l'ordre.
+- Dans les deux ordres, les deux masters Schema 2 sont sélectionnés et les résultats enfants restent présents dans les agrégats.
+- L'association explicite REEL est confirmée, REEL est la source primaire, LinkedIn la source secondaire, les deux archives doivent être conservées et Intervieweb identifie le tenant REEL.
+- Intervieweb AnalysisJob confirme les mêmes contrats d'agrégation et d'association, ainsi que l'absence de fallback demandé par Master.Association dans ce scénario. AnalysisJob conserve néanmoins RequiresLegacyFallback activé pendant la migration.
+- Les deux tests confirment qu'aucune persistance n'est exécutée dans ces scénarios.
+- Aucun code de production, base, archive ou configuration locale n'a été modifié dans cette vague. Le seul changement précédent était la migration du script de test Test-AnalysisJob-Intervieweb.ps1 au contrat Schema 2 (commit 8c09209).
+- Ces tests valident l'orchestration AnalysisJob et les agrégats, mais ne démontrent pas la persistance bout-en-bout du pipeline maître.
+
+58. PROCHAINES ÉTAPES — CONTRAT DE PERSISTANCE SCHEMA 2
+1. Examiner les trois anciens tests isolés Engine/Persistence et le callback Persist dans Engine/AnalysisJob afin de définir précisément le contrat de persistance des résultats agrégés Master.Extraction et Master.Association.
+2. Adapter d'abord un test ciblé de persistance Schema 2, sans exécuter les scripts historiques incompatibles tels quels.
+3. Vérifier notamment le contenu transmis au callback Persist, le comportement si un master demande le fallback, la libération du runspace et l'indicateur Persisted.
+4. Distinguer clairement persistance du résultat d'analyse et éventuelle écriture métier en base : ne pas prétendre valider l'écriture SQLite tant qu'un test contrôlé dédié ne la couvre pas.
+5. Conserver NeedsLegacyFallback activé ; ne pas modifier la production, la base, les archives ou la configuration locale pendant cette phase d'audit.
