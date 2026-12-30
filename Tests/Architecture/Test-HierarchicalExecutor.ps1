@@ -298,6 +298,26 @@ Export-ModuleMember -Function 'Invoke-JatModule'
         }
     }
 
+    $persistNullAnalysis = & $invokeCommand -Plan $plan -Context @{ CaptureSource = 'Test' } -ProjectRoot $tempRoot -Persist {
+        param($Results)
+        return $null
+    }
+
+    Assert-JatHierarchyTest -Name 'A null persistence result is accepted as success' -Test {
+        if (-not $persistNullAnalysis.Success) {
+            throw 'Analysis unexpectedly failed after persistence returned null.'
+        }
+        if (-not $persistNullAnalysis.Persisted) {
+            throw 'Persistence was not marked successful after the callback returned null.'
+        }
+        if ($persistNullAnalysis.RequiresLegacyFallback) {
+            throw 'Legacy fallback was requested after persistence returned null.'
+        }
+        if (-not $persistNullAnalysis.RunspaceReleased) {
+            throw 'Runspace was not released after persistence returned null.'
+        }
+    }
+
     $persistThrowAnalysis = & $invokeCommand -Plan $plan -Context @{ CaptureSource = 'Test' } -ProjectRoot $tempRoot -Persist {
         param($Results)
         throw 'Simulated persistence exception.'
