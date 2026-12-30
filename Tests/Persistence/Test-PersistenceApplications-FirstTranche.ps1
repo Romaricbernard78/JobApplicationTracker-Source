@@ -91,9 +91,12 @@ try {
                 throw 'Add-JatApplication did not return a successful creation result with a valid ID.'
             }
             $script:createdId = [int]$result.ApplicationId
-            $rows = @(& $delete -DatabasePath $resolvedPath -Query 'SELECT Id, JobTitle FROM Applications WHERE Id = @id;' -Parameters @{ id = $script:createdId })
+            $rows = @(& $delete -DatabasePath $resolvedPath -Query 'SELECT Id, JobTitle, Republished, Clic_postuler FROM Applications WHERE Id = @id;' -Parameters @{ id = $script:createdId })
             if ($rows.Count -ne 1 -or [string]$rows[0].JobTitle -ne $marker) {
                 throw 'The returned ID does not identify the inserted application.'
+            }
+            if ([int]$rows[0].Republished -ne 0 -or [int]$rows[0].Clic_postuler -ne 0) {
+                throw 'False Boolean input values were not persisted as zero.'
             }
         }
 

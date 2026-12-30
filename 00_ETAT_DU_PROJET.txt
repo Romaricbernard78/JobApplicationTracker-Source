@@ -1412,3 +1412,5 @@ D. Sécurité de test et prérequis
 - Fichiers ajoutés/modifiés : Modules/Persistence/Applications/Applications.psm1 ; Tests/Persistence/Test-PersistenceApplications-FirstTranche.ps1 ; mise à jour docs/architecture/persistence-applications-contract.md et présente fiche.
 - Aucun changement au point d'entrée SuiviCandidatures.ps1, au GUI, au schéma, aux archives, à la configuration ou au flux Legacy. Aucun test contre PROD. NeedsLegacyFallback reste activé.
 - Prochaine étape : l'utilisateur synchronise et exécute le nouveau test sur la base TEST existante avec -ExecuteWrites ; analyser toute sortie avant d'ajouter la tranche Update-JatExistingApplication.
+
+- Relecture pré-publication : conversion booléenne corrigée afin de préserver correctement les valeurs false PowerShell (la conversion préalable en chaîne aurait transformé « False » en booléen vrai). Le test vérifie maintenant que Republished et Clic_postuler restent à zéro pour les fixtures false.

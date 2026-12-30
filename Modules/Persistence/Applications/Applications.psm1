@@ -20,6 +20,30 @@ function Get-JatApplicationDataValue {
     return [string]$property.Value
 }
 
+function Get-JatApplicationBooleanValue {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Data,
+        [Parameter(Mandatory)][string]$Name
+    )
+
+    $property = $Data.PSObject.Properties[$Name]
+    if ($null -eq $property -or $null -eq $property.Value) {
+        return $false
+    }
+    if ($property.Value -is [bool]) {
+        return [bool]$property.Value
+    }
+    $parsed = $false
+    if ([bool]::TryParse([string]$property.Value, [ref]$parsed)) {
+        return $parsed
+    }
+    if ($property.Value -is [ValueType]) {
+        return ([double]$property.Value -ne 0)
+    }
+    throw "Application field '$Name' must be a Boolean value."
+}
+
 function Assert-JatApplicationData {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Data)
@@ -149,9 +173,12 @@ function Add-JatApplication {
         htmlFilePath = Get-JatApplicationDataValue -Data $Data -Name 'HtmlFilePath'
         applyUrl = Get-JatApplicationDataValue -Data $Data -Name 'ApplyUrl'
         linkedInUrl = Get-JatApplicationDataValue -Data $Data -Name 'LinkedInUrl'
-        republished = [int]([bool](Get-JatApplicationDataValue -Data $Data -Name 'Republished'))
-        clicPostuler = [int]([bool](Get-JatApplicationDataValue -Data $Data -Name 'Clic_postuler'))
+        republished = 0
+        clicPostuler = 0
     }
+
+    $parameters.republished = [int](Get-JatApplicationBooleanValue -Data $Data -Name 'Republished')
+    $parameters.clicPostuler = [int](Get-JatApplicationBooleanValue -Data $Data -Name 'Clic_postuler')
 
     if ([string]::IsNullOrWhiteSpace($parameters.candidateDate)) {
         throw 'CandidateDate is required to create an application.'
