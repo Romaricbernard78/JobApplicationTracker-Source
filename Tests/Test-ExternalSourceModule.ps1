@@ -69,10 +69,22 @@ function Invoke-JatAssociationScenario {
 </html>
 "@
 
-    # Resolve the registry in the test script scope and pass it explicitly.
-    # ModulePlanner has its own module scope and must not rely on an imported
-    # ModuleManager command being implicitly visible from inside that module.
-    $registry = Get-JatModuleRegistry -ProjectRoot $projectRoot
+    # Resolve the exported command from the imported module object. This
+    # avoids relying on command-name visibility inside this helper function.
+    $moduleManagerModule = Get-Module | Where-Object {
+        $_.Path -eq $moduleManagerPath
+    } | Select-Object -First 1
+
+    if ($null -eq $moduleManagerModule) {
+        throw 'ModuleManager was not found in the current test session.'
+    }
+
+    $registryCommand = $moduleManagerModule.ExportedCommands['Get-JatModuleRegistry']
+    if ($null -eq $registryCommand) {
+        throw 'ModuleManager does not export Get-JatModuleRegistry.'
+    }
+
+    $registry = & $registryCommand -ProjectRoot $projectRoot
     $plan = Get-JatModulePlan -Metadata $metadata -Registry $registry -ProjectRoot $projectRoot -HasExternalSource $true
 
     $engineContext = @{
