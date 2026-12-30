@@ -608,3 +608,42 @@ Dernière mise à jour : 19/12/2026
 3. Si le test passe, faire l'inventaire des tests Schema 2 restants et des écarts encore ouverts avant toute modification supplémentaire.
 4. Ne pas exécuter Test-IsolatedAnalysis-ExternalSource-Persistence.ps1 dans son état actuel : il utilise encore un plan plat et des attentes de fallback qui ne correspondent pas à la migration actuelle. Le migrer seulement après inspection ciblée et définition de la stratégie de persistance à tester.
 5. Garder NeedsLegacyFallback activé jusqu'à validation documentée de la parité complète et de l'intégration.
+
+
+49. VALIDATION DES VRAIS MODULES MAÎTRES CONFIRMÉE — 30/12/2026
+- L'utilisateur a exécuté Tests/Architecture/Test-RealMasterModules.ps1 sur Windows et fourni la sortie complète.
+- Résultat : 14 PASS / 0 FAIL.
+- Les 14 contrôles confirment :
+  - sélection des vrais masters Extraction et Association ;
+  - retour des deux résultats agrégés par le pipeline maître ;
+  - agrégation de l'extraction LinkedIn ;
+  - détection d'une URL partenaire exacte par ExternalSource ;
+  - agrégation de l'identification du tenant Intervieweb ;
+  - sélection du seul enfant Intervieweb pour une capture Intervieweb autonome ;
+  - absence de fallback association pour cette capture autonome ;
+  - validation centrale manuelle toujours requise ;
+  - un skip du module Intervieweb sans rapport ne pénalise pas une correspondance ContactRH ;
+  - conservation des candidats de correspondance par contenu pour confirmation manuelle ;
+  - fallback Legacy toujours actif pendant la migration ;
+  - libération du runspace isolé ;
+  - AnalysisJob appelle Engine sans recharger de force son module de service actif ;
+  - l'exécution Legacy à plat transmet ModuleResults de manière générique, sans couplage LinkedIn dans Engine.
+- Bilan cumulé des validations ciblées récentes :
+  - ExternalSource : 39 + 45 = 84 PASS / 0 FAIL.
+  - Intervieweb : 21 + 15 = 36 PASS / 0 FAIL.
+  - Vrais modules maîtres : 14 PASS / 0 FAIL.
+  - Total de ces tests : 134 PASS / 0 FAIL.
+- Ce bilan ne signifie pas que tous les tests du dépôt ou la parité complète de persistance sont validés.
+- Aucun changement de code de production n'a été requis par cette validation.
+- Conserver NeedsLegacyFallback activé ; la validation des modules maîtres ne justifie pas à elle seule sa désactivation.
+
+50. PROCHAINES ÉTAPES
+1. Faire un inventaire ciblé des tests présents dans le dépôt afin de distinguer :
+   - tests Schema 2 déjà validés ;
+   - tests encore à exécuter ;
+   - tests obsolètes utilisant le plan plat ou des attentes de fallback dépassées ;
+   - tests de persistance/intégration réelle qui nécessitent une migration préalable.
+2. Examiner en priorité les tests d'architecture et d'intégration autour de Master.Association, Master.Extraction, AnalysisJob et RecordMerger, sans lancer à l'aveugle les anciens scripts identifiés comme incompatibles.
+3. Définir les preuves nécessaires avant de considérer la parité Legacy/Schema 2 suffisante, notamment pour la persistance et la gestion des associations en attente.
+4. Ne pas désactiver NeedsLegacyFallback avant que l'inventaire, les tests de parité et les tests d'intégration/persistance pertinents soient concluants.
+5. Ne modifier ni l'application locale, ni la base de production, ni les archives ou la configuration pendant cet audit.
