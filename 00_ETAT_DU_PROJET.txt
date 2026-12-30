@@ -647,3 +647,24 @@ Dernière mise à jour : 19/12/2026
 3. Définir les preuves nécessaires avant de considérer la parité Legacy/Schema 2 suffisante, notamment pour la persistance et la gestion des associations en attente.
 4. Ne pas désactiver NeedsLegacyFallback avant que l'inventaire, les tests de parité et les tests d'intégration/persistance pertinents soient concluants.
 5. Ne modifier ni l'application locale, ni la base de production, ni les archives ou la configuration pendant cet audit.
+
+
+51. DÉBUT DE L'AUDIT DE L'INVENTAIRE DES TESTS — 30/12/2026
+- Inspection directe de Tests/Test-IsolatedAnalysis-ExternalSource-Persistence.ps1 sur la branche migration/schema2-integration.
+- Ce script est bien incompatible avec le pipeline maître Schema 2 actuel sur plusieurs points vérifiables :
+  - construit un plan plat contenant directement Association.ExternalSource dans Plan.Modules ;
+  - ne sélectionne pas Master.Association et ne fournit pas de MasterChildMap ;
+  - fixe RequiresLegacyFallback à false ;
+  - attend un résultat direct Association.ExternalSource et un seul résultat de module ;
+  - attend que le moteur ne demande aucun fallback.
+- Le test vérifie un callback Persist et la libération du runspace, mais son ancien montage de plan ne permet pas de conclure sur la persistance du pipeline Master.Association actuel.
+- Décision : ne pas exécuter ce script tel quel et ne pas le compter comme test de persistance Schema 2 validé. Il faudra le réécrire après définition du contrat attendu pour les résultats agrégés du master et le callback de persistance.
+- Les fichiers de tests unitaires LinkedIn, GenericHtml, ExternalSource, ExternalSourceContentAssociation, Intervieweb, InterviewebIntegration et Architecture/Test-RealMasterModules ont été relus/identifiés dans la branche. Les sorties Windows déjà fournies restent les seules preuves d'exécution ; la lecture du code n'est pas une nouvelle exécution.
+- Limite de l'inventaire à cette étape : le connecteur GitHub disponible ne fournit pas ici un listing récursif complet de l'arbre de la branche. Il faut récupérer la liste des fichiers suivis localement avec git ls-files avant de déclarer l'inventaire exhaustif.
+- Aucun script de test n'a été exécuté par l'assistant ; aucun code de production, DB, archive ou configuration locale n'a été modifié.
+
+52. PROCHAINE ACTION — INVENTAIRE EXHAUSTIF CÔTÉ WINDOWS
+1. Dans le dépôt local, exécuter la commande git ls-files pour afficher tous les scripts PowerShell suivis sous Tests.
+2. Transmettre la sortie complète. À partir de cette liste, classer chaque test : validé, restant à exécuter, obsolète à migrer, ou non pertinent pour la parité Schema 2.
+3. Ne pas lancer le test de persistance ExternalSource obsolète avant sa migration.
+4. Garder NeedsLegacyFallback activé.
