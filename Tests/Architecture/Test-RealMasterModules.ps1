@@ -269,7 +269,7 @@ try {
     }
 
     $contactRhUrl = 'https://bouygues-telecom.contactrh.com/jobs/12/44574408/fr_FR'
-    $contactRhHtml = $linkedinHtml.Replace('https://inrecruitingfr.intervieweb.it/reel/jobs/44574408/fr', $contactRhUrl)
+    $contactRhHtml = $linkedinHtml.Replace('https%3A%2F%2Finrecruitingfr.intervieweb.it%2Freel%2Fjobs%2F44574408%2Ffr', [uri]::EscapeDataString($contactRhUrl))
     $contactRhContext = @{
         Html = $contactRhHtml
         SourcePath = 'Annonces_test/linkedin/bouygues-linkedin.htm'
