@@ -1115,3 +1115,20 @@ D. Sécurité de test et prérequis
 - Résultat Windows non encore fourni ; aucun PASS revendiqué.
 - Prochaine action : pull puis exécuter ce test sur la base TEST uniquement. Si une erreur survient, arrêter et transmettre la sortie complète ; ne pas tenter de contournement ni de test d'écriture.
 - Le test ne valide pas encore les écritures métier, les transactions de persistance applicative ou le service SQLite raccordé au reste de l'application. NeedsLegacyFallback reste activé.
+
+
+88. INTÉGRATION TRANSACTIONNELLE RÉELLE PSSQLITE VALIDÉE — 30/12/2026
+- L'utilisateur a exécuté Tests/Architecture/Test-PersistenceSQLite-TransactionProvider.ps1 sur Windows avec DatabasePath explicite vers D:\programation\JobApplicationTracker\Database\candidatures_test.db.
+- Résultat confirmé : 4 passed, 0 failed.
+- Scénarios validés sur le vrai provider SQLite 3.30.1 :
+  - ouverture d'une transaction réelle via New-SQLiteConnection ;
+  - SELECT paramétré dans cette transaction ;
+  - vérification effective de PRAGMA foreign_keys=ON sur la connexion transactionnelle ;
+  - COMMIT après lecture seule ;
+  - seconde transaction avec SELECT puis ROLLBACK explicite.
+- Cette validation complète les tests précédents : adaptateur 5/5, transaction simulée 6/6, provider Invoke-SqliteQuery 1/1. Les quatre validations de l'API/provider sont donc positives.
+- Limite : aucune commande DML/DDL, aucune écriture de données, aucun test de rollback automatique après erreur SQL. Aucune modification de la base TEST ni PROD n'a été effectuée.
+- État : l'API transactionnelle fonctionne avec le vrai provider pour les opérations de lecture et les fins de transaction COMMIT/ROLLBACK. Les écritures métier ne sont pas encore autorisées ni validées.
+- Prochaine étape technique proposée : compléter la couverture du vrai provider avec un test d'erreur SQL volontairement en lecture seule (SELECT sur une table inexistante) afin de vérifier que l'API effectue bien le rollback automatique, met le contexte à RolledBack et libère la connexion. Ce scénario ne doit effectuer aucune écriture.
+- Après cela, préparer le plan de test d'écriture métier isolé et demander une autorisation explicite avant toute exécution qui modifierait candidatures_test.db. PROD reste strictement hors périmètre.
+- Aucun raccordement Engine/GUI/registry, aucun changement de règles métier. NeedsLegacyFallback reste activé.
