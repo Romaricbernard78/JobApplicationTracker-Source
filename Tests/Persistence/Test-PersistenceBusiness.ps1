@@ -30,11 +30,6 @@ if (-not (Test-Path -LiteralPath $appScriptPath -PathType Leaf)) {
     throw "Application source script not found: $appScriptPath"
 }
 
-$modulePath = Join-Path $sourceRoot 'Modules/Persistence/SQLite/SQLite.psm1'
-if (-not (Test-Path -LiteralPath $modulePath -PathType Leaf)) {
-    throw "SQLite persistence module not found: $modulePath"
-}
-
 $script:DbPath = $resolvedDatabasePath
 $script:HasLegacyApplicationDate = $false
 $script:passed = 0
@@ -42,7 +37,6 @@ $script:failed = 0
 $script:failures = [System.Collections.Generic.List[string]]::new()
 $script:createdMarker = 'JAT-TEST-PERSISTENCE-' + [guid]::NewGuid().ToString('N')
 $script:writePhaseStarted = $false
-$script:module = $null
 
 function Assert-JatBusinessCondition {
     param([Parameter(Mandatory)][bool]$Condition, [Parameter(Mandatory)][string]$Message)
@@ -93,8 +87,6 @@ function New-JatBusinessApplicationData {
 
 try {
     Import-Module PSSQLite -ErrorAction Stop
-    $script:module = Import-Module -Name $modulePath -Force -PassThru -ErrorAction Stop
-
     $tokens = $null
     $parseErrors = $null
     $parsedAst = [System.Management.Automation.Language.Parser]::ParseFile($appScriptPath, [ref]$tokens, [ref]$parseErrors)
@@ -243,6 +235,11 @@ try {
         Save-LinkedInExternalEvidence -Evidence $script:evidenceData -ArchivedHtmlPath $script:firstEvidenceArchive -Application $null
         Save-LinkedInExternalEvidence -Evidence $script:evidenceData -ArchivedHtmlPath $secondEvidenceArchive -Application $null
 
+        # Supplying an application to refresh an already-Pending row must not
+        # bypass the separate human-confirmation transaction.
+        $externalApplication = @(Invoke-DbQuery -Query 'SELECT Id, Source, Company FROM Applications WHERE Id = @id;' -Parameters @{ id = $script:externalApplicationId })
+        Save-LinkedInExternalEvidence -Evidence $script:evidenceData -ArchivedHtmlPath $secondEvidenceArchive -Application ([pscustomobject]@{ Id = [int]$externalApplication[0].Id; Source = [string]$externalApplication[0].Source; Company = [string]$externalApplication[0].Company })
+
         $evidenceRows = @(Invoke-DbQuery -Query "SELECT Id, ApplicationId, Status, EvidenceHtmlPath FROM AnnouncementLinks WHERE PartnerUrlKey = @key AND SecondarySource = 'LinkedIn';" -Parameters @{ key = $script:evidenceKey })
         Assert-JatBusinessCondition -Condition ($evidenceRows.Count -eq 1) -Message "Expected one evidence row after repeated save; found $($evidenceRows.Count)."
         Assert-JatBusinessCondition -Condition ([string]$evidenceRows[0].Status -eq 'Pending') -Message 'Evidence did not remain Pending before human confirmation.'
@@ -374,9 +371,6 @@ WHERE HtmlFilePath LIKE @marker || '%';
         }
     }
 
-    if ($null -ne $script:module) {
-        Remove-Module -Name $script:module.Name -ErrorAction SilentlyContinue
-    }
 }
 
 if ($ExecuteWrites) {
