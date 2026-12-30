@@ -1414,3 +1414,5 @@ D. Sécurité de test et prérequis
 - Prochaine étape : l'utilisateur synchronise et exécute le nouveau test sur la base TEST existante avec -ExecuteWrites ; analyser toute sortie avant d'ajouter la tranche Update-JatExistingApplication.
 
 - Relecture pré-publication : conversion booléenne corrigée afin de préserver correctement les valeurs false PowerShell (la conversion préalable en chaîne aurait transformé « False » en booléen vrai). Le test vérifie maintenant que Republished et Clic_postuler restent à zéro pour les fixtures false.
+
+- Durcissement du harness avant exécution : chargement explicite du provider avant le module métier ; nettoyage de secours par marqueur GUID + ImportMethod si l'ID n'a pas pu être récupéré après une création partiellement signalée.

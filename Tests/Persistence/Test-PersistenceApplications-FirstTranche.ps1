@@ -29,17 +29,14 @@ if (-not (Test-Path -LiteralPath $modulePath -PathType Leaf)) {
 }
 
 Import-Module PSSQLite -ErrorAction Stop
+$providerPath = Join-Path $sourceRoot 'Modules/Persistence/SQLite/SQLite.psm1'
+$provider = Import-Module -Name $providerPath -PassThru -ErrorAction Stop
+$delete = $provider.ExportedCommands['Invoke-JatSQLiteQuery']
 $module = Import-Module -Name $modulePath -Force -PassThru -ErrorAction Stop
 $commands = $module.ExportedCommands
 $findExact = $commands['Find-JatApplicationDuplicate']
 $findPotential = $commands['Find-JatPotentialApplicationDuplicate']
 $add = $commands['Add-JatApplication']
-$providerPath = Join-Path $sourceRoot 'Modules/Persistence/SQLite/SQLite.psm1'
-$provider = Get-Module | Where-Object { $_.Path -eq $providerPath } | Select-Object -First 1
-if ($null -eq $provider) {
-    $provider = Import-Module -Name $providerPath -PassThru -ErrorAction Stop
-}
-$delete = $provider.ExportedCommands['Invoke-JatSQLiteQuery']
 
 $passed = 0
 $failed = 0
@@ -87,10 +84,12 @@ try {
     if ($ExecuteWrites) {
         Assert-JatApplicationsTest -Name 'Application creation returns the ID generated on the same transaction' -Test {
             $result = & $add -DatabasePath $resolvedPath -Data $data
-            if (-not $result.Success -or -not $result.Created -or [int]$result.ApplicationId -le 0) {
+            if ($null -ne $result -and $null -ne $result.PSObject.Properties['ApplicationId']) {
+                $script:createdId = [int]$result.ApplicationId
+            }
+            if ($null -eq $result -or -not $result.Success -or -not $result.Created -or $script:createdId -le 0) {
                 throw 'Add-JatApplication did not return a successful creation result with a valid ID.'
             }
-            $script:createdId = [int]$result.ApplicationId
             $rows = @(& $delete -DatabasePath $resolvedPath -Query 'SELECT Id, JobTitle, Republished, Clic_postuler FROM Applications WHERE Id = @id;' -Parameters @{ id = $script:createdId })
             if ($rows.Count -ne 1 -or [string]$rows[0].JobTitle -ne $marker) {
                 throw 'The returned ID does not identify the inserted application.'
@@ -139,12 +138,16 @@ try {
     }
 }
 finally {
-    if ($createdId -gt 0 -and $null -ne $delete) {
+    if ($null -ne $delete) {
         try {
-            & $delete -DatabasePath $resolvedPath -Query 'DELETE FROM Applications WHERE Id = @id AND JobTitle = @jobTitle;' -Parameters @{ id = $createdId; jobTitle = $marker } | Out-Null
-            Write-Host '[CLEANUP] Removed only the uniquely marked application created by this test run.'
+            if ($createdId -gt 0) {
+                & $delete -DatabasePath $resolvedPath -Query 'DELETE FROM Applications WHERE Id = @id AND JobTitle = @jobTitle AND ImportMethod = @importMethod;' -Parameters @{ id = $createdId; jobTitle = $marker; importMethod = 'Persistence.Applications test' } | Out-Null
+            }else {
+                & $delete -DatabasePath $resolvedPath -Query 'DELETE FROM Applications WHERE JobTitle = @jobTitle AND ImportMethod = @importMethod;' -Parameters @{ jobTitle = $marker; importMethod = 'Persistence.Applications test' } | Out-Null
+            }
+            Write-Host '[CLEANUP] Removed only uniquely marked application row(s) created by this test run, if any.'
         }catch {
-            Write-Warning "Cleanup failed for test-created application ID $createdId : $($_.Exception.Message)"
+            Write-Warning "Cleanup failed for this test run marker : $($_.Exception.Message)"
         }
     }
     if ($null -ne $module) {
