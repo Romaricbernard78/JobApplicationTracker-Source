@@ -171,101 +171,118 @@ $cases = @(
         Html = (New-ParityHtml -DateText 'il y a 2 jours')
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $false
+        ExpectedLocation = 'Lyon, France'
     },
     [pscustomobject]@{
         Name = 'English relative date'
         Html = (New-ParityHtml -DateText '2 days ago')
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $true
+        ExpectedLocation = ''
     },
     [pscustomobject]@{
         Name = 'French republication'
         Html = (New-ParityHtml -DateText 'Republication il y a 3 jours')
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $false
+        ExpectedLocation = 'Lyon, France'
     },
     [pscustomobject]@{
         Name = 'English reposted marker'
         Html = (New-ParityHtml -DateText 'Reposted 3 days ago')
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $true
+        ExpectedLocation = ''
     },
     [pscustomobject]@{
         Name = 'French republished marker'
         Html = (New-ParityHtml -DateText 'Republiée il y a 3 jours')
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $true
+        ExpectedLocation = ''
     },
     [pscustomobject]@{
         Name = 'Location present without a recognized date'
         Html = (New-ParityHtml -DateText '')
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $true
+        ExpectedLocation = ''
     },
     [pscustomobject]@{
         Name = 'JSON-LD location versus LinkedIn header location'
         Html = (New-ParityHtml -DateText 'il y a 2 jours' -HeaderLocation 'Lyon, France' -JsonLdLocation 'Paris')
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $true
+        ExpectedLocation = 'Lyon, France'
     },
     [pscustomobject]@{
         Name = 'JSON-LD and header locations identical'
         Html = (New-ParityHtml -DateText 'il y a 2 jours' -HeaderLocation 'Lyon, France' -JsonLdLocation 'Lyon')
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $false
+        ExpectedLocation = 'Lyon, France'
     },
     [pscustomobject]@{
         Name = 'JSON-LD location absent with recognized header date'
         Html = (New-ParityHtml -DateText 'il y a 2 jours' -HeaderLocation 'Lyon, France')
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $false
+        ExpectedLocation = 'Lyon, France'
     },
     [pscustomobject]@{
         Name = 'Header date absent with JSON-LD location'
         Html = (New-ParityHtml -HeaderLocation 'Lyon, France' -JsonLdLocation 'Paris')
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $true
+        ExpectedLocation = 'Paris, France'
     },
     [pscustomobject]@{
         Name = 'Header date unrecognized with JSON-LD location'
         Html = (New-ParityHtml -DateText 'Publié récemment' -HeaderLocation 'Lyon, France' -JsonLdLocation 'Paris')
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $true
+        ExpectedLocation = 'Paris, France'
     },
     [pscustomobject]@{
         Name = 'Header location absent with JSON-LD location'
         Html = (New-ParityHtml -DateText 'il y a 2 jours' -OmitHeaderBlock -JsonLdLocation 'Paris')
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $true
+        ExpectedLocation = 'Paris, France'
     },
     [pscustomobject]@{
         Name = 'Header location empty with JSON-LD location'
         Html = (New-ParityHtml -DateText 'il y a 2 jours' -HeaderLocation '' -JsonLdLocation 'Paris')
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $true
+        ExpectedLocation = 'Paris, France'
     },
     [pscustomobject]@{
         Name = 'CaptureDate context differs from jat-captured-at metadata'
         Html = (New-ParityHtml -DateText 'il y a 2 jours' -CaptureMeta '2026-12-22T10:00:00+01:00')
         CaptureDate = '2026-12-20T10:00:00+01:00'
         ExpectedDivergence = $true
+        ExpectedLocation = 'Lyon, France'
     },
     [pscustomobject]@{
         Name = 'Unavailable posting warning wording'
         Html = (New-ParityHtml -DateText 'il y a 2 jours' -Unavailable)
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $true
+        ExpectedLocation = 'Lyon, France'
     },
     [pscustomobject]@{
         Name = 'Application click detection'
         Html = (New-ParityHtml -DateText 'il y a 2 jours' -Clicked)
         CaptureDate = '2026-12-22T10:00:00+01:00'
         ExpectedDivergence = $false
+        ExpectedLocation = 'Lyon, France'
     }
 )
 
 $divergenceCount = 0
 $unexpectedCount = 0
+$locationPolicyFailures = 0
 $checkedFields = @('LinkedInUrl','PublishedDate','Location','Republished','Clic_postuler','ExtractionWarning')
 
 Write-Host ''
@@ -285,6 +302,14 @@ try {
             if ($legacyValue -cne $schemaValue) {
                 $caseDivergences += ('{0}: Legacy="{1}" / Schema2="{2}"' -f $field,$legacyValue,$schemaValue)
             }
+        }
+
+        $expectedLocation = [string]$case.ExpectedLocation
+        $actualLocation = [string]$schema.Location
+        $locationPolicyOk = ($actualLocation -ceq $expectedLocation)
+        if (-not $locationPolicyOk) {
+            $locationPolicyFailures++
+            Write-Host ("       LOCATION POLICY FAIL: expected \"{0}\" / actual \"{1}\"" -f $expectedLocation,$actualLocation) -ForegroundColor Red
         }
 
         if ($caseDivergences.Count -eq 0) {
@@ -312,10 +337,11 @@ Write-Host '---------------- Summary ----------------' -ForegroundColor Cyan
 Write-Host "Scenarios checked       : $($cases.Count)"
 Write-Host "Scenarios with divergence: $divergenceCount"
 Write-Host "Unexpected divergences  : $unexpectedCount"
+Write-Host "Location policy failures: $locationPolicyFailures"
 Write-Host ''
-Write-Host 'Differences are diagnostic only; this test does not change production behavior.' -ForegroundColor Cyan
+Write-Host 'Legacy differences remain diagnostic; location policy is asserted independently.' -ForegroundColor Cyan
 
-if ($unexpectedCount -gt 0) {
+if ($unexpectedCount -gt 0 -or $locationPolicyFailures -gt 0) {
     exit 1
 }
 exit 0
