@@ -213,7 +213,7 @@ try {
 
     Assert-JatLinkedInAssociationTest -Name 'Failed evidence validation rolls back all preceding application enrichment' -Test {
         $emptyTargetId = New-JatAssociationApplication -JobTitle "$marker-rollback" -Company '' -Location '' -Source 'Company ATS'
-        Assert-JatExpectedAssociationFailure -ApplicationId $emptyTargetId -EvidenceId $wrongSourceEvidenceId -LinkedInData $incoming -ExpectedMessage 'not LinkedIn external-job evidence'
+        Assert-JatExpectedAssociationFailure -ApplicationId $emptyTargetId -EvidenceId $otherAssignedEvidenceId -LinkedInData $incoming -ExpectedMessage 'already assigned to another application'
         $rows = @(& $invokeQuery -DatabasePath $resolvedPath -Query 'SELECT Company, Location, LinkedInUrl FROM Applications WHERE Id = @id;' -Parameters @{ id = $emptyTargetId })
         if ($rows[0].Company -ne '' -or $rows[0].Location -ne '' -or $rows[0].LinkedInUrl -ne '') { throw 'Application enrichment was not rolled back after invalid evidence.' }
     }
