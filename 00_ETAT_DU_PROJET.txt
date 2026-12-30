@@ -844,3 +844,20 @@ Maintenir NeedsLegacyFallback activé.
 2. Ne pas modifier le code de production avant cette décision ; si le comportement est conservé, ajouter éventuellement un test explicite de documentation du contrat.
 3. Après clarification de ce point, définir le prochain test de persistance Schema 2 qui vérifie le lien avec la persistance métier réelle, sans confondre callback exécuté et écriture SQLite confirmée.
 4. Maintenir NeedsLegacyFallback activé et préserver l'application locale, la base, les archives et la configuration.
+
+
+65. CLARIFICATION DU CONTRAT — CALLBACK PERSIST RETOURNANT NULL — 30/12/2026
+- Décision retenue pour la migration : conserver le comportement actuel selon lequel un callback Persist qui retourne explicitement $null ou ne produit aucune valeur est considéré comme exécuté avec succès.
+- Justification : le callback peut effectuer une opération de persistance sans avoir besoin de retourner une valeur métier ; seul le booléen $false explicite signale actuellement un refus/échec. Une exception reste un échec.
+- Core/HierarchicalExecutor.psm1 n'a pas été modifié ; le comportement existant est désormais documenté par un test dédié.
+- Tests/Architecture/Test-HierarchicalExecutor.ps1 : ajout du scénario « A null persistence result is accepted as success », qui vérifie Success=true, Persisted=true, absence de fallback et libération du runspace.
+- Commit du test : fa2d997a77fb7559051599256c64c47dd98f363d.
+- Blob SHA vérifié après commit : b98112b0ee0e09e83dc03887307c114eae7aa034.
+- Le nouveau test n'a pas encore été exécuté sur le poste Windows ; aucun PASS n'est revendiqué à ce stade.
+
+66. PROCHAINE ACTION — VALIDATION DU CONTRAT COMPLET DU CALLBACK
+1. Récupérer les changements de migration/schema2-integration avec git pull --ff-only origin migration/schema2-integration après vérification de git status.
+2. Exécuter : pwsh -NoProfile -File .\\Tests\\Architecture\\Test-HierarchicalExecutor.ps1
+3. Transmettre la sortie complète. Le test doit maintenant afficher 13 assertions ; ne considérer le scénario null comme validé qu'après sortie Windows.
+4. Si tout passe, poursuivre la conception d'un test Schema 2 de persistance métier contrôlée. Distinguer callback exécuté, résultat Persisted et écriture SQLite effectivement vérifiée.
+5. Conserver NeedsLegacyFallback activé et ne modifier ni l'application locale, ni la base de production, ni les archives ou la configuration.
