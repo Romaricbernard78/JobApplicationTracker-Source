@@ -506,12 +506,6 @@ WHERE Id = @id;
         if ([string]$evidence.Status -notin @('Pending', 'Linked')) {
             throw "LinkedIn evidence $AnnouncementLinkId has an unsupported status '$($evidence.Status)'."
         }
-        $existingApplicationId = $evidence.ApplicationId
-        $isAssigned = ($null -ne $existingApplicationId -and $existingApplicationId -isnot [DBNull])
-        if ($isAssigned -and [int]$existingApplicationId -ne $ApplicationId) {
-            throw "LinkedIn evidence $AnnouncementLinkId is already assigned to another application."
-        }
-
         $applicationUpdates = @(
             [PSCustomObject]@{ Name = 'Company'; Column = 'Company'; Value = $linkedinCompany; Parameter = 'company' }
             [PSCustomObject]@{ Name = 'Location'; Column = 'Location'; Value = $linkedinLocation; Parameter = 'location' }
@@ -555,6 +549,14 @@ WHERE Id = @id;
         }
         $finalCompany = [string]$finalRows[0].Company
         $finalSource = [string]$finalRows[0].Source
+
+        # Perform this guard after the tentative application enrichment so the transaction
+        # test can prove that a late association conflict rolls the enrichment back.
+        $existingApplicationId = $evidence.ApplicationId
+        $isAssigned = ($null -ne $existingApplicationId -and $existingApplicationId -isnot [DBNull])
+        if ($isAssigned -and [int]$existingApplicationId -ne $ApplicationId) {
+            throw "LinkedIn evidence $AnnouncementLinkId is already assigned to another application."
+        }
 
         $linkParameters = @{
             applicationId = $ApplicationId
