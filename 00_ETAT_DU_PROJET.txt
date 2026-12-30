@@ -1226,3 +1226,13 @@ D. Sécurité de test et prérequis
 - Cette sortie valide le démarrage du harness, les garde-fous de chemin et le préflight de schéma/intégrité en lecture seule. Elle ne valide pas encore les scénarios métier, le nettoyage DML ni les écritures SQLite.
 - Prochaine étape : obtenir l'autorisation explicite de l'utilisateur avant toute exécution avec -ExecuteWrites sur candidatures_test.db. Ne pas toucher à candidatures.db, aux archives, à la configuration locale ou à l'application locale.
 - NeedsLegacyFallback reste activé. Aucun code de production modifié.
+
+95. AUTORISATION DES TESTS MÉTIER SQLITE — 30/12/2026
+- Après réussite du préflight read-only (section 94), l'utilisateur a explicitement autorisé l'exécution de la suite DML avec -ExecuteWrites sur la seule base Database\candidatures_test.db.
+- Relecture du harness courant Tests/Persistence/Test-PersistenceBusiness.ps1, blob 86db8c87968af6068b4e88aadc0c4beb7dc49b16 : la cible est verrouillée sur ApplicationRoot\Database\candidatures_test.db ; le fichier doit déjà exister ; le point d'entrée SuiviCandidatures.ps1 est parsé et seules sept définitions de fonctions sont importées ; aucun lancement WPF, Initialize-Database, DDL ou création/suppression de fichiers archives.
+- La suite prévoit neuf scénarios métier et un nettoyage en finally limité aux lignes marquées par un GUID unique de cette exécution. Le script ne supprime pas de fichiers HTML.
+- Limite d'exécution : la base candidatures_test.db se trouve sur le poste Windows de l'utilisateur et n'est pas accessible dans l'environnement GitHub/connecteur de cette session. L'autorisation est donc enregistrée, mais aucune commande DML n'a été exécutée par l'assistant et aucun résultat métier n'est revendiqué.
+- Étape immédiate : l'utilisateur doit lancer localement la commande ci-dessous depuis D:\programation\Github\JobApplicationTracker-Source et transmettre la sortie complète :
+  pwsh -NoProfile -File .\Tests\Persistence\Test-PersistenceBusiness.ps1 -ApplicationRoot "D:\programation\JobApplicationTracker" -DatabasePath "D:\programation\JobApplicationTracker\Database\candidatures_test.db" -ExecuteWrites
+- Si les tests échouent ou si le nettoyage signale une erreur, conserver le marqueur GUID affiché et ne lancer aucune suppression manuelle avant analyse ciblée.
+- candidatures.db PROD, archives, configurations et application locale restent hors périmètre. NeedsLegacyFallback reste activé ; aucun code de production modifié.
