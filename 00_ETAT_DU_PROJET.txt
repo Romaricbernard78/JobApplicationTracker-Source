@@ -367,3 +367,37 @@ Dernière mise à jour : 19/12/2026
 2. Examiner les frontières AnalysisJob / RecordMerger et les garanties de non-persistance avant validation complète.
 3. Étendre les tests sur des captures réelles anonymisées et représentatives, sans modifier les archives d'origine ; comparer les résultats Legacy et Schema 2 champ par champ.
 4. Ne pas désactiver NeedsLegacyFallback et ne pas synchroniser l'application locale tant que la couverture d'extraction, les associations, la fusion et les scénarios d'intégration Windows ne sont pas validés.
+
+31. AUDIT DU PROPAGATEUR DE FALLBACK ET MISE À JOUR DU TEST GENERIC HTML — 30/12/2026
+- Audit en lecture du code de la branche migration/schema2-integration (commit parent : 5187ce8) :
+  - Core/Engine.psm1 détecte le registre Schema 2 et délègue à Invoke-JatHierarchicalAnalysis.
+  - Core/HierarchicalExecutor.psm1 examine les résultats maîtres retournés. Si un résultat maître porte NeedsLegacyFallback=true ou Status='Failed', le callback Persist n'est pas appelé et Persisted reste false.
+  - Modules/Master/Extraction/Extraction.psm1 propage le statut et le NeedsLegacyFallback de l'enfant vers Master.Extraction. Les statuts Failed/Skipped sont forcés en fallback.
+  - Extraction.LinkedIn retourne actuellement Partial + NeedsLegacyFallback=true sur son chemin normal de migration ; ses erreurs retournent Failed + true.
+  - Extraction.GenericHtml retourne actuellement Partial + NeedsLegacyFallback=true sur son chemin normal de migration ; ses erreurs retournent Failed + true.
+  - Le fallback est donc propagé enfant → maître → Engine. La présence d'un résultat Partial ne suffit pas à autoriser la persistance : c'est bien le signal NeedsLegacyFallback qui la bloque.
+- Vérification de Core/AnalysisJob.psm1 et de son appel depuis SuiviCandidatures.ps1 :
+  - AnalysisJob retourne RequiresLegacyFallback à l'appelant ; il n'exécute pas lui-même une seconde extraction Legacy.
+  - Dans le flux applicatif existant, l'extraction historique constitue la source de référence ; les résultats modulaires ne sont fusionnés dans le record que si RequiresLegacyFallback est false.
+  - Get-JatAnalysisModuleResult sait retrouver les données des enfants LinkedIn/GenericHtml dans Master.Extraction, et les enfants d'association dans Master.Association.
+  - Cette lecture confirme le maintien du record historique lorsque le fallback est requis. Elle ne constitue pas un test WPF de bout en bout.
+- Défaut de couverture identifié dans Tests/Test-GenericHtmlModule.ps1 : le test construisait encore un plan plat Extraction.GenericHtml, incompatible avec l'exécuteur hiérarchique Schema 2 qui attend MasterChildMap et SelectedChildIds.
+- Correction limitée au test :
+  - chargement Engine puis ModuleManager puis ModulePlanner ;
+  - construction du plan via Get-JatModuleRegistry et Get-JatModulePlan ;
+  - assertions sur Master.Extraction, Extraction.GenericHtml et MasterChildMap ;
+  - adaptation de l'identifiant attendu au résultat agrégé Master.Extraction ;
+  - ajout d'un callback Persist témoin pour prouver qu'il n'est pas appelé lorsque le fallback est requis.
+- Commit GitHub : e6b68c8ca337ccfd006e362119d324cdc27d78bf (« Align GenericHtml module test with Schema 2 hierarchy »).
+- Le fichier a été relu après écriture ; son SHA Git est ee811348eee88daa148394fb8135b300816aaf24.
+- Le test corrigé n'a pas encore été exécuté sur le poste Windows. Aucune réussite n'est revendiquée.
+- Aucun module de production, registre, Engine, base de données, archive, capture ou application locale n'a été modifié.
+- NeedsLegacyFallback reste activé pour LinkedIn et GenericHtml.
+
+32. PROCHAINES ÉTAPES IMMÉDIATES
+1. Sur le poste Windows, vérifier git status --short --branch dans D:\programation\Github\JobApplicationTracker-Source.
+2. Si le working tree est propre, récupérer le commit e6b68c8 avec git pull --ff-only origin migration/schema2-integration.
+3. Vérifier git log -3 --oneline, puis exécuter pwsh -NoProfile -File .\Tests\Test-GenericHtmlModule.ps1 et transmettre la sortie complète.
+4. Si le test passe, exécuter Tests/Architecture/Test-RealMasterModules.ps1 pour vérifier ensemble les maîtres réels, la propagation du fallback et le maintien de la persistance bloquée.
+5. Ensuite, auditer les tests de comparaison GenericHtml / Legacy et les cas d'échec/HTML incomplet ; ne pas modifier le comportement de production avant d'avoir des résultats observés.
+6. Ne pas désactiver NeedsLegacyFallback ni synchroniser l'application locale avant validation des extractions, des associations, de la fusion et des scénarios Windows.
