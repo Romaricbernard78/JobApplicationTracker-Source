@@ -1079,3 +1079,13 @@ D. Sécurité de test et prérequis
 - Prochaine action : récupérer les commits, exécuter d'abord le test simulé, puis communiquer toute sortie complète. Si le test passe, effectuer ensuite une revue du code transactionnel avant de proposer un test d'intégration réel.
 - Aucun raccordement à Engine, au registre ou à SuiviCandidatures.ps1 ; aucun changement de règles métier. NeedsLegacyFallback reste activé.
 - Aucun fichier de base de données, archive, configuration locale ou application locale n'a été modifié.
+
+
+85. CORRECTION INITIALISATION REGISTRE TRANSACTIONNEL SOUS STRICTMODE — 30/12/2026
+- Première exécution Windows des deux tests après récupération du commit e184167 : les tests Test-PersistenceSQLite.ps1 et Test-PersistenceSQLite-Transactions.ps1 échouent dès le chargement du module avec « la variable $script:JatSQLiteTransactions n’a pas été définie ».
+- Cause identifiée dans SQLite.psm1 : sous Set-StrictMode -Version Latest, la condition initiale testait directement une variable de script inexistante, ce qui déclenchait une erreur avant les fonctions.
+- Correction : initialisation directe du registre privé avec $script:JatSQLiteTransactions = @{} lors du chargement du module. Un rechargement du module réinitialise donc le registre ; les contextes de transaction ne doivent pas survivre à un déchargement/rechargement du module.
+- Commit correctif : bbebedfdaafc0cf880ed57c784fbe1bc6783c686 ; blob SQLite.psm1 : 0785521f91e1d493a496156b4096dc190d44056c.
+- Aucun test n'est considéré comme PASS à ce stade. Le test provider réel n'a pas encore été communiqué.
+- Prochaine action : pull, relancer les deux tests ayant échoué, puis le test provider PSSQLite. Les tests restent sans écriture sur les bases utilisateur.
+- Aucun changement des règles métier, du registre de modules, de Engine ou du script principal. NeedsLegacyFallback reste activé.
