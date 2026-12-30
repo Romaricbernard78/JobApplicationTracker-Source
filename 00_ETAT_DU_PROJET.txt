@@ -1453,3 +1453,21 @@ D. Sécurité de test et prérequis
 - Le test de la troisième tranche n'a pas encore été exécuté par l'utilisateur. Aucune validation runtime revendiquée. Le test utilise uniquement candidatures_test.db, exige -ExecuteWrites et supprime ses fixtures par PartnerUrlKey unique + marqueurs. Il crée également une candidature fixture temporaire afin de vérifier la preuve déjà liée.
 - Aucun changement au GUI, au point d'entrée, au schéma, aux archives physiques, à la configuration ou au workflow Engine. Les fonctions historiques restent présentes. NeedsLegacyFallback reste activé.
 - Prochaine action : synchroniser puis exécuter Test-PersistenceApplications-LinkedInEvidence.ps1 sur la base TEST ; examiner la sortie avant d'implémenter Confirm-JatLinkedInEvidenceAssociation.
+
+
+110. VALIDATION DE LA TROISIÈME TRANCHE ET AJOUT DE LA CONFIRMATION D'ASSOCIATION — 30/12/2026
+- L'utilisateur a synchronisé la branche migration/schema2-integration jusqu'au commit 27ffc37.
+- Sortie fournie pour Tests/Persistence/Test-PersistenceApplications-LinkedInEvidence.ps1 sur D:\programation\JobApplicationTracker\Database\candidatures_test.db avec -ExecuteWrites :
+  - 5 PASS, 0 FAIL.
+  - Création d'une preuve LinkedIn ExternalJobListing Pending sans ApplicationId.
+  - Rafraîchissement d'une preuve Pending limité aux métadonnées manquantes ; préservation du premier EvidenceHtmlPath et des valeurs déjà renseignées.
+  - Preuve déjà liée protégée.
+  - Preuve non Pending protégée.
+  - Clé ambiguë refusée sans mutation des lignes correspondantes.
+  - Nettoyage annoncé des fixtures marquées de ce run.
+- Conclusion : Save-JatLinkedInExternalEvidence est validée runtime sur la base TEST existante. Les trois tranches métier précédentes sont également validées. Cela ne prouve pas encore le workflow complet ni l'intégration GUI.
+- Quatrième tranche ajoutée : Confirm-JatLinkedInEvidenceAssociation. La commande exige HumanConfirmed=true, vérifie dans une transaction la candidature et son Source (non vide, non LinkedIn), vérifie l'évidence identifiée par ID (SecondarySource LinkedIn, RelationshipType ExternalJobListing, statut Pending/Linked, non affectée ou affectée à la même candidature), complète uniquement Company/Location/LinkedInUrl vides, récupère Company/Source finaux puis lie l'évidence en conservant les deux chemins d'archives. Toute erreur provoque rollback de l'ensemble. Le retry sur la même candidature est autorisé.
+- Test ajouté : Tests/Persistence/Test-PersistenceApplications-Association.ps1. Il couvre confirmation explicite, liaison, préservation des valeurs, idempotence, cible LinkedIn interdite, évidence affectée ailleurs, source/relation/statut incorrects, rollback si la validation de preuve échoue et IDs absents. Il exige exclusivement candidatures_test.db et -ExecuteWrites, puis nettoie les IDs de fixtures suivis.
+- Le test de la quatrième tranche n'a pas été exécuté sur Windows. Aucune validation runtime revendiquée.
+- Aucun changement au GUI, au point d'entrée, au schéma, aux archives physiques, à la configuration ou au workflow Engine. Les fonctions historiques restent présentes. NeedsLegacyFallback reste activé.
+- Prochaine action : synchroniser puis exécuter Test-PersistenceApplications-Association.ps1 sur la base TEST ; analyser la sortie avant de concevoir l'intégration progressive au workflow GUI.
