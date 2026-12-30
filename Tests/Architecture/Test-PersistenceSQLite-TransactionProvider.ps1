@@ -109,6 +109,55 @@ try {
             throw
         }
     }
+
+    Assert-JatSQLiteTransactionProvider -Name 'A SQL error automatically rolls back the real transaction and invalidates its context' -Test {
+        $errorContext = & $start -DatabasePath $resolvedDatabasePath
+        $expectedFailure = $false
+        try {
+            $null = @(& $query -Context $errorContext -Query 'SELECT * FROM JAT_TABLE_THAT_DOES_NOT_EXIST;')
+        }
+        catch {
+            $expectedFailure = $true
+            Write-Host "[INFO] Expected SQL error: $($_.Exception.Message)"
+        }
+        if (-not $expectedFailure) {
+            throw 'The deliberately invalid SELECT unexpectedly succeeded.'
+        }
+        if ($errorContext.State -ne 'RolledBack') {
+            throw "SQL failure did not automatically roll back the transaction (state: $($errorContext.State))."
+        }
+
+        $contextRejected = $false
+        try {
+            $null = @(& $query -Context $errorContext -Query 'SELECT 1 AS MustNotRun;')
+        }
+        catch {
+            $contextRejected = $true
+        }
+        if (-not $contextRejected) {
+            throw 'The failed transaction context was unexpectedly reusable.'
+        }
+    }
+
+    Assert-JatSQLiteTransactionProvider -Name 'A fresh real transaction can open and complete after automatic rollback cleanup' -Test {
+        $recoveryContext = & $start -DatabasePath $resolvedDatabasePath
+        try {
+            $rows = @(& $query -Context $recoveryContext -Query 'SELECT 1 AS RecoveryProbe;')
+            if ($rows.Count -ne 1 -or [int]$rows[0].RecoveryProbe -ne 1) {
+                throw 'A fresh transaction could not execute its read-only recovery query.'
+            }
+            & $complete -Context $recoveryContext
+            if ($recoveryContext.State -ne 'Committed') {
+                throw "Recovery transaction did not commit (state: $($recoveryContext.State))."
+            }
+        }
+        catch {
+            if ($recoveryContext.State -eq 'Active') {
+                try { & $undo -Context $recoveryContext } catch {}
+            }
+            throw
+        }
+    }
 }
 finally {
     if ($null -ne $activeContext -and $activeContext.State -eq 'Active' -and $null -ne $module) {
