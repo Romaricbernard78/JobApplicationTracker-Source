@@ -1074,7 +1074,7 @@ D. Sécurité de test et prérequis
 - Le test utilise des doubles .NET simulant connexion, transaction, commandes, paramètres et lecteur ; New-SQLiteConnection est simulé. Le fichier temporaire utilisé est un simple placeholder.
 - Scénarios couverts : refus d'un chemin absent avant ouverture ; création d'une connexion et d'une transaction ; PRAGMA foreign_keys ; liaison des paramètres ; rattachement explicite des commandes à la même transaction ; lecture des résultats ; nombre de lignes affectées ; COMMIT ; ROLLBACK ; libération des ressources ; refus des commandes après fermeture ; refus des doubles opérations ; rollback automatique après erreur.
 - Le test ne charge pas PSSQLite, n'ouvre aucune base SQLite, n'effectue aucune écriture et ne touche ni candidatures_test.db ni candidatures.db.
-- Commit test : dcab04e01982fe624203c87221e0bea3153afe83.
+- Commit initial du test : dcab04e01982fe624203c87221e0bea3153afe83 ; commit de durcissement du test : f7a2d64599d7aca3bcdb6b974d57d55fed05fdf2 (restauration de toute fonction globale New-SQLiteConnection préexistante après le test).
 - Résultat Windows non encore fourni : aucun PASS n'est revendiqué à ce stade.
 - Prochaine action : récupérer les commits, exécuter d'abord le test simulé, puis communiquer toute sortie complète. Si le test passe, effectuer ensuite une revue du code transactionnel avant de proposer un test d'intégration réel.
 - Aucun raccordement à Engine, au registre ou à SuiviCandidatures.ps1 ; aucun changement de règles métier. NeedsLegacyFallback reste activé.
