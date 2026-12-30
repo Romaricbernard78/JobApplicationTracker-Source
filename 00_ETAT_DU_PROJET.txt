@@ -984,3 +984,15 @@ D. Sécurité de test et prérequis
 - NeedsLegacyFallback reste activé.
 - Après validation des cinq tests de contrat, prochaine tranche : confirmer l'API PSSQLite réelle et ajouter la gestion de transaction explicitement pilotée par l'appelant ; puis seulement après, concevoir l'intégration contrôlée au registre/service Engine.
 - Les tests SQLite réels continueront d'utiliser exclusivement Database/candidatures_test.db ; aucune réinitialisation ni écriture sur cette base sans autorisation explicite. La base PROD demeure exclue.
+
+
+78. VALIDATION WINDOWS DU CONTRAT PERSISTENCE.SQLITE — 30/12/2026
+- L'utilisateur a récupéré le commit e195623 contenant le module SQLite et son test de contrat.
+- Exécution fournie sur le poste Windows :
+  pwsh -NoProfile -File .\Tests\Architecture\Test-PersistenceSQLite.ps1
+- Résultat observé : 5 passed, 0 failed.
+- Les cinq assertions passent : chemin explicite existant et normalisé ; refus d'un fichier absent sans création ; transmission de DataSource, SqlParameters et PRAGMA foreign_keys ; omission de SqlParameters si vide ; rejet d'une requête SQL vide.
+- Portée exacte : il s'agit d'une validation Windows du contrat avec Invoke-SqliteQuery simulé. Le test n'a pas chargé le vrai provider PSSQLite et n'a ouvert aucune base SQLite. L'intégration PSSQLite réelle reste donc à valider.
+- Aucun changement de base de données, d'archive, de configuration locale ou de code de production n'est rapporté.
+- NeedsLegacyFallback reste activé.
+- Prochaine étape : ajouter un test d'intégration en lecture seule utilisant le vrai PSSQLite et exclusivement Database/candidatures_test.db. Le test vérifiera la requête SQL paramétrée et la réponse du provider, sans INSERT/UPDATE/DELETE, sans initialisation, sans réinitialisation et sans toucher à la base PROD. Toute écriture SQLite restera soumise à une autorisation explicite.
