@@ -807,3 +807,24 @@ Maintenir NeedsLegacyFallback activé.
 3. Ne pas assimiler l'échec du callback à une preuve d'écriture SQLite ; cette phase valide uniquement le contrat d'orchestration de persistance.
 4. Avant modification, relire la version et le blob SHA du test ciblé ; modifier ce seul fichier, puis le relire après commit.
 5. Conserver NeedsLegacyFallback activé et ne modifier ni l'application locale, ni la base de production, ni les archives ou la configuration.
+
+
+61. EXTENSION DU TEST DE PERSISTANCE HIÉRARCHIQUE — 30/12/2026
+- Après relecture de la version courante de Tests/Architecture/Test-HierarchicalExecutor.ps1 et de Core/Contracts.psm1, trois scénarios négatifs ont été ajoutés au test d'architecture :
+  - un master retourne NeedsLegacyFallback=true : le callback Persist ne doit pas être appelé, Persisted doit rester false et le runspace doit être libéré ;
+  - le callback Persist retourne explicitement false : Success=false, Persisted=false, RequiresLegacyFallback=true, Error renseigné et runspace libéré ;
+  - le callback Persist lève une exception : mêmes attentes de résultat et libération du runspace.
+- Aucun code de production n'a été modifié.
+- Le fichier de test a été modifié seul après lecture de son blob SHA, puis relu après commit.
+- Commit : 00d071ebd9f77a417ec22c40f3e32a9d2fdea117.
+- Blob SHA vérifié après commit pour Tests/Architecture/Test-HierarchicalExecutor.ps1 : 804a0eb4d2bc20cd4fe51c685518be33dd109923.
+- Ces ajouts ne sont pas encore exécutés sur le poste Windows ; aucun résultat PASS/FAIL n'est revendiqué pour les nouveaux scénarios.
+- Aucun test SQLite ni écriture de base n'est couvert par ces ajouts.
+
+62. PROCHAINE ACTION — VALIDATION WINDOWS DES CAS NÉGATIFS
+1. Récupérer le commit 00d071e avec git pull --ff-only origin migration/schema2-integration après vérification de l'état local.
+2. Exécuter uniquement :
+   pwsh -NoProfile -File .\\Tests\\Architecture\\Test-HierarchicalExecutor.ps1
+3. Transmettre la sortie complète. Si le test échoue, arrêter et analyser précisément le premier échec avant toute autre modification.
+4. Si les nouveaux scénarios passent, décider séparément si le contrat doit continuer à accepter un callback qui retourne null / aucune valeur. Ne pas modifier ce comportement implicitement.
+5. Conserver NeedsLegacyFallback activé. Ne pas toucher à l'application locale, à SQLite, à la base de production, aux archives ou à la configuration.
