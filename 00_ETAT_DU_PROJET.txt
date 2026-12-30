@@ -1380,3 +1380,13 @@ D. Sécurité de test et prérequis
 - La stratégie de Save-JatLinkedInExternalEvidence doit encore traiter les erreurs de contention (timeout / SQLITE_BUSY) de manière explicite et ne jamais retenter aveuglément une mutation non idempotente. Le verrou sérialise les transactions qui l'utilisent, mais n'ajoute pas une contrainte UNIQUE et ne protège pas les écrivains qui ne suivent pas ce protocole transactionnel.
 - Prochaine étape : compléter les tests provider sur la contention en passant par Start-JatSQLiteTransaction lui-même, puis figer le comportement d'erreur/rollback en cas de contention. Ensuite seulement, implémenter Persistence.Applications en parallèle de l'historique.
 - Aucun code de production, schéma, archive ou configuration locale n'a été modifié. NeedsLegacyFallback reste activé.
+
+
+105. PRÉPARATION DU TEST DE CONTENTION VIA L'API DU PROVIDER — 30/12/2026
+- L'utilisateur a confirmé la synchronisation locale jusqu'au commit e5c5229.
+- Résultat du test direct ADO.NET (section 104) : BeginTransaction() et BeginTransaction(false) empêchent tous deux une seconde transaction immédiate d'acquérir le verrou ; erreur observée « database is locked ».
+- Le test suivant cible maintenant l'API exportée Start-JatSQLiteTransaction, et vérifie aussi Undo-JatSQLiteTransaction puis la capacité à démarrer/terminer une transaction après libération du verrou.
+- Script : Tests/Architecture/Test-PersistenceSQLite-ProviderContention.ps1. Il impose candidatures_test.db, utilise le provider réel, ne lance aucune instruction DML/DDL, rollback systématique et vérifie le nettoyage après contention.
+- Correction de suivi : le commit e5c5229 a supprimé par inadvertance le script de diagnostic Test-PersistenceSQLite-Locking.ps1, car son arbre Git avait été construit à partir d'un arbre parent antérieur. Ce script de diagnostic est restauré dans ce commit pour garder l'historique de validation disponible. La suppression n'a affecté que le fichier de test versionné, pas le poste ni la base de l'utilisateur.
+- Aucun code de production, schéma, archive ou configuration locale n'a été modifié. Les nouveaux tests ne sont pas exécutés par l'assistant ; attendre la sortie Windows.
+- NeedsLegacyFallback reste activé.
