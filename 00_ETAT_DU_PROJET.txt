@@ -904,3 +904,55 @@ Maintenir NeedsLegacyFallback activé.
 3. Définir les scénarios d'intégration prioritaires : insertion d'une candidature ; sauvegarde d'une preuve LinkedIn en attente ; association confirmée à une candidature externe existante ; enrichissement strictement limité aux champs vides ; refus d'association laissant la preuve Pending ; conservation des deux chemins d'archives ; absence de création d'une seconde candidature ; rollback en cas d'erreur.
 4. Avant toute refactorisation, cartographier les fonctions SQL appelées dans le flux d'import et leurs dépendances afin de choisir le plus petit périmètre extractible sans changer le comportement.
 5. Conserver NeedsLegacyFallback activé. Ne modifier aucun fichier de production avant d'avoir présenté et validé le plan de refactorisation et de test.
+
+
+71. CARTOGRAPHIE DES DÉPENDANCES SQL — PERSISTANCE MÉTIER — 30/12/2026
+- Audit statique complémentaire de SuiviCandidatures.ps1 (blob SHA 105ce7c5e8b9c3c7831f1d8755a2dd79a1453a09), Core/module-registry.json (7c43ac7841f08262c03176e12adee0898c65465a) et des modules Engine/GUI.
+- La branche actuelle ne contient pas encore de module/service Persistence.SQLite. Le registre Schema 2 expose actuellement Master.Extraction, Master.Association, Communication.Chrome et Interface.GUI.
+- La décision d'architecture antérieure à conserver est de séparer : (a) service Persistence.SQLite pour accès SQLite, Invoke-DbQuery paramétré, transactions, initialisation/migrations ; (b) Core pour règles métier, doublons, candidatures et associations ; (c) SuiviCandidatures.ps1 comme hôte/UI et orchestration, sans SQL métier à terme.
+- Fonctions et dépendances observées :
+  1. Invoke-DbQuery (ligne ~301) dépend de PSSQLite, $script:DbPath, injecte PRAGMA foreign_keys=ON et utilise Invoke-SqliteQuery avec SqlParameters. C'est l'adaptateur d'accès aux données.
+  2. Initialize-Database (ligne ~411) dépend de $script:DbPath, SchemaPath, SourcesPath, ExportPath, SavedPostingsPath, SavedPagesPath et du registre Sources.json. Elle crée les tables, migre les colonnes historiques, crée les index et insère les règles/sources initiales. Elle ne doit pas être appelée par un test de CRUD sans isoler explicitement tous ces chemins et fichiers.
+  3. Add-Application (ligne ~3070) dépend de Invoke-DbQuery et $script:HasLegacyApplicationDate. Elle insère Applications, puis recherche l'Id par égalité sur plusieurs champs. La détection des doublons est séparée dans Find-ApplicationDuplicate / Find-PotentialApplicationDuplicate (lecture de toutes les candidatures, comparaison en mémoire) et doit être conservée/testée comme règle Core.
+  4. Update-ExistingApplication (ligne ~3119) dépend uniquement de Invoke-DbQuery ; son SQL ne complète que les colonnes vides : Company, Location, Reference, PublishedDate, ApplyUrl, LinkedInUrl.
+  5. Save-LinkedInExternalEvidence (ligne ~976) dépend de Invoke-DbQuery et du payload Evidence déjà normalisé. Elle vérifie PartnerUrlKey, cherche l'évidence LinkedIn existante, préserve une preuve déjà liée/non Pending, rafraîchit une preuve Pending sans ApplicationId, ou insère une ligne AnnouncementLinks Pending. L'archive est reçue comme chemin ; la fonction ne crée pas le fichier.
+  6. Confirm-LinkedInContentAssociation (ligne ~1094) ouvre directement New-SQLiteConnection avec $script:DbPath et utilise des commandes SQLite natives + transaction explicite. Elle refuse une application LinkedIn ou sans Source, complète uniquement Company/Location/LinkedInUrl vides, puis lie l'AnnouncementLink si Pending/Linked et non affecté à une autre candidature. Toute erreur déclenche rollback.
+  7. Le flux GUI sauvegarde l'évidence LinkedIn Pending avant d'appeler Confirm-LinkedInContentAssociation après confirmation humaine. Si la confirmation/transaction échoue, l'évidence reste archivée et Pending ; les deux écritures ne forment donc pas une seule transaction atomique.
+  8. Update-ApplicationStatus et Update-ApplicationFields sont d'autres opérations SQL UI simples ; Get-ApplicationRows, Find-ApplicationDuplicate, Find-PotentialApplicationDuplicate et Remove-SelectedTestApplication sont respectivement lecture, règles de doublon et suppression réservée à TEST.
+  9. Save-FranceTravailPartnerEvidence, Save-LinkedInDavidsonEvidence et les fonctions Link-Pending* constituent d'autres familles de persistance d'évidence, à ne pas extraire dans la première tranche LinkedIn/ExternalSource sans tests dédiés.
+- Les fonctions Get-SourceFromUrl, Get-ArchiveSourceFolderName et Get-FieldFromSiteRules lisent aussi SQLite pour le registre de sources/règles d'extraction ; elles relèvent d'un chantier séparé de lecture/configuration, pas du premier test de persistance métier.
+- Risques à documenter/tester sans correction implicite :
+  - Config/schema.json crée un index non unique sur AnnouncementLinks.PartnerUrlKey ; la logique applicative empêche normalement les doublons mais le schéma ne garantit pas l'unicité en base.
+  - Save-LinkedInExternalEvidence fait un SELECT puis INSERT/UPDATE sans transaction explicite ; un test séquentiel prouvera la règle actuelle, pas sa résistance à une concurrence.
+  - Add-Application fait INSERT puis SELECT de l'Id par champs ; il n'y a pas de retour direct de last_insert_rowid dans la fonction actuelle.
+  - Confirm-LinkedInContentAssociation est transactionnelle, mais Save-LinkedInExternalEvidence est exécutée avant elle et reste hors de sa transaction.
+- Tests existants : les anciens tests IsolatedAnalysis-Persistence sont des tests du callback Engine, pas des tests SQL. Le projet possède aussi une validation historique isolée de Update-ExistingApplication sur la base de test : les champs existants ont été préservés et Reference/LinkedInUrl vides complétés ; cette preuve ne couvre pas le chemin Schema 2 de bout en bout.
+- Aucun code n'a été modifié. Audit de lecture GitHub uniquement ; aucune base SQLite n'a été ouverte ni modifiée.
+
+72. PLAN PROPOSÉ — EXTRACTION PAR TRANCHES, SANS CHANGEMENT COMPORTEMENTAL
+A. Première tranche technique (infrastructure)
+- Introduire un service Persistence.SQLite, avec chemin DB explicitement injecté dans son contexte ; exporter les commandes d'accès paramétré, de transaction et d'initialisation contrôlée.
+- Le service ne doit jamais deviner le chemin à partir d'une variable globale ni basculer entre PROD/TEST. Le chemin lui est fourni par l'hôte ; ajouter une garde de test qui refuse tout chemin autre que la base de test convenue.
+- Extraire Invoke-DbQuery en premier et écrire des tests de contrat de paramètres/erreurs/foreign keys avant de déplacer les commandes métier.
+B. Première tranche métier (LinkedIn + source externe)
+- Extraire sans changer le SQL ni les décisions : Find-ApplicationDuplicate, Find-PotentialApplicationDuplicate, Add-Application, Update-ExistingApplication, Save-LinkedInExternalEvidence et Confirm-LinkedInContentAssociation.
+- Garder hors de cette tranche l'archivage HTML, les dialogues WPF, les extractions HTML, les règles de source et les familles Davidson/France Travail.
+- Les fonctions Core recevront explicitement le contexte/base de données et les données déjà construites ; elles ne liront pas les variables $script: de SuiviCandidatures.ps1.
+C. Tests métier ciblés
+- Création : une candidature créée et son Id vérifié par lecture indépendante.
+- Doublon : même identité exacte détectée ; pas d'insertion si le flux d'orchestration refuse le doublon.
+- Enrichissement : valeurs non vides intactes, seuls les champs vides complétés.
+- Preuve LinkedIn : création Pending avec PartnerUrlKey, SecondaryUrl et EvidenceHtmlPath ; deuxième sauvegarde séquentielle ne crée pas une deuxième ligne ; une preuve déjà liée n'est pas écrasée.
+- Association : seuls Company/Location/LinkedInUrl vides sont complétés ; ApplicationId/Status deviennent liés ; source de l'application reste inchangée ; une application LinkedIn est refusée.
+- Transaction : identifiant d'application ou d'évidence invalide entraîne rollback des modifications de l'association.
+- Refus humain : aucune confirmation ne déclenche Confirm ; l'évidence déjà sauvegardée reste Pending et l'application existante reste inchangée.
+- Archives : le module SQL ne copie/supprime aucun HTML ; les deux chemins restent présents dans Applications.HtmlFilePath et AnnouncementLinks.EvidenceHtmlPath.
+D. Sécurité de test et prérequis
+- Aucun test ne charge/dot-source SuiviCandidatures.ps1, car son terme lance Start-Application et son initialisation WPF/config peut toucher les chemins de l'application.
+- Les tests doivent cibler un fichier SQLite isolé et explicitement désigné comme base de test ; aucune référence à candidatures.db/EnvProdHomol.json ni aucun chemin PROD ne doit être acceptée. La base réelle TEST/PROD de l'utilisateur ne doit pas être utilisée sans accord explicite sur le chemin et la remise à zéro.
+- Réutiliser PSSQLite 1.1.0, déjà identifié dans l'environnement du projet, et le schéma contrôlé. La stratégie précise de création/placement de la base isolée doit être arrêtée avant le premier test d'écriture.
+- Garder NeedsLegacyFallback activé ; ne pas relier encore les écritures métier au callback Engine tant que la migration de la persistance n'est pas validée séparément.
+
+73. POINT D'ARRÊT AVANT MODIFICATION
+- Le périmètre et les dépendances sont maintenant cartographiés. La prochaine action proposée est de créer uniquement le service technique Persistence.SQLite et ses tests unitaires d'accès, sans déplacer encore les fonctions métier.
+- Aucun fichier de production n'a été modifié dans cette étape. La refactorisation et toute écriture SQLite restent suspendues jusqu'à validation explicite du plan et du chemin de base de test.
