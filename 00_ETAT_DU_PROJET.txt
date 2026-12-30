@@ -720,3 +720,37 @@ Transmettre les sorties complètes. En cas d'échec, arrêter la séquence et en
 Ensuite seulement, traiter EngineServices, les tests AnalysisJob et les tests Chrome/metadata pertinents.
 Ne pas lancer les trois tests IsolatedAnalysis/Persistence historiques avant leur migration vers le contrat Schema 2.
 Maintenir NeedsLegacyFallback activé.
+
+55. VALIDATION DU NOYAU SCHEMA 2 ET DES SERVICES — 30/12/2026
+- L'utilisateur a exécuté sur Windows les tests suivants et transmis leurs sorties :
+  - Tests/Architecture/Test-Contracts.ps1 : 6 PASS / 0 FAIL.
+  - Tests/Architecture/Test-ModuleManager.ps1 : 11 PASS / 0 FAIL.
+  - Tests/Architecture/Test-ModulePlanner.ps1 : 6 PASS / 0 FAIL.
+  - Tests/Architecture/Test-HierarchicalExecutor.ps1 : 9 PASS / 0 FAIL.
+  - Tests/Architecture/Test-RecordMergerHierarchical.ps1 : 4 PASS / 0 FAIL.
+  - Tests/Architecture/Test-AppBootstrap.ps1 : 2 validations PASS affichées ; le script ne produit pas de récapitulatif dans la sortie fournie, aucune erreur n'est signalée.
+  - Tests/Architecture/Test-EngineServices.ps1 : 7 PASS / 0 FAIL.
+  - Tests/Architecture/Test-ChromeExtensionIntegration.ps1 : 8 PASS / 0 FAIL.
+  - Tests/Architecture/Test-RealMasterModules.ps1 : 14 PASS / 0 FAIL.
+- Bilan de ces neuf tests d'architecture/services : 67 validations positives affichées, aucun échec signalé. Ce bilan n'est pas le total de la suite du dépôt.
+- Couverture supplémentaire confirmée par Test-RealMasterModules :
+  - les vrais masters Extraction et Association sont sélectionnés ;
+  - les deux agrégats maîtres sont retournés ;
+  - LinkedIn, ExternalSource et Intervieweb sont agrégés dans le pipeline attendu ;
+  - la capture Intervieweb autonome sélectionne seulement son enfant et ne déclenche pas de fallback d'association ;
+  - la validation centrale manuelle reste obligatoire ;
+  - les candidats de correspondance de contenu restent disponibles pour confirmation manuelle ;
+  - le fallback Legacy reste actif ;
+  - le runspace est libéré et AnalysisJob ne force pas le rechargement du service Engine actif.
+- Le fichier de suivi joint à cette session rapporte également une validation isolée de persistance Intervieweb : 12/12, aucun échec, avec callback Persist exécuté, résultat attendu transmis, persistance confirmée et runspace libéré. Cette preuve concerne le scénario isolé décrit dans ce fichier ; elle ne remplace pas un test de persistance traversant le pipeline Master.Association Schema 2.
+- Les validations de cette vague ne justifient toujours pas la désactivation de NeedsLegacyFallback.
+- Aucun changement de code de production, de base, d'archive ou de configuration locale n'a été effectué pendant ces tests.
+
+56. PROCHAINES ÉTAPES
+1. Poursuivre les tests qui traversent AnalysisJob :
+   pwsh -NoProfile -File .\\Tests\\Test-AnalysisJob-CaptureNormalization.ps1
+2. Si le test passe, exécuter :
+   pwsh -NoProfile -File .\\Tests\\Test-AnalysisJob-Intervieweb.ps1
+3. En cas d'échec, arrêter la séquence et analyser la sortie avant de continuer.
+4. Ensuite, examiner les résultats et le contrat de persistance du pipeline Master.Association ; ne pas assimiler le test isolé Intervieweb à une preuve complète de persistance Schema 2.
+5. Conserver NeedsLegacyFallback activé jusqu'à validation documentée de la parité complète.
