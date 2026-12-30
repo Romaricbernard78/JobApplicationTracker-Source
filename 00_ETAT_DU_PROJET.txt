@@ -318,3 +318,30 @@ Dernière mise à jour : 19/12/2026
 5. Examiner les 16 scénarios, en particulier les résultats de priorité de localisation et les divergences inattendues.
 6. Ne modifier LinkedIn.psm1 qu'après analyse des résultats et décision explicite ; conserver le fallback legacy.
 
+27. POLITIQUE HYBRIDE DE PRIORITÉ DE LOCALISATION LINKEDIN — 30/12/2026
+- Après lecture des résultats Windows du harness à 16 scénarios, décision de ne pas reproduire aveuglément le Legacy ni de conserver systématiquement JSON-LD.
+- Règle retenue : une localisation visible dans l'en-tête LinkedIn est prioritaire uniquement lorsque le bloc adjacent contient une date relative française reconnue (formes « il y a N minutes/heures/jours/semaines/mois/ans », avec le préfixe « Republication » accepté). Dans les autres cas, conserver la localisation JSON-LD si elle existe ; ne pas extraire une localisation isolée sans date reconnue.
+- Modules/Extraction/LinkedIn/LinkedIn.psm1 :
+  - Get-JatLinkedInRelativePublicationDate retourne maintenant aussi Location lorsque l'en-tête et la date relative française sont reconnus.
+  - La localisation de l'en-tête reconnue remplace alors la localisation JSON-LD.
+  - Le fallback générique qui prenait une localisation d'en-tête sans date reconnue a été retiré.
+  - Les dates anglaises et le comportement de calcul de date ne sont pas modifiés.
+- Tests/Test-LinkedInSupplementalParity.ps1 :
+  - ajout d'une assertion indépendante ExpectedLocation pour chacun des 16 scénarios ;
+  - le test échoue désormais si la localisation Schema 2 ne respecte pas la politique hybride, même lorsque la divergence Legacy/Schema 2 est marquée comme diagnostic attendu.
+- Commits sur migration/schema2-integration :
+  - 3d20a14bbbfe9b0c5b637d13be21b643063c6fdb — première implémentation de la priorité de localisation.
+  - bb70c3a4a4d639edba1279c8ff4003e47a02da05 — assertions de politique de localisation dans le harness.
+  - 202c4484888ebb547d16a4d6e8ce42aa5c1981f7 — correction de l'échappement regex PowerShell.
+  - 769126d22f2dd3c68efd03e5cc7544adf1d83f73 — correction de la chaîne de sortie de l'assertion.
+- Les fichiers ont été relus après écriture pour vérifier les corrections syntaxiques visibles. En revanche, aucun test PowerShell n'a encore été exécuté après ces changements ; la validation d'exécution reste à faire sur Windows.
+- Aucun changement de l'application locale, base de données, archive ou capture. NeedsLegacyFallback reste activé.
+
+28. PROCHAINES ÉTAPES IMMÉDIATES
+1. Sur Windows, vérifier git status --short --branch dans D:\programation\Github\JobApplicationTracker-Source.
+2. Si le working tree est propre, exécuter git pull --ff-only origin migration/schema2-integration.
+3. Vérifier git log -5 --oneline et le diff des deux fichiers modifiés.
+4. Exécuter pwsh -NoProfile -File .\Tests\Test-LinkedInSupplementalParity.ps1 et transmettre la sortie complète.
+5. Si les assertions de politique de localisation échouent, examiner les valeurs exactes et corriger le test ou le parseur selon la structure HTML démontrée ; ne pas assouplir les assertions sans justification.
+6. Exécuter ensuite pwsh -NoProfile -File .\Tests\Test-LinkedInModule.ps1 pour vérifier que l'extraction générale reste intacte.
+7. Conserver NeedsLegacyFallback à true jusqu'à validation des tests et des scénarios réels.
