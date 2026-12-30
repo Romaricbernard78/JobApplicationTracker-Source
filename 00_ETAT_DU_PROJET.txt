@@ -879,3 +879,28 @@ Maintenir NeedsLegacyFallback activé.
 3. Identifier une stratégie de test isolée utilisant exclusivement une base SQLite temporaire dédiée au test, jamais la base TEST/PROD de l'utilisateur.
 4. Définir les scénarios : nouvelle candidature, association LinkedIn + source ATS, conservation des deux archives, enrichissement limité aux champs vides, absence de doublon, fallback empêchant toute persistance.
 5. Avant toute modification, présenter le contrat et le périmètre du test proposé. Ne pas écrire ni exécuter contre une base réelle, et ne pas désactiver NeedsLegacyFallback.
+
+
+69. AUDIT DU CHEMIN DE PERSISTANCE MÉTIER ACTUEL — 30/12/2026
+- Relecture directe sur migration/schema2-integration de Core/Engine.psm1, Core/AnalysisJob.psm1, Core/RecordMerger.psm1, Modules/Interface/GUI/GUI.psm1, SuiviCandidatures.ps1, Config/schema.json et des anciens tests de persistance.
+- Constat important : le callback Persist testé dans HierarchicalExecutor n'est pas fourni par le flux GUI actuel. Dans SuiviCandidatures.ps1, la requête AnalyzeCapture construit Parameters avec Html, SourcePath, SourceUrl, ProjectRoot et éventuellement ExternalHtml/ExternalSourcePath/ExternalSourceUrl ; aucun paramètre Persist n'est transmis à Invoke-JatAnalysisJob.
+- Par conséquent, dans ce flux réel, AnalysisJob/Engine effectue l'analyse et retourne les agrégats, mais ne déclare pas de persistance via le callback (Persisted reste donc false dans le contrat Engine). Le traitement métier en base intervient ensuite dans SuiviCandidatures.ps1, après le retour de l'analyse.
+- Le chemin métier identifié inclut notamment :
+  - Core/RecordMerger.psm1 : fusion des champs extraits dans le record avant sauvegarde, avec blocage si RequiresLegacyFallback=true ;
+  - Add-Application dans SuiviCandidatures.ps1 : INSERT dans Applications puis relecture de l'Id ;
+  - Update-ExistingApplication : enrichissement limité aux colonnes vides ;
+  - Save-LinkedInExternalEvidence : INSERT/UPDATE de l'évidence LinkedIn dans AnnouncementLinks avec état Pending/Linked et EvidenceHtmlPath ;
+  - Confirm-LinkedInContentAssociation : transaction SQLite pour compléter uniquement Company/Location/LinkedInUrl vides, lier l'évidence existante et conserver les archives ;
+  - d'autres fonctions de liaison d'évidence et de mise à jour des relations sont également hébergées dans SuiviCandidatures.ps1.
+- Config/schema.json décrit notamment Applications et AnnouncementLinks, avec FK AnnouncementLinks.ApplicationId vers Applications.Id. Les index actuels sur PartnerUrlKey et ApplicationId ne constituent pas une contrainte UNIQUE sur PartnerUrlKey ; l'absence de doublon est donc assurée par la logique applicative et doit être testée comme telle.
+- Décalage documentaire relevé : le commentaire de Core/Engine.psm1 indique que « SQLite reste sous la responsabilité du noyau », alors que l'appel Persist est injecté par le caller et que le flux GUI observé ne fournit pas ce callback ; les écritures métier examinées sont actuellement dans SuiviCandidatures.ps1. Aucun changement n'a été apporté à ce commentaire.
+- Conclusion : le test réel à concevoir ne doit pas simplement réutiliser le callback Persist et prétendre couvrir les écritures métier. Il doit cibler le chemin SQL et les fonctions métier réellement utilisés par l'application.
+- Limite de l'audit : lecture statique des fichiers GitHub uniquement ; aucun test SQLite, aucune connexion à une base utilisateur et aucune exécution WPF n'ont été réalisés par l'assistant.
+- Aucun code de production, DB, archive ou configuration locale n'a été modifié.
+
+70. PROCHAINE ÉTAPE — ISOLER LE PÉRIMÈTRE DE PERSISTANCE MÉTIER
+1. Définir une frontière testable pour les fonctions SQL actuellement imbriquées dans SuiviCandidatures.ps1, idéalement dans un module de persistance dédié recevant explicitement le chemin d'une base SQLite.
+2. Le module devra être testable avec une base temporaire neuve créée depuis Config/schema.json, sans jamais utiliser EnvProdHomol.json, candidatures.db ou candidatures_test.db.
+3. Définir les scénarios d'intégration prioritaires : insertion d'une candidature ; sauvegarde d'une preuve LinkedIn en attente ; association confirmée à une candidature externe existante ; enrichissement strictement limité aux champs vides ; refus d'association laissant la preuve Pending ; conservation des deux chemins d'archives ; absence de création d'une seconde candidature ; rollback en cas d'erreur.
+4. Avant toute refactorisation, cartographier les fonctions SQL appelées dans le flux d'import et leurs dépendances afin de choisir le plus petit périmètre extractible sans changer le comportement.
+5. Conserver NeedsLegacyFallback activé. Ne modifier aucun fichier de production avant d'avoir présenté et validé le plan de refactorisation et de test.
