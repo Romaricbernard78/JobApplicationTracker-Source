@@ -1,5 +1,5 @@
 SUIVI DU PROJET — JobApplicationTracker
-Dernière mise à jour : 19/12/2026
+Dernière mise à jour : 31/12/2026
 
 1. ÉTAT GÉNÉRAL
 - Application locale Windows : PowerShell 7 / WPF / SQLite.
@@ -1476,3 +1476,23 @@ D. Sécurité de test et prérequis
 
 - Première exécution Windows de Test-PersistenceApplications-Association.ps1 interrompue avant les assertions : le paramètre obligatoire Location de la fonction fixture New-JatAssociationApplication refusait la chaîne vide (appel prévu pour tester les champs incomplets). Le message d'erreur est un problème de liaison de paramètre du harness, pas un échec métier de la commande d'association. Le finally a affiché son nettoyage ; l'erreur se produisant à la première création de fixture, aucune fixture applicative n'avait encore été créée.
 - Correction du harness : ajout de AllowEmptyString à Company et Location dans New-JatAssociationApplication, car les scénarios testent explicitement les champs vides. Commit correctif : 9726a100b9ae881b8509be3d9d2fd0d4db3e525e. Le test doit être relancé sur candidatures_test.db avant de conclure.
+
+
+111. VALIDATION DE LA QUATRIÈME TRANCHE — ASSOCIATION LINKEDIN — 31/12/2026
+- Après synchronisation du correctif du harness (commit 9726a100b9ae881b8509be3d9d2fd0d4db3e525e), l'utilisateur a exécuté Tests/Persistence/Test-PersistenceApplications-Association.ps1 sur la seule base D:\\programation\\JobApplicationTracker\\Database\\candidatures_test.db avec -ExecuteWrites.
+- Résultat Windows communiqué : 8 PASS, 0 FAIL.
+- Scénarios validés :
+  1. Le garde-fou HumanConfirmed refuse un appel sans confirmation explicite.
+  2. Une association confirmée enrichit uniquement les champs vides et lie l'évidence dans une transaction atomique.
+  3. La répétition de la même association confirmée est idempotente.
+  4. Une candidature LinkedIn est refusée comme cible d'association.
+  5. Une evidence déjà attribuée à une autre candidature est refusée sans modifier l'une ou l'autre des deux lignes.
+  6. Une source, un type de relation ou un statut d'évidence incorrect est refusé.
+  7. Une validation d'évidence échouée annule tout enrichissement préalable de la candidature (rollback).
+  8. Une candidature ou une evidence inexistante est refusée.
+- Le nettoyage final annonce la suppression ciblée des seules lignes de fixture créées par cette exécution.
+- Conclusion : Confirm-JatLinkedInEvidenceAssociation et son harness de test sont maintenant validés runtime sur candidatures_test.db pour les huit scénarios couverts. Les quatre tranches de Persistence.Applications sont validées individuellement sur la base TEST : création/doublons 6/6, enrichissement 5/5, sauvegarde de preuve LinkedIn 5/5, confirmation d'association 8/8.
+- Cette validation ne démontre pas encore l'intégration GUI, la parité bout-en-bout avec l'ancien flux, la sûreté en concurrence ni l'atomicité globale entre création de la preuve Pending et confirmation humaine. Elle ne justifie aucune désactivation de NeedsLegacyFallback.
+- Aucun changement du code de production, du GUI, du schéma, des archives physiques, de la configuration ou du workflow Engine n'a été effectué pendant cette validation. candidatures.db PROD reste hors périmètre.
+- Prochaine étape : auditer le module Persistence.Applications complet et définir le raccordement progressif au workflow GUI. Identifier les appels legacy à remplacer, leurs contrats de retour/erreur et les points où la confirmation humaine et la gestion des archives doivent rester sous le contrôle du GUI. Préparer un plan de migration et des tests d'intégration avant toute modification du flux de production.
+- HEAD distant vérifié avant cette mise à jour de la fiche : bc7c9c08928ef4f93f52e027012482412d1488aa. La fiche est mise à jour par un commit distinct sur migration/schema2-integration.
