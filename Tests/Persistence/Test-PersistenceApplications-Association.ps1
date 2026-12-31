@@ -60,8 +60,8 @@ function Assert-JatLinkedInAssociationTest {
 function New-JatAssociationApplication {
     param(
         [Parameter(Mandatory)][string]$JobTitle,
-        [Parameter(Mandatory)][string]$Company,
-        [Parameter(Mandatory)][string]$Location,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Company,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Location,
         [Parameter(Mandatory)][string]$Source,
         [AllowEmptyString()][string]$LinkedInUrl = ''
     )
