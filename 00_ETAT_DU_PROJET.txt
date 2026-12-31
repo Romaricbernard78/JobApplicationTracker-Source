@@ -1522,3 +1522,15 @@ D. Sécurité de test et prérequis
 - Les tests de parité doivent inclure plusieurs doublons, car legacy ne fixe pas d'ordre SQL alors que le nouveau module utilise ORDER BY Id ASC.
 - Aucun code de production, GUI, DB, archive ou config modifié. NeedsLegacyFallback reste activé.
 - Prochaine action : concevoir les tests de parité des commandes de doublons et définir le comportement attendu en cas de plusieurs correspondances ; ensuite seulement préparer le premier adaptateur host, sans bascule avant validation.
+
+
+114. PREMIÈRE INTÉGRATION GUI DE PERSISTENCE.APPLICATIONS — 31/12/2026
+- Après accord explicite de l'utilisateur, intégration limitée au parcours d'import principal de SuiviCandidatures.ps1.
+- Le module Modules/Persistence/Applications/Applications.psm1 est chargé dans Start-Application après Load-AppConfig et avant Initialize-Database. Le démarrage vérifie la présence du fichier et l'export Add-JatApplication.
+- Un adaptateur Add-ApplicationWithPersistence appelle Add-JatApplication en transmettant le $script:DbPath courant à chaque invocation. Cela prend en compte un éventuel basculement TEST/PRODUCTION en cours d'exécution ; aucun chemin de base n'est mémorisé dans l'adaptateur.
+- L'adaptateur vérifie le booléen Success et un ApplicationId entier strictement positif, puis retourne l'ID numérique attendu par le flux GUI existant.
+- Un seul appel a été remplacé : création d'une candidature dans le parcours d'import principal. Le flux de création manuelle conserve Add-Application legacy.
+- Les recherches de doublons, enrichissements, associations LinkedIn, parcours France Travail/Hellowork et Davidson, édition manuelle, initialisation/migration du schéma restent inchangés.
+- Le script et cette fiche ont été modifiés sur migration/schema2-integration uniquement. Aucun fichier local Windows, base TEST/PROD, archive ou configuration locale n'a été touché.
+- Validation d'exécution Windows non encore fournie. L'intégration ne doit pas être considérée comme validée avant pull et tests ciblés sur TEST.
+- Prochaine étape : récupérer le commit sur le poste Windows, examiner le diff, vérifier le parsing PowerShell, puis préparer un test contrôlé du nouvel adaptateur sur candidatures_test.db. Ne pas exécuter l'import réel sur PROD. Ne pas modifier NeedsLegacyFallback.
