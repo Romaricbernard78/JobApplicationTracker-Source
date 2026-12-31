@@ -3067,6 +3067,28 @@ FROM Applications;
     return $null
 }
 
+function Add-ApplicationWithPersistence {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Data)
+
+    if ($null -eq $script:AddJatApplicationCommand) {
+        throw 'Persistence.Applications Add-JatApplication is not initialized.'
+    }
+
+    # Always use the current path: Switch-DatabaseEnvironment can change it at runtime.
+    $result = & $script:AddJatApplicationCommand -DatabasePath $script:DbPath -Data $Data
+    if ($null -eq $result -or -not [bool]$result.Success) {
+        throw 'The persistence module did not confirm application creation.'
+    }
+
+    $applicationId = 0
+    if (-not [int]::TryParse([string]$result.ApplicationId, [ref]$applicationId) -or $applicationId -le 0) {
+        throw 'The persistence module returned an invalid application ID.'
+    }
+
+    return $applicationId
+}
+
 function Add-Application {
     param([pscustomobject]$Data)
     $params = @{
@@ -4625,7 +4647,7 @@ $contentAssociationConfirmed = [bool]$associationDialog.ShowDialog()
             }
             else {
 
-                $newApplicationId = Add-Application -Data $record
+                $newApplicationId = Add-ApplicationWithPersistence -Data $record
 
                 if ($newApplicationId -gt 0) {
         # --------------------------------------------------
@@ -5233,6 +5255,19 @@ function Start-Application {
     # Restore the last explicitly selected environment from EnvProdHomol.json.
     # A missing/invalid config never silently falls back to production.
     Load-AppConfig
+
+    # Load the business persistence module only after the active TEST/PRODUCTION
+    # database path has been selected. The path is still passed dynamically per write.
+    $applicationsPersistencePath = Join-Path $script:AppRoot 'Modules/Persistence/Applications/Applications.psm1'
+    if (-not (Test-Path -LiteralPath $applicationsPersistencePath -PathType Leaf)) {
+        throw "Applications persistence module not found: $applicationsPersistencePath"
+    }
+    $script:ApplicationsPersistenceModule = Import-Module -Name $applicationsPersistencePath -Force -PassThru -ErrorAction Stop
+    $script:AddJatApplicationCommand = $script:ApplicationsPersistenceModule.ExportedCommands['Add-JatApplication']
+    if ($null -eq $script:AddJatApplicationCommand) {
+        throw 'Persistence.Applications Add-JatApplication entry point is not available.'
+    }
+
     Initialize-Database
 
     $script:Window = & $CreateMainWindow
