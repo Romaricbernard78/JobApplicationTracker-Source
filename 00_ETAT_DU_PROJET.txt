@@ -1239,7 +1239,7 @@ D. Sécurité de test et prérequis
 
 
 96. PREMIÈRE EXÉCUTION DES TESTS MÉTIER SQLITE — CORRECTION DU FIXTURE — 30/12/2026
-- L'utilisateur a exécuté Tests/Persistence/Test-PersistenceBusiness.ps1 avec -ExecuteWrites sur la seule base D:\\programation\\JobApplicationTracker\\Database\\candidatures_test.db.
+- L'utilisateur a exécuté Tests/Persistence/Test-PersistenceBusiness.ps1 avec -ExecuteWrites sur la seule base D:\programation\JobApplicationTracker\Database\candidatures_test.db.
 - Résultat fourni : 8 scénarios PASS, 1 FAIL. Le seul échec est « Update-ExistingApplication fills empty fields without overwriting populated fields » avec le message « Existing ApplyUrl was overwritten ». Les huit autres scénarios métier sont PASS, y compris création, détection de doublons, Pending/idempotence, refus humain, association confirmée, refus d'une cible LinkedIn et rollback.
 - Le nettoyage a réussi : toutes les lignes créées par cette exécution ont été supprimées à partir du marqueur propre à l'exécution ; aucun fichier archive n'a été créé ou supprimé.
 - Diagnostic vérifié dans le code : la fonction de production Update-ExistingApplication utilise bien CASE WHEN ApplyUrl IS NULL OR TRIM(ApplyUrl) = '' THEN NULLIF(@applyUrl, '') ELSE ApplyUrl END. Elle préserve donc une ApplyUrl déjà renseignée.
