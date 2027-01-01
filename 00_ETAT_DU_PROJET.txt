@@ -1534,3 +1534,20 @@ D. Sécurité de test et prérequis
 - Le script et cette fiche ont été modifiés sur migration/schema2-integration uniquement. Aucun fichier local Windows, base TEST/PROD, archive ou configuration locale n'a été touché.
 - Validation d'exécution Windows non encore fournie. L'intégration ne doit pas être considérée comme validée avant pull et tests ciblés sur TEST.
 - Prochaine étape : récupérer le commit sur le poste Windows, examiner le diff, vérifier le parsing PowerShell, puis préparer un test contrôlé du nouvel adaptateur sur candidatures_test.db. Ne pas exécuter l'import réel sur PROD. Ne pas modifier NeedsLegacyFallback.
+
+115. VALIDATION WINDOWS DE L'ADAPTATEUR GUI — 01/01/2027
+- L'utilisateur a exécuté Tests/Persistence/Test-AdapterPersistence.ps1 après récupération depuis migration/schema2-integration.
+- Résultat communiqué :
+  - Extraction de Add-ApplicationWithPersistence depuis le script du dépôt source : PASS.
+  - Chargement de la commande Add-JatApplication : PASS.
+  - Création via l'adaptateur : PASS, ApplicationId retourné = 24 dans la copie temporaire de candidatures_test.db.
+  - Vérification SQLite de la candidature créée dans la copie temporaire : PASS.
+  - Refus d'un résultat Success=false : PASS.
+  - Refus d'un ApplicationId invalide (0) : PASS.
+  - Vérification SHA256 : base candidatures_test.db originale strictement inchangée : PASS.
+  - Résultat global communiqué : tous les tests terminés, aucun échec signalé.
+- Conclusion : le contrat de l'adaptateur Add-ApplicationWithPersistence est validé sur le poste Windows pour la création, la traduction du retour en ID, les refus d'erreur et l'isolation de la base originale. Le test écrit uniquement dans une copie temporaire de la base TEST.
+- Limites : ce test isolé ne valide pas encore le démarrage WPF réel, le parcours d'import complet, les recherches de doublons, les archives, ni les autres opérations de persistance. Il ne valide pas l'utilisation réelle de l'adaptateur dans une session GUI.
+- Aucun changement de configuration locale, de base originale, d'archives ou de code de production local n'est rapporté dans le résultat de ce test. Aucun test PROD.
+- NeedsLegacyFallback reste activé.
+- Prochaine étape : préparer les tests de parité des deux recherches de doublons (exacte et potentielle) entre legacy et Persistence.Applications, notamment le comportement lorsque plusieurs lignes correspondent. Ne basculer aucune lecture GUI avant validation de cette parité.
